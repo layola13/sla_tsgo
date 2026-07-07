@@ -11,6 +11,11 @@ const PROJECT_KIND_CONFIGURED: int = 1;
 const SESSION_LANGUAGE_SERVICE_OK: int = 0;
 const SESSION_LANGUAGE_SERVICE_NO_PROJECT: int = 1;
 
+const PROJECT_UPDATE_REASON_UNKNOWN: int = 0;
+const PROJECT_UPDATE_REASON_DID_OPEN_FILE: int = 1;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE: int = 2;
+const PROJECT_UPDATE_REASON_PROJECT_DIRTY: int = 3;
+
 struct Project {
     kind: int,
     config_file_path: ptr,
@@ -53,8 +58,17 @@ struct SessionLanguageServiceResult {
     service: LanguageService,
 }
 
+struct ProjectSnapshotChange {
+    reason: int,
+    has_active_file: bool,
+    active_file: ptr,
+    active_file_len: int,
+}
+
 struct ProjectSnapshot {
     snapshot_id: int,
+    parent_snapshot_id: int,
+    update_reason: int,
     project_count: int,
     config_file_path: ptr,
     config_file_path_len: int,
@@ -229,6 +243,14 @@ fn session_language_service_found(snapshot: ProjectSnapshot, project: Project, f
     };
 }
 
+fn project_snapshot_change(reason: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0 };
+}
+
+fn project_snapshot_change_active_file(reason: int, active_file: ptr, active_file_len: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len };
+}
+
 fn project_program_state_from_session(session: SessionState, options: CompilerOptions) -> ProgramState {
     return program_state_from_counts(session.open_file_count, session.total_errors, options);
 }
@@ -243,6 +265,8 @@ fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, c
     let collection = project_collection_from_configured(project, session.open_file_count);
     return ProjectSnapshot {
         snapshot_id: session.snapshot_id,
+        parent_snapshot_id: 0,
+        update_reason: PROJECT_UPDATE_REASON_UNKNOWN,
         project_count: project_collection_project_count(collection),
         config_file_path: config_file_path,
         config_file_path_len: config_file_path_len,
@@ -259,6 +283,8 @@ fn project_snapshot_with_inferred(snapshot: ProjectSnapshot, inferred_program: P
     let collection = project_collection_with_inferred(snapshot.collection, inferred);
     return ProjectSnapshot {
         snapshot_id: snapshot.snapshot_id,
+        parent_snapshot_id: snapshot.parent_snapshot_id,
+        update_reason: snapshot.update_reason,
         project_count: project_collection_project_count(collection),
         config_file_path: snapshot.config_file_path,
         config_file_path_len: snapshot.config_file_path_len,
@@ -267,6 +293,37 @@ fn project_snapshot_with_inferred(snapshot: ProjectSnapshot, inferred_program: P
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+    };
+}
+
+fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChange) -> ProjectSnapshot {
+    if change.has_active_file {
+        return ProjectSnapshot {
+            snapshot_id: snapshot.snapshot_id + 1,
+            parent_snapshot_id: snapshot.snapshot_id,
+            update_reason: change.reason,
+            project_count: snapshot.project_count,
+            config_file_path: snapshot.config_file_path,
+            config_file_path_len: snapshot.config_file_path_len,
+            active_file: change.active_file,
+            active_file_len: change.active_file_len,
+            has_program: snapshot.has_program,
+            program: snapshot.program,
+            collection: snapshot.collection,
+        };
+    };
+    return ProjectSnapshot {
+        snapshot_id: snapshot.snapshot_id + 1,
+        parent_snapshot_id: snapshot.snapshot_id,
+        update_reason: change.reason,
+        project_count: snapshot.project_count,
+        config_file_path: snapshot.config_file_path,
+        config_file_path_len: snapshot.config_file_path_len,
+        active_file: snapshot.active_file,
+        active_file_len: snapshot.active_file_len,
+        has_program: snapshot.has_program,
+        program: snapshot.program,
+        collection: snapshot.collection,
     };
 }
 
@@ -320,4 +377,27 @@ fn project_session_get_language_service(session: ProjectSession, file_name: ptr,
         return session_language_service_missing(session.current_snapshot, file_name, file_name_len);
     };
     return session_get_language_service_from_snapshot(session.current_snapshot, file_name, file_name_len);
+}
+
+fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
+    let next = project_snapshot_clone(session.current_snapshot, change);
+    let next_state = SessionState {
+        snapshot_id: next.snapshot_id,
+        project_count: next.project_count,
+        open_file_count: session.state.open_file_count,
+        overlay_count: session.state.overlay_count,
+        tsconfig_found: session.state.tsconfig_found,
+        tsconfig_parse_ok: session.state.tsconfig_parse_ok,
+        tsconfig_file_count: session.state.tsconfig_file_count,
+        tsconfig_ref_count: session.state.tsconfig_ref_count,
+        total_nodes: session.state.total_nodes,
+        total_statements: session.state.total_statements,
+        total_declarations: session.state.total_declarations,
+        total_errors: session.state.total_errors,
+    };
+    return ProjectSession {
+        state: next_state,
+        has_current_snapshot: true,
+        current_snapshot: next,
+    };
 }

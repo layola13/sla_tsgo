@@ -162,6 +162,46 @@
     if result.project_kind != PROJECT_KIND_INFERRED { panic(131); };
 }
 
+@test "project snapshot clone records parent and reason"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let next = project_snapshot_clone(snapshot, project_snapshot_change(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE));
+    if next.snapshot_id != snapshot.snapshot_id + 1 { panic(140); };
+    if next.parent_snapshot_id != snapshot.snapshot_id { panic(141); };
+    if next.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE { panic(142); };
+    if next.project_count != snapshot.project_count { panic(143); };
+    let lookup = project_snapshot_get_default_project(next, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if lookup.found != true { panic(144); };
+}
+
+@test "project snapshot clone overrides active file"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let next = project_snapshot_clone(snapshot, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_DID_OPEN_FILE, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts")));
+    if next.active_file_len != STR_LEN("/repo/a.ts") { panic(150); };
+    let service = project_snapshot_get_language_service(next);
+    let lookup = language_service_try_get_active_source_file(service);
+    if lookup.found != true { panic(151); };
+}
+
+@test "project session update snapshot preserves language service"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let updated = project_session_update_snapshot(session, project_snapshot_change(PROJECT_UPDATE_REASON_PROJECT_DIRTY));
+    if updated.state.snapshot_id != snapshot.snapshot_id + 1 { panic(160); };
+    if updated.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(161); };
+    let result = project_session_get_language_service(updated, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_OK { panic(162); };
+    if result.project_kind != PROJECT_KIND_CONFIGURED { panic(163); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
