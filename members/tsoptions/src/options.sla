@@ -1,0 +1,176 @@
+// TypeScript compiler options declarations and command-line parsing.
+// Ported from tsgo/internal/tsoptions
+
+@import "../../core/src/compat.sla"
+@import "sa_std/string.sa"
+
+// Option type tags
+const OPT_BOOLEAN: int = 1;
+const OPT_STRING: int = 2;
+const OPT_NUMBER: int = 3;
+const OPT_ENUM: int = 4;
+const OPT_LIST: int = 5;
+
+// Option name constants for fast lookup
+const OPT_TARGET: int = 1;
+const OPT_MODULE: int = 2;
+const OPT_STRICT: int = 3;
+const OPT_OUTDIR: int = 4;
+const OPT_OUTFILE: int = 5;
+const OPT_ROOTDIR: int = 6;
+const OPT_DECLARATION: int = 7;
+const OPT_SOURCEMAP: int = 8;
+const OPT_MODULE_RESOLUTION: int = 9;
+const OPT_ESMODULE: int = 10;
+const OPT_LIB: int = 11;
+const OPT_TYPES: int = 12;
+const OPT_SKIP_LIB_CHECK: int = 13;
+const OPT_NO_EMIT: int = 14;
+const OPT_NO_IMPLICIT_ANY: int = 15;
+const OPT_STRICT_NULL_CHECKS: int = 16;
+const OPT_NO_UNUSED_LOCALS: int = 17;
+const OPT_NO_UNUSED_PARAMS: int = 18;
+const OPT_EXPERIMENTAL_DECORATORS: int = 19;
+const OPT_EMIT_DECORATOR_METADATA: int = 20;
+const OPT_BASEURL: int = 21;
+const OPT_PATHS: int = 22;
+const OPT_VERBATIM: int = 23;
+const OPT_ALLOW_JS: int = 24;
+const OPT_CHECK_JS: int = 25;
+const OPT_COMPOSITE: int = 26;
+const OPT_INCREMENTAL: int = 27;
+const OPT_TS_BUILD_INFO_FILE: int = 28;
+const OPT_REMOVE_COMMENTS: int = 29;
+const OPT_PRESERVE_CONST_ENUMS: int = 30;
+const OPT_ISOLATED_MODULES: int = 31;
+
+// Parsed compiler options
+struct CompilerOptions {
+    target: int,
+    module_system: int,
+    strict: bool,
+    out_dir: ptr,
+    out_dir_len: int,
+    declaration: bool,
+    source_map: bool,
+    skip_lib_check: bool,
+    no_emit: bool,
+    no_implicit_any: bool,
+    strict_null_checks: bool,
+    allow_js: bool,
+    composite: bool,
+    incremental: bool,
+    remove_comments: bool,
+    preserve_const_enums: bool,
+    isolated_modules: bool,
+    error_count: int,
+}
+
+fn default_compiler_options() -> CompilerOptions {
+    return CompilerOptions {
+        target: 0,
+        module_system: 0,
+        strict: false,
+        out_dir: "",
+        out_dir_len: 0,
+        declaration: false,
+        source_map: false,
+        skip_lib_check: false,
+        no_emit: false,
+        no_implicit_any: false,
+        strict_null_checks: false,
+        allow_js: false,
+        composite: false,
+        incremental: false,
+        remove_comments: false,
+        preserve_const_enums: false,
+        isolated_modules: false,
+        error_count: 0,
+    };
+}
+
+// Identify a CLI option flag
+fn identify_option(arg: ptr) -> int {
+    if str_eq(arg, "--target") { return OPT_TARGET; };
+    if str_eq(arg, "-t") { return OPT_TARGET; };
+    if str_eq(arg, "--module") { return OPT_MODULE; };
+    if str_eq(arg, "-m") { return OPT_MODULE; };
+    if str_eq(arg, "--strict") { return OPT_STRICT; };
+    if str_eq(arg, "--outDir") { return OPT_OUTDIR; };
+    if str_eq(arg, "--outFile") { return OPT_OUTFILE; };
+    if str_eq(arg, "--declaration") { return OPT_DECLARATION; };
+    if str_eq(arg, "-d") { return OPT_DECLARATION; };
+    if str_eq(arg, "--sourceMap") { return OPT_SOURCEMAP; };
+    if str_eq(arg, "--moduleResolution") { return OPT_MODULE_RESOLUTION; };
+    if str_eq(arg, "--esModuleInterop") { return OPT_ESMODULE; };
+    if str_eq(arg, "--skipLibCheck") { return OPT_SKIP_LIB_CHECK; };
+    if str_eq(arg, "--noEmit") { return OPT_NO_EMIT; };
+    if str_eq(arg, "--noImplicitAny") { return OPT_NO_IMPLICIT_ANY; };
+    if str_eq(arg, "--strictNullChecks") { return OPT_STRICT_NULL_CHECKS; };
+    if str_eq(arg, "--noUnusedLocals") { return OPT_NO_UNUSED_LOCALS; };
+    if str_eq(arg, "--noUnusedParameters") { return OPT_NO_UNUSED_PARAMS; };
+    if str_eq(arg, "--experimentalDecorators") { return OPT_EXPERIMENTAL_DECORATORS; };
+    if str_eq(arg, "--allowJs") { return OPT_ALLOW_JS; };
+    if str_eq(arg, "--checkJs") { return OPT_CHECK_JS; };
+    if str_eq(arg, "--composite") { return OPT_COMPOSITE; };
+    if str_eq(arg, "--incremental") { return OPT_INCREMENTAL; };
+    if str_eq(arg, "--removeComments") { return OPT_REMOVE_COMMENTS; };
+    if str_eq(arg, "--preserveConstEnums") { return OPT_PRESERVE_CONST_ENUMS; };
+    if str_eq(arg, "--isolatedModules") { return OPT_ISOLATED_MODULES; };
+    return 0;
+}
+
+// Map target string to version number
+fn target_from_string(s: ptr) -> int {
+    if str_eq(s, "es3") { return 0; };
+    if str_eq(s, "es5") { return 1; };
+    if str_eq(s, "es6") { return 2; };
+    if str_eq(s, "es2015") { return 2; };
+    if str_eq(s, "es2016") { return 3; };
+    if str_eq(s, "es2017") { return 4; };
+    if str_eq(s, "es2018") { return 5; };
+    if str_eq(s, "es2019") { return 6; };
+    if str_eq(s, "es2020") { return 7; };
+    if str_eq(s, "es2021") { return 8; };
+    if str_eq(s, "es2022") { return 9; };
+    if str_eq(s, "esnext") { return 99; };
+    return -1;
+}
+
+// Map module string to module kind
+fn module_from_string(s: ptr) -> int {
+    if str_eq(s, "none") { return 0; };
+    if str_eq(s, "commonjs") { return 1; };
+    if str_eq(s, "amd") { return 2; };
+    if str_eq(s, "umd") { return 3; };
+    if str_eq(s, "system") { return 4; };
+    if str_eq(s, "es6") { return 5; };
+    if str_eq(s, "es2015") { return 5; };
+    if str_eq(s, "es2020") { return 6; };
+    if str_eq(s, "es2022") { return 7; };
+    if str_eq(s, "esnext") { return 99; };
+    if str_eq(s, "node16") { return 100; };
+    if str_eq(s, "nodenext") { return 101; };
+    if str_eq(s, "preserve") { return 102; };
+    return -1;
+}
+
+// Check if an option flag takes a value argument
+fn option_takes_value(opt_id: int) -> bool {
+    if opt_id == OPT_TARGET { return true; };
+    if opt_id == OPT_MODULE { return true; };
+    if opt_id == OPT_OUTDIR { return true; };
+    if opt_id == OPT_OUTFILE { return true; };
+    if opt_id == OPT_MODULE_RESOLUTION { return true; };
+    if opt_id == OPT_BASEURL { return true; };
+    if opt_id == OPT_TS_BUILD_INFO_FILE { return true; };
+    return false;
+}
+
+// Parse a boolean value string
+fn parse_bool_value(s: ptr) -> bool {
+    if str_eq(s, "true") { return true; };
+    if str_eq(s, "1") { return true; };
+    if str_eq(s, "on") { return true; };
+    return false;
+}

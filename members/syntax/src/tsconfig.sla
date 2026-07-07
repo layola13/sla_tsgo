@@ -1,0 +1,481 @@
+// tsconfig.json parsing using sa_std.fs + sa_std.encoding.json.
+// Reads file, parses JSON, extracts compilerOptions/include/exclude/files/references.
+//
+// Enum ordinals match typescript-go internal/core (ScriptTarget, ModuleKind,
+// JsxEmit, ModuleResolutionKind) and the enum string maps in
+// internal/tsoptions/enummaps.go. Absent/unknown enum values are -1.
+
+@import "sa_std/fs.sa"
+@import "sa_std/encoding/json.sa"
+@import "sa_std/string.sa"
+@import "../../platform/src/fs_helpers.sa"
+@import "../../platform/src/json_helpers.sa"
+@import "../../platform/src/ptr_helpers.sa"
+
+const JSON_KIND_OBJECT: int = 7;
+const JSON_KIND_ARRAY: int = 6;
+const JSON_KIND_STRING: int = 5;
+const JSON_KIND_BOOL: int = 1;
+const JSON_KIND_INTEGER: int = 2;
+
+// Sentinel for an unset / unknown enum option is the literal -1.
+// NOTE: SLA codegen miscompiles negative-valued named consts, so -1 is used
+// as a literal here rather than via a `const`.
+
+struct TsconfigResult {
+    found: bool,
+    parse_ok: bool,
+    compiler_options_tag: int,
+    file_count: int,
+    project_ref_count: int,
+    // Extended fields (June 2026): real compilerOptions extraction.
+    include_count: int,
+    exclude_count: int,
+    files_count: int,
+    options: TsCompilerOptions,
+}
+
+// Extracted tsconfig compilerOptions. Enum fields use real core ordinals;
+// TS_OPT_UNSET (-1) means the key was absent or had an unknown value.
+// Boolean fields default to false when absent.
+struct TsCompilerOptions {
+    present: bool,
+    target: int,
+    module_kind: int,
+    module_resolution: int,
+    jsx: int,
+    strict: bool,
+    declaration: bool,
+    no_emit: bool,
+    es_module_interop: bool,
+    out_dir: ptr,
+    out_dir_len: int,
+    base_url: ptr,
+    base_url_len: int,
+    has_paths: bool,
+    paths_count: int,
+}
+
+fn default_ts_compiler_options() -> TsCompilerOptions {
+    return TsCompilerOptions {
+        present: false,
+        target: -1,
+        module_kind: -1,
+        module_resolution: -1,
+        jsx: -1,
+        strict: false,
+        declaration: false,
+        no_emit: false,
+        es_module_interop: false,
+        out_dir: "",
+        out_dir_len: 0,
+        base_url: "",
+        base_url_len: 0,
+        has_paths: false,
+        paths_count: 0,
+    };
+}
+
+fn tsconfig_not_found() -> TsconfigResult {
+    return TsconfigResult {
+        found: false,
+        parse_ok: false,
+        compiler_options_tag: 0,
+        file_count: 0,
+        project_ref_count: 0,
+        include_count: 0,
+        exclude_count: 0,
+        files_count: 0,
+        options: default_ts_compiler_options(),
+    };
+}
+
+fn tsconfig_parse_error() -> TsconfigResult {
+    return TsconfigResult {
+        found: true,
+        parse_ok: false,
+        compiler_options_tag: 0,
+        file_count: 0,
+        project_ref_count: 0,
+        include_count: 0,
+        exclude_count: 0,
+        files_count: 0,
+        options: default_ts_compiler_options(),
+    };
+}
+
+fn tsconfig_ok(options_tag: int, file_count: int, ref_count: int) -> TsconfigResult {
+    return TsconfigResult {
+        found: true,
+        parse_ok: true,
+        compiler_options_tag: options_tag,
+        file_count: file_count,
+        project_ref_count: ref_count,
+        include_count: file_count,
+        exclude_count: 0,
+        files_count: 0,
+        options: default_ts_compiler_options(),
+    };
+}
+
+// Length-aware string compare: `s` is a Slice (ptr+len) built from JSON data,
+// `lit` is a string literal (also a Slice). str_eq compares bytes, not C-strings.
+fn slice_eq(s: ptr, lit: ptr) -> bool {
+    return str_eq(s, lit);
+}
+
+// Map a "target" string slice to a core.ScriptTarget ordinal.
+fn ts_target_from_slice(s: ptr) -> int {
+    if slice_eq(s, "es5") { return 1; };
+    if slice_eq(s, "es6") { return 2; };
+    if slice_eq(s, "es2015") { return 2; };
+    if slice_eq(s, "es2016") { return 3; };
+    if slice_eq(s, "es2017") { return 4; };
+    if slice_eq(s, "es2018") { return 5; };
+    if slice_eq(s, "es2019") { return 6; };
+    if slice_eq(s, "es2020") { return 7; };
+    if slice_eq(s, "es2021") { return 8; };
+    if slice_eq(s, "es2022") { return 9; };
+    if slice_eq(s, "es2023") { return 10; };
+    if slice_eq(s, "es2024") { return 11; };
+    if slice_eq(s, "es2025") { return 12; };
+    if slice_eq(s, "esnext") { return 99; };
+    return -1;
+}
+
+// Map a "module" string slice to a core.ModuleKind ordinal.
+fn ts_module_from_slice(s: ptr) -> int {
+    if slice_eq(s, "none") { return 0; };
+    if slice_eq(s, "commonjs") { return 1; };
+    if slice_eq(s, "amd") { return 2; };
+    if slice_eq(s, "umd") { return 3; };
+    if slice_eq(s, "system") { return 4; };
+    if slice_eq(s, "es6") { return 5; };
+    if slice_eq(s, "es2015") { return 5; };
+    if slice_eq(s, "es2020") { return 6; };
+    if slice_eq(s, "es2022") { return 7; };
+    if slice_eq(s, "esnext") { return 99; };
+    if slice_eq(s, "node16") { return 100; };
+    if slice_eq(s, "node18") { return 101; };
+    if slice_eq(s, "node20") { return 102; };
+    if slice_eq(s, "nodenext") { return 199; };
+    if slice_eq(s, "preserve") { return 200; };
+    return -1;
+}
+
+// Map a "moduleResolution" string slice to a core.ModuleResolutionKind ordinal.
+fn ts_module_resolution_from_slice(s: ptr) -> int {
+    if slice_eq(s, "classic") { return 1; };
+    if slice_eq(s, "node") { return 2; };
+    if slice_eq(s, "node10") { return 2; };
+    if slice_eq(s, "node16") { return 3; };
+    if slice_eq(s, "nodenext") { return 99; };
+    if slice_eq(s, "bundler") { return 100; };
+    return -1;
+}
+
+// Map a "jsx" string slice to a core.JsxEmit ordinal.
+fn ts_jsx_from_slice(s: ptr) -> int {
+    if slice_eq(s, "none") { return 0; };
+    if slice_eq(s, "preserve") { return 1; };
+    if slice_eq(s, "react-native") { return 2; };
+    if slice_eq(s, "react") { return 3; };
+    if slice_eq(s, "react-jsx") { return 4; };
+    if slice_eq(s, "react-jsxdev") { return 5; };
+    return -1;
+}
+
+// Read a string-valued compilerOptions key and map it through an enum mapper.
+// Returns TS_OPT_UNSET when the key is absent or not a string.
+fn ts_enum_option(co: ptr, key: ptr, key_len: int, kind_tag: int) -> int {
+    let node = SLA_JSON_OBJECT_GET(co, key, key_len);
+    let kind = JSON_KIND(node);
+    if kind != JSON_KIND_STRING {
+        return -1;
+    };
+    let sptr = SLA_JSON_STRING_PTR(node);
+    let slen = SLA_JSON_STRING_LEN(node);
+    let s = STRING_FROM_PARTS(sptr, slen);
+    if kind_tag == 1 { return ts_target_from_slice(s); };
+    if kind_tag == 2 { return ts_module_from_slice(s); };
+    if kind_tag == 3 { return ts_module_resolution_from_slice(s); };
+    if kind_tag == 4 { return ts_jsx_from_slice(s); };
+    return -1;
+}
+
+// Read a boolean compilerOptions key; default false when absent or not a bool.
+fn ts_bool_option(co: ptr, key: ptr, key_len: int) -> bool {
+    let node = SLA_JSON_OBJECT_GET(co, key, key_len);
+    let kind = JSON_KIND(node);
+    if kind != JSON_KIND_BOOL {
+        return false;
+    };
+    let v = SLA_JSON_AS_BOOL(node);
+    if v == 1 {
+        return true;
+    };
+    return false;
+}
+
+// Count entries of a top-level array key (include/exclude/files/references).
+fn ts_array_count(root: ptr, key: ptr, key_len: int) -> int {
+    let node = SLA_JSON_OBJECT_GET(root, key, key_len);
+    let kind = JSON_KIND(node);
+    if kind != JSON_KIND_ARRAY {
+        return 0;
+    };
+    let n = SLA_JSON_VALUE_COUNT(node);
+    return n;
+}
+
+// Extract a TsCompilerOptions from a parsed `compilerOptions` object node.
+fn parse_compiler_options(co: ptr) -> TsCompilerOptions {
+    let co_kind = JSON_KIND(co);
+    if co_kind != JSON_KIND_OBJECT {
+        return default_ts_compiler_options();
+    };
+
+    let target = ts_enum_option(co, STR_PTR("target"), STR_LEN("target"), 1);
+    let module_kind = ts_enum_option(co, STR_PTR("module"), STR_LEN("module"), 2);
+    let module_resolution = ts_enum_option(co, STR_PTR("moduleResolution"), STR_LEN("moduleResolution"), 3);
+    let jsx = ts_enum_option(co, STR_PTR("jsx"), STR_LEN("jsx"), 4);
+
+    let strict = ts_bool_option(co, STR_PTR("strict"), STR_LEN("strict"));
+    let declaration = ts_bool_option(co, STR_PTR("declaration"), STR_LEN("declaration"));
+    let no_emit = ts_bool_option(co, STR_PTR("noEmit"), STR_LEN("noEmit"));
+    let es_module_interop = ts_bool_option(co, STR_PTR("esModuleInterop"), STR_LEN("esModuleInterop"));
+
+    let out_dir_node = SLA_JSON_OBJECT_GET(co, STR_PTR("outDir"), STR_LEN("outDir"));
+    let out_dir_kind = JSON_KIND(out_dir_node);
+    let out_dir_ptr = SLA_JSON_STRING_PTR(out_dir_node);
+    let out_dir_len = 0;
+    if out_dir_kind == JSON_KIND_STRING {
+        out_dir_len = SLA_JSON_STRING_LEN(out_dir_node);
+    };
+
+    // baseUrl (string) and paths (object map) — TS path-mapping options.
+    let base_url_node = SLA_JSON_OBJECT_GET(co, STR_PTR("baseUrl"), STR_LEN("baseUrl"));
+    let base_url_kind = JSON_KIND(base_url_node);
+    let base_url_ptr = SLA_JSON_STRING_PTR(base_url_node);
+    let base_url_len = 0;
+    if base_url_kind == JSON_KIND_STRING {
+        base_url_len = SLA_JSON_STRING_LEN(base_url_node);
+    };
+
+    let paths_node = SLA_JSON_OBJECT_GET(co, STR_PTR("paths"), STR_LEN("paths"));
+    let has_paths = false;
+    let paths_count = 0;
+    if JSON_KIND(paths_node) == JSON_KIND_OBJECT {
+        has_paths = true;
+        paths_count = SLA_JSON_VALUE_COUNT(paths_node);
+    };
+
+    return TsCompilerOptions {
+        present: true,
+        target: target,
+        module_kind: module_kind,
+        module_resolution: module_resolution,
+        jsx: jsx,
+        strict: strict,
+        declaration: declaration,
+        no_emit: no_emit,
+        es_module_interop: es_module_interop,
+        out_dir: out_dir_ptr,
+        out_dir_len: out_dir_len,
+        base_url: base_url_ptr,
+        base_url_len: base_url_len,
+        has_paths: has_paths,
+        paths_count: paths_count,
+    };
+}
+
+// Merge a child TsCompilerOptions over a base: any value the child sets wins,
+// otherwise the base value is kept. Enum fields use -1 (TS_OPT_UNSET) to mean
+// "not set by child"; booleans use a parallel `*_set` decision — but since the
+// current struct has no per-bool presence flags, booleans are OR-merged (a true
+// in either wins), which matches the common `extends` case where a base enables
+// a flag and the child only adds more. String outDir: child wins if it set one.
+fn merge_ts_compiler_options(base: TsCompilerOptions, child: TsCompilerOptions) -> TsCompilerOptions {
+    let target = base.target;
+    if child.target != -1 { target = child.target; };
+    let module_kind = base.module_kind;
+    if child.module_kind != -1 { module_kind = child.module_kind; };
+    let module_resolution = base.module_resolution;
+    if child.module_resolution != -1 { module_resolution = child.module_resolution; };
+    let jsx = base.jsx;
+    if child.jsx != -1 { jsx = child.jsx; };
+
+    let strict = base.strict;
+    if child.strict { strict = true; };
+    let declaration = base.declaration;
+    if child.declaration { declaration = true; };
+    let no_emit = base.no_emit;
+    if child.no_emit { no_emit = true; };
+    let es_module_interop = base.es_module_interop;
+    if child.es_module_interop { es_module_interop = true; };
+
+    let out_dir = base.out_dir;
+    let out_dir_len = base.out_dir_len;
+    if child.out_dir_len > 0 {
+        out_dir = child.out_dir;
+        out_dir_len = child.out_dir_len;
+    };
+
+    let base_url = base.base_url;
+    let base_url_len = base.base_url_len;
+    if child.base_url_len > 0 {
+        base_url = child.base_url;
+        base_url_len = child.base_url_len;
+    };
+
+    // paths: child's map wins entirely if it defined one (node/tsc replace, not merge).
+    let has_paths = base.has_paths;
+    let paths_count = base.paths_count;
+    if child.has_paths {
+        has_paths = true;
+        paths_count = child.paths_count;
+    };
+
+    return TsCompilerOptions {
+        present: true,
+        target: target,
+        module_kind: module_kind,
+        module_resolution: module_resolution,
+        jsx: jsx,
+        strict: strict,
+        declaration: declaration,
+        no_emit: no_emit,
+        es_module_interop: es_module_interop,
+        out_dir: out_dir,
+        out_dir_len: out_dir_len,
+        base_url: base_url,
+        base_url_len: base_url_len,
+        has_paths: has_paths,
+        paths_count: paths_count,
+    };
+}
+
+// Extract the directory portion of a path (everything up to and including the
+// last '/'). Returns length of the directory prefix (0 if no slash).
+fn ts_dir_prefix_len(path: ptr, path_len: int) -> int {
+    let i = path_len;
+    while i > 0 {
+        if SLA_BYTE_AT(path, i - 1) == 47 { return i; };
+        i = i - 1;
+    }
+    return 0;
+}
+
+// Parse a tsconfig.json from an in-memory text buffer.
+// Returns a fully-populated TsconfigResult (found is always true here since
+// the caller supplied the text; parse_ok reflects whether the JSON was a valid
+// object).
+fn parse_tsconfig_from_text(data: ptr, data_len: int) -> TsconfigResult {
+    if data_len == 0 {
+        return tsconfig_parse_error();
+    };
+
+    let root = JSON_PARSE(data, data_len);
+    let kind = JSON_KIND(root);
+    if kind != JSON_KIND_OBJECT {
+        return tsconfig_parse_error();
+    };
+
+    let co = SLA_JSON_OBJECT_GET(root, STR_PTR("compilerOptions"), STR_LEN("compilerOptions"));
+    let co_kind = JSON_KIND(co);
+    let co_tag = 0;
+    if co_kind == JSON_KIND_OBJECT {
+        co_tag = 1;
+    };
+    let options = parse_compiler_options(co);
+
+    let include_count = ts_array_count(root, STR_PTR("include"), STR_LEN("include"));
+    let exclude_count = ts_array_count(root, STR_PTR("exclude"), STR_LEN("exclude"));
+    let files_count = ts_array_count(root, STR_PTR("files"), STR_LEN("files"));
+    let ref_count = ts_array_count(root, STR_PTR("references"), STR_LEN("references"));
+
+    return TsconfigResult {
+        found: true,
+        parse_ok: true,
+        compiler_options_tag: co_tag,
+        // file_count keeps its historical meaning (include array entry count)
+        // for backward compatibility with existing callers/tests.
+        file_count: include_count,
+        project_ref_count: ref_count,
+        include_count: include_count,
+        exclude_count: exclude_count,
+        files_count: files_count,
+        options: options,
+    };
+}
+
+// Parse a tsconfig.json file from disk.
+// Returns TsconfigResult with found/parse_ok/counts/options populated.
+// Honors a top-level `"extends": "./base.json"` string: the base config is
+// resolved relative to this file's directory, parsed recursively, and its
+// compilerOptions are merged under this file's (child wins). Include/exclude/
+// files counts and reference counts remain those of the child (this file).
+fn parse_tsconfig_from_path(path: ptr, path_len: int) -> TsconfigResult {
+    let exists = SLA_FS_EXISTS(path, path_len);
+    if exists != 1 {
+        return tsconfig_not_found();
+    };
+
+    let buf = SLA_FS_READ_TO_STRING(path, path_len, 65536);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let data_len = SLA_FS_BUFFER_LEN(buf);
+    if data_len == 0 {
+        return tsconfig_parse_error();
+    };
+
+    let child = parse_tsconfig_from_text(data, data_len);
+    if child.parse_ok != true { return child; };
+
+    // Check for an `extends` string.
+    let root = JSON_PARSE(data, data_len);
+    if JSON_KIND(root) != JSON_KIND_OBJECT { return child; };
+    let ext_node = SLA_JSON_OBJECT_GET(root, STR_PTR("extends"), STR_LEN("extends"));
+    if JSON_KIND(ext_node) != JSON_KIND_STRING { return child; };
+    let ext_ptr = SLA_JSON_STRING_PTR(ext_node);
+    let ext_len = SLA_JSON_STRING_LEN(ext_node);
+    if ext_len == 0 { return child; };
+
+    // Resolve base path relative to this file's directory. Strip a leading "./".
+    let estart = 0;
+    if ext_len >= 2 {
+        if SLA_BYTE_AT(ext_ptr, 0) == 46 { if SLA_BYTE_AT(ext_ptr, 1) == 47 { estart = 2; }; };
+    };
+    let eff_len = ext_len - estart;
+    let dir_len = ts_dir_prefix_len(path, path_len);
+    let total = dir_len + eff_len;
+    let base_buf = SLA_BUF_ALLOC(total);
+    let w = 0;
+    let di = 0;
+    while di < dir_len {
+        SLA_BYTE_PUT(base_buf, w, SLA_BYTE_AT(path, di));
+        w = w + 1;
+        di = di + 1;
+    }
+    let bi = 0;
+    while bi < eff_len {
+        SLA_BYTE_PUT(base_buf, w, SLA_BYTE_AT(ext_ptr, estart + bi));
+        w = w + 1;
+        bi = bi + 1;
+    }
+
+    let base = parse_tsconfig_from_path(base_buf, total);
+    if base.parse_ok != true { return child; };
+
+    let merged = merge_ts_compiler_options(base.options, child.options);
+    return TsconfigResult {
+        found: true,
+        parse_ok: true,
+        compiler_options_tag: child.compiler_options_tag,
+        file_count: child.file_count,
+        project_ref_count: child.project_ref_count,
+        include_count: child.include_count,
+        exclude_count: child.exclude_count,
+        files_count: child.files_count,
+        options: merged,
+    };
+}

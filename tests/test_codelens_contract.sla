@@ -1,0 +1,49 @@
+@import "../members/codelens/src/codelens.sla"
+
+@test "code lenses none helper"() {
+    let r = code_lenses_none(CODE_LENS_NO_SOURCE);
+    if r.status != CODE_LENS_NO_SOURCE { panic(1); };
+    if r.lens_count != 0 { panic(2); };
+    if r.primary_kind != CODE_LENS_KIND_NONE { panic(3); };
+}
+
+@test "code lenses from counts clamps negatives"() {
+    let r = code_lenses_from_counts(-1, 2);
+    if r.status != CODE_LENS_OK { panic(10); };
+    if r.reference_lens_count != 0 { panic(11); };
+    if r.implementation_lens_count != 2 { panic(12); };
+    if r.lens_count != 2 { panic(13); };
+    if r.primary_kind != CODE_LENS_KIND_IMPLEMENTATIONS { panic(14); };
+}
+
+@test "code lenses references and implementations enabled"() {
+    let parse = ParseResult { node_count: 7, statement_count: 2, declaration_count: 4, expression_count: 1, error_count: 0, eof: true };
+    let r = code_lenses_for_file(parse, true, true);
+    if r.status != CODE_LENS_OK { panic(20); };
+    if r.reference_lens_count != 4 { panic(21); };
+    if r.implementation_lens_count != 2 { panic(22); };
+    if r.lens_count != 6 { panic(23); };
+    if r.primary_kind != CODE_LENS_KIND_REFERENCES { panic(24); };
+}
+
+@test "code lenses honor disabled preferences"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = code_lenses_for_file(parse, false, false);
+    if r.status != CODE_LENS_OK { panic(30); };
+    if r.lens_count != 0 { panic(31); };
+}
+
+@test "code lens resolve adds commands"() {
+    let base = code_lenses_from_counts(2, 1);
+    let r = code_lens_resolve(base, true);
+    if r.resolved_count != 3 { panic(40); };
+    if r.command_count != 3 { panic(41); };
+    if r.location_count != 3 { panic(42); };
+}
+
+@test "code lenses empty source"() {
+    let parse = ParseResult { node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, eof: true };
+    let r = code_lenses_for_file(parse, true, true);
+    if r.status != CODE_LENS_NO_SOURCE { panic(50); };
+    if r.lens_count != 0 { panic(51); };
+}

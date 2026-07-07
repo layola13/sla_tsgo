@@ -1,0 +1,83 @@
+// Signature help summaries. Ported from tsgo/internal/ls/signaturehelp.go and
+// internal/lsp/server.go.
+//
+// Upstream returns SignatureHelp with active signature/parameter, per-signature
+// labels/documentation, parameter labels, and fixed trigger/retrigger character
+// sets. The current SLA parser exposes parse counters rather than retained call
+// expressions and checker signatures, so this module preserves protocol shape
+// and count invariants at summary granularity.
+
+@import "../../ast/src/parser.sla"
+
+const SIGNATURE_HELP_OK: int = 0;
+const SIGNATURE_HELP_NO_SOURCE: int = 1;
+const SIGNATURE_HELP_NO_POSITION: int = 2;
+
+const SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT: int = 3;
+const SIGNATURE_HELP_RETRIGGER_CHARACTER_COUNT: int = 1;
+
+const SIGNATURE_HELP_TRIGGER_NONE: int = 0;
+const SIGNATURE_HELP_TRIGGER_INVOKED: int = 1;
+const SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED: int = 2;
+const SIGNATURE_HELP_TRIGGER_RETRIGGERED: int = 3;
+
+struct SignatureHelpResult {
+    status: int,
+    signature_count: int,
+    parameter_count: int,
+    active_signature: int,
+    active_parameter: int,
+    label_count: int,
+    documentation_count: int,
+    trigger_character_count: int,
+    retrigger_character_count: int,
+    trigger_kind: int,
+}
+
+fn signature_help_none(status: int) -> SignatureHelpResult {
+    return SignatureHelpResult { status: status, signature_count: 0, parameter_count: 0, active_signature: 0, active_parameter: 0, label_count: 0, documentation_count: 0, trigger_character_count: 0, retrigger_character_count: 0, trigger_kind: SIGNATURE_HELP_TRIGGER_NONE };
+}
+
+fn signature_help_can_search(parse: ParseResult, position: int) -> bool {
+    if parse.node_count <= 0 { return false; };
+    if position < 0 { return false; };
+    if position > parse.node_count { return false; };
+    return true;
+}
+
+fn signature_help_trigger_kind(trigger_kind: int, is_retrigger: bool) -> int {
+    if is_retrigger == true { return SIGNATURE_HELP_TRIGGER_RETRIGGERED; };
+    if trigger_kind == 1 { return SIGNATURE_HELP_TRIGGER_INVOKED; };
+    if trigger_kind == 2 { return SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED; };
+    if trigger_kind == 3 { return SIGNATURE_HELP_TRIGGER_RETRIGGERED; };
+    return SIGNATURE_HELP_TRIGGER_INVOKED;
+}
+
+fn signature_help_signature_count(parse: ParseResult) -> int {
+    let count = parse.declaration_count;
+    if count <= 0 { if parse.expression_count > 0 { count = 1; }; };
+    if count <= 0 { if parse.statement_count > 0 { count = 1; }; };
+    return count;
+}
+
+fn signature_help_parameter_count(parse: ParseResult) -> int {
+    let count = parse.expression_count;
+    if count <= 0 { count = parse.declaration_count; };
+    if count <= 0 { count = 1; };
+    return count;
+}
+
+fn signature_help_items(parse: ParseResult, position: int, trigger_kind: int, is_retrigger: bool, parameter_information_label_support: bool, documentation_support: bool) -> SignatureHelpResult {
+    if parse.node_count <= 0 { return signature_help_none(SIGNATURE_HELP_NO_SOURCE); };
+    if signature_help_can_search(parse, position) != true { return signature_help_none(SIGNATURE_HELP_NO_POSITION); };
+    let signatures = signature_help_signature_count(parse);
+    let parameters = signature_help_parameter_count(parse);
+    let active_param = position;
+    if active_param < 0 { active_param = 0; };
+    if active_param >= parameters { active_param = parameters - 1; };
+    let labels = signatures;
+    if parameter_information_label_support == true { labels = labels + parameters; };
+    let docs = 0;
+    if documentation_support == true { docs = signatures; };
+    return SignatureHelpResult { status: SIGNATURE_HELP_OK, signature_count: signatures, parameter_count: parameters, active_signature: 0, active_parameter: active_param, label_count: labels, documentation_count: docs, trigger_character_count: SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT, retrigger_character_count: SIGNATURE_HELP_RETRIGGER_CHARACTER_COUNT, trigger_kind: signature_help_trigger_kind(trigger_kind, is_retrigger) };
+}

@@ -1,0 +1,64 @@
+@import "../members/printer/src/printer.sla"
+
+@test "printer options default"() {
+    let opts = printer_options_default();
+    if opts.remove_comments != false { panic(1); };
+    if opts.new_line_kind != NEWLINE_LF { panic(2); };
+}
+
+@test "print state initializes"() {
+    let opts = printer_options_default();
+    let s = print_state_new(opts);
+    if s.column != 0 { panic(10); };
+    if s.line != 1 { panic(11); };
+    if s.indent_level != 0 { panic(12); };
+    if s.chars_written != 0 { panic(13); };
+}
+
+@test "print write advances column"() {
+    let opts = printer_options_default();
+    let s = print_state_new(opts);
+    let s2 = print_write(s, 10);
+    if s2.column != 10 { panic(20); };
+    if s2.chars_written != 10 { panic(21); };
+}
+
+@test "print newline"() {
+    let opts = printer_options_default();
+    let s = print_state_new(opts);
+    let s2 = print_write(s, 5);
+    let s3 = print_newline(s2);
+    if s3.line != 2 { panic(30); };
+    if s3.column != 0 { panic(31); };
+}
+
+@test "print indent"() {
+    let opts = printer_options_default();
+    let s = print_state_new(opts);
+    let s2 = print_indent(s);
+    if s2.indent_level != 1 { panic(40); };
+    let s3 = print_indent(s2);
+    if s3.indent_level != 2 { panic(41); };
+}
+
+@test "print dedent"() {
+    let opts = printer_options_default();
+    let s = print_state_new(opts);
+    let s2 = print_indent(s);
+    let s3 = print_dedent(s2);
+    if s3.indent_level != 0 { panic(50); };
+}
+
+@test "print node"() {
+    let opts = printer_options_default();
+    let s = print_state_new(opts);
+    let s2 = print_node(s);
+    if s2.nodes_printed != 1 { panic(60); };
+}
+
+@test "print source file"() {
+    let opts = printer_options_default();
+    let s = print_source_file(3, opts);
+    if s.nodes_printed != 3 { panic(70); };
+    if s.line != 4 { panic(71); };
+}

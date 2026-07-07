@@ -1,0 +1,91 @@
+// Source map: VLQ encoding and mapping generation.
+// Ported from tsgo/internal/sourcemap/
+
+struct SourceMapEntry {
+    generated_line: int,
+    generated_column: int,
+    source_index: int,
+    original_line: int,
+    original_column: int,
+    name_index: int,
+}
+
+struct SourceMapState {
+    last_generated_line: int,
+    last_generated_column: int,
+    last_source_index: int,
+    last_original_line: int,
+    last_original_column: int,
+    last_name_index: int,
+    mapping_count: int,
+    source_count: int,
+}
+
+fn source_map_state_new() -> SourceMapState {
+    return SourceMapState {
+        last_generated_line: 0,
+        last_generated_column: 0,
+        last_source_index: 0,
+        last_original_line: 0,
+        last_original_column: 0,
+        last_name_index: 0,
+        mapping_count: 0,
+        source_count: 0,
+    };
+}
+
+fn source_map_add_mapping(
+    state: SourceMapState,
+    gen_line: int,
+    gen_col: int,
+    src_idx: int,
+    orig_line: int,
+    orig_col: int,
+) -> SourceMapState {
+    return SourceMapState {
+        last_generated_line: gen_line,
+        last_generated_column: gen_col,
+        last_source_index: src_idx,
+        last_original_line: orig_line,
+        last_original_column: orig_col,
+        last_name_index: state.last_name_index,
+        mapping_count: state.mapping_count + 1,
+        source_count: state.source_count,
+    };
+}
+
+fn source_map_add_source(state: SourceMapState) -> SourceMapState {
+    return SourceMapState {
+        last_generated_line: state.last_generated_line,
+        last_generated_column: state.last_generated_column,
+        last_source_index: state.last_source_index,
+        last_original_line: state.last_original_line,
+        last_original_column: state.last_original_column,
+        last_name_index: state.last_name_index,
+        mapping_count: state.mapping_count,
+        source_count: state.source_count + 1,
+    };
+}
+
+// VLQ encoding for a single integer value (returns a "digit count")
+fn vlq_encoded_length(value: int) -> int {
+    let v = value;
+    if v < 0 { v = -v; };
+    v = v * 2;
+    let count = 1;
+    while v >= 32 {
+        v = v / 32;
+        count = count + 1;
+    }
+    return count;
+}
+
+// Check if source map has any mappings
+fn source_map_has_mappings(state: SourceMapState) -> bool {
+    return state.mapping_count > 0;
+}
+
+// Reset source map state
+fn source_map_reset() -> SourceMapState {
+    return source_map_state_new();
+}

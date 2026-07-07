@@ -1,0 +1,52 @@
+@import "../members/callhierarchy/src/callhierarchy.sla"
+@import "sa_std/string.sa"
+
+@test "call hierarchy none helper"() {
+    let r = call_hierarchy_none(7);
+    if r.status != 7 { panic(1); };
+    if r.item_count != 0 { panic(2); };
+    if r.root_kind != SYMBOL_KIND_NONE { panic(3); };
+}
+
+@test "call hierarchy declaration kind classification"() {
+    if call_hierarchy_is_possible_declaration_kind(KindFunctionDeclaration) != true { panic(10); };
+    if call_hierarchy_is_possible_declaration_kind(KindClassDeclaration) != true { panic(11); };
+    if call_hierarchy_is_possible_declaration_kind(KindVariableDeclaration) != false { panic(12); };
+    if call_hierarchy_is_valid_declaration_kind(KindArrowFunction) != true { panic(13); };
+}
+
+@test "call hierarchy symbol kind mapping"() {
+    if call_hierarchy_symbol_kind_for_node(KindFunctionDeclaration) != SYMBOL_KIND_FUNCTION { panic(20); };
+    if call_hierarchy_symbol_kind_for_node(KindClassDeclaration) != SYMBOL_KIND_CLASS { panic(21); };
+    if call_hierarchy_symbol_kind_for_node(KindArrowFunction) != SYMBOL_KIND_FUNCTION { panic(22); };
+}
+
+@test "call hierarchy prepare"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 1, expression_count: 0, error_count: 0, eof: true };
+    let r = call_hierarchy_prepare(parse, 1);
+    if r.status != CALL_HIERARCHY_OK { panic(30); };
+    if r.item_count != 1 { panic(31); };
+    if r.root_kind != SYMBOL_KIND_FUNCTION { panic(32); };
+}
+
+@test "call hierarchy prepare invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = call_hierarchy_prepare(parse, -1);
+    if r.status == CALL_HIERARCHY_OK { panic(40); };
+}
+
+@test "call hierarchy incoming calls"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = call_hierarchy_incoming_calls(parse, 1, 3);
+    if r.status != CALL_HIERARCHY_OK { panic(50); };
+    if r.incoming_call_count != 3 { panic(51); };
+    if r.from_range_count != 3 { panic(52); };
+}
+
+@test "call hierarchy outgoing calls"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = call_hierarchy_outgoing_calls(parse, 1);
+    if r.status != CALL_HIERARCHY_OK { panic(60); };
+    if r.outgoing_call_count < 1 { panic(61); };
+    if r.from_range_count < 1 { panic(62); };
+}

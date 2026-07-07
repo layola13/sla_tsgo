@@ -1,0 +1,342 @@
+// Project session with multi-file support and snapshot management.
+
+@import "../../syntax/src/tsconfig.sla"
+@import "../../syntax/src/discovery.sla"
+@import "../../ast/src/parser.sla"
+@import "sa_std/string.sa"
+@import "sa_std/fs.sa"
+@import "../../platform/src/fs_helpers.sa"
+
+struct FileEntry {
+    path_ptr: ptr,
+    path_len: int,
+    text_ptr: ptr,
+    text_len: int,
+    parse_ok: bool,
+    node_count: int,
+    error_count: int,
+}
+
+struct SessionState {
+    snapshot_id: int,
+    project_count: int,
+    open_file_count: int,
+    overlay_count: int,
+    tsconfig_found: bool,
+    tsconfig_parse_ok: bool,
+    tsconfig_file_count: int,
+    tsconfig_ref_count: int,
+    total_nodes: int,
+    total_statements: int,
+    total_declarations: int,
+    total_errors: int,
+}
+
+fn empty_session() -> SessionState {
+    return SessionState {
+        snapshot_id: 0,
+        project_count: 0,
+        open_file_count: 0,
+        overlay_count: 0,
+        tsconfig_found: false,
+        tsconfig_parse_ok: false,
+        tsconfig_file_count: 0,
+        tsconfig_ref_count: 0,
+        total_nodes: 0,
+        total_statements: 0,
+        total_declarations: 0,
+        total_errors: 0,
+    };
+}
+
+fn session_is_empty(state: SessionState) -> bool {
+    if state.snapshot_id != 0 { return false; };
+    if state.project_count != 0 { return false; };
+    if state.open_file_count != 0 { return false; };
+    return true;
+}
+
+// Open a project from a tsconfig path
+fn session_open_project(state: SessionState, path_ptr: ptr, path_len: int) -> SessionState {
+    let result = parse_tsconfig_from_path(path_ptr, path_len);
+    return SessionState {
+        snapshot_id: state.snapshot_id + 1,
+        project_count: 1,
+        open_file_count: result.file_count,
+        overlay_count: 0,
+        tsconfig_found: result.found,
+        tsconfig_parse_ok: result.parse_ok,
+        tsconfig_file_count: result.file_count,
+        tsconfig_ref_count: result.project_ref_count,
+        total_nodes: 0,
+        total_statements: 0,
+        total_declarations: 0,
+        total_errors: 0,
+    };
+}
+
+// Parse a single file and update session
+fn session_parse_file(state: SessionState, text: ptr, text_len: int) -> SessionState {
+    let result = parse_tokens(text, text_len);
+    return SessionState {
+        snapshot_id: state.snapshot_id + 1,
+        project_count: state.project_count,
+        open_file_count: state.open_file_count + 1,
+        overlay_count: state.overlay_count,
+        tsconfig_found: state.tsconfig_found,
+        tsconfig_parse_ok: state.tsconfig_parse_ok,
+        tsconfig_file_count: state.tsconfig_file_count,
+        tsconfig_ref_count: state.tsconfig_ref_count,
+        total_nodes: state.total_nodes + result.node_count,
+        total_statements: state.total_statements + result.statement_count,
+        total_declarations: state.total_declarations + result.declaration_count,
+        total_errors: state.total_errors + result.error_count,
+    };
+}
+
+// Parse a `.tsx` unit (JSX enabled: angle-bracket casts are disallowed so `<T>`
+// always begins a JSX element). Folds counts into the session like above.
+fn session_parse_file_tsx(state: SessionState, text: ptr, text_len: int) -> SessionState {
+    let result = parse_tokens_tsx(text, text_len);
+    return SessionState {
+        snapshot_id: state.snapshot_id + 1,
+        project_count: state.project_count,
+        open_file_count: state.open_file_count + 1,
+        overlay_count: state.overlay_count,
+        tsconfig_found: state.tsconfig_found,
+        tsconfig_parse_ok: state.tsconfig_parse_ok,
+        tsconfig_file_count: state.tsconfig_file_count,
+        tsconfig_ref_count: state.tsconfig_ref_count,
+        total_nodes: state.total_nodes + result.node_count,
+        total_statements: state.total_statements + result.statement_count,
+        total_declarations: state.total_declarations + result.declaration_count,
+        total_errors: state.total_errors + result.error_count,
+    };
+}
+
+// Parse a file from disk path
+fn session_parse_file_from_path(state: SessionState, path_ptr: ptr, path_len: int) -> SessionState {
+    let exists = SLA_FS_EXISTS(path_ptr, path_len);
+    if exists != 1 { return state; };
+    let buf = SLA_FS_READ_TO_STRING(path_ptr, path_len, 65536);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let data_len = SLA_FS_BUFFER_LEN(buf);
+    if data_len == 0 { return state; };
+    // Select the JSX-aware parser for .tsx paths so angle-bracket casts are
+    // treated as JSX elements (matches tsc's .ts vs .tsx parsing distinction).
+    if filename_is_tsx(path_ptr, 0, path_len) {
+        return session_parse_file_tsx(state, data, data_len);
+    };
+    let updated = session_parse_file(state, data, data_len);
+    return updated;
+}
+
+// Check if session has errors
+fn session_has_errors(state: SessionState) -> bool {
+    return state.total_errors > 0;
+}
+
+// === Multi-file fixture support ===
+// TypeScript compiler test fixtures pack several files into one source using
+// `// @filename: <path>` directives (mirrors tsgo testrunner makeUnitsFromTest).
+// Content before the first directive and lines like `// @target: es6` are
+// options/leading trivia. Each `@filename:` starts a new unit; we parse only
+// units whose extension is a parseable TypeScript form (.ts/.tsx/.mts/.cts) and
+// skip .json/.js/.jsx/etc so the "no syntax errors" guarantee stays meaningful.
+
+// Match ASCII letters case-insensitively to lowercase.
+fn to_lower_byte(b: int) -> int {
+    if b >= 65 { if b <= 90 { return b + 32; }; };
+    return b;
+}
+
+// Returns true if the line starting at `start` (within text) is a
+// `// @filename:` directive. On success, sets the value range via out slots is
+// not available, so we return the byte offset just past the colon (or -1).
+fn filename_directive_value_start(text: ptr, text_len: int, start: int, line_end: int) -> int {
+    let i = start;
+    // skip leading whitespace
+    while i < line_end {
+        let c = SLA_BYTE_AT(text, i);
+        if c == 32 { i = i + 1; } else { if c == 9 { i = i + 1; } else { break; }; };
+    }
+    // require `//`
+    if i + 1 >= line_end { return -1; };
+    if SLA_BYTE_AT(text, i) != 47 { return -1; };
+    if SLA_BYTE_AT(text, i + 1) != 47 { return -1; };
+    i = i + 2;
+    // skip whitespace
+    while i < line_end {
+        let c = SLA_BYTE_AT(text, i);
+        if c == 32 { i = i + 1; } else { if c == 9 { i = i + 1; } else { break; }; };
+    }
+    // require `@`
+    if i >= line_end { return -1; };
+    if SLA_BYTE_AT(text, i) != 64 { return -1; };
+    i = i + 1;
+    // match `filename` (8 letters), case-insensitive
+    let kw = "filename";
+    let ki = 0;
+    while ki < 8 {
+        if i >= line_end { return -1; };
+        let lc = to_lower_byte(SLA_BYTE_AT(text, i));
+        if lc != SLA_BYTE_AT(STR_PTR(kw), ki) { return -1; };
+        i = i + 1;
+        ki = ki + 1;
+    }
+    // skip whitespace then require `:`
+    while i < line_end {
+        let c = SLA_BYTE_AT(text, i);
+        if c == 32 { i = i + 1; } else { if c == 9 { i = i + 1; } else { break; }; };
+    }
+    if i >= line_end { return -1; };
+    if SLA_BYTE_AT(text, i) != 58 { return -1; };
+    i = i + 1;
+    return i;
+}
+
+// Determine whether a filename (value range [vstart, vend) in text) names a
+// parseable TypeScript unit: extension .ts/.tsx/.mts/.cts but NOT .d.ts? — .d.ts
+// is still parseable TS syntax, so we include it. We exclude .json/.js/.jsx/.cjs/.mjs.
+fn filename_is_parseable_ts(text: ptr, vstart: int, vend: int) -> bool {
+    // trim trailing whitespace/CR
+    let e = vend;
+    while e > vstart {
+        let c = SLA_BYTE_AT(text, e - 1);
+        if c == 32 { e = e - 1; } else { if c == 9 { e = e - 1; } else { if c == 13 { e = e - 1; } else { break; }; }; };
+    }
+    // find last '.'
+    let dot = -1;
+    let i = vstart;
+    while i < e {
+        if SLA_BYTE_AT(text, i) == 46 { dot = i; };
+        i = i + 1;
+    }
+    if dot < 0 { return false; };
+    // compare lowercase extension
+    let ext_len = e - dot;
+    // .ts (3), .tsx/.mts/.cts (4)
+    if ext_len == 3 {
+        if to_lower_byte(SLA_BYTE_AT(text, dot + 1)) == 116 {
+            if to_lower_byte(SLA_BYTE_AT(text, dot + 2)) == 115 { return true; };
+        };
+        return false;
+    };
+    if ext_len == 4 {
+        let a = to_lower_byte(SLA_BYTE_AT(text, dot + 1));
+        let b = to_lower_byte(SLA_BYTE_AT(text, dot + 2));
+        let c = to_lower_byte(SLA_BYTE_AT(text, dot + 3));
+        // tsx
+        if a == 116 { if b == 115 { if c == 120 { return true; }; }; };
+        // mts
+        if a == 109 { if b == 116 { if c == 115 { return true; }; }; };
+        // cts
+        if a == 99 { if b == 116 { if c == 115 { return true; }; }; };
+        return false;
+    };
+    return false;
+}
+
+// Whether a filename value range names a `.tsx` unit (JSX-enabled TypeScript).
+fn filename_is_tsx(text: ptr, vstart: int, vend: int) -> bool {
+    let e = vend;
+    while e > vstart {
+        let c = SLA_BYTE_AT(text, e - 1);
+        if c == 32 { e = e - 1; } else { if c == 9 { e = e - 1; } else { if c == 13 { e = e - 1; } else { break; }; }; };
+    }
+    if e - vstart < 4 { return false; };
+    // check trailing ".tsx" (case-insensitive)
+    if SLA_BYTE_AT(text, e - 4) != 46 { return false; };            // '.'
+    if to_lower_byte(SLA_BYTE_AT(text, e - 3)) != 116 { return false; };  // 't'
+    if to_lower_byte(SLA_BYTE_AT(text, e - 2)) != 115 { return false; };  // 's'
+    if to_lower_byte(SLA_BYTE_AT(text, e - 1)) != 120 { return false; };  // 'x'
+    return true;
+}
+
+// Parse a packed multi-file fixture: split into units on `// @filename:`
+// directives and parse each parseable-TS unit through parse_tokens, folding the
+// counts into the session. Units of other kinds (.json/.js/...) are skipped.
+// `.tsx` units are parsed in JSX mode via session_parse_file_tsx.
+fn session_parse_multifile(state: SessionState, text: ptr, text_len: int) -> SessionState {
+    // Copy fields so the moved-in `state` parameter is consumed by reads (not aliased).
+    let st = SessionState {
+        snapshot_id: state.snapshot_id,
+        project_count: state.project_count,
+        open_file_count: state.open_file_count,
+        overlay_count: state.overlay_count,
+        tsconfig_found: state.tsconfig_found,
+        tsconfig_parse_ok: state.tsconfig_parse_ok,
+        tsconfig_file_count: state.tsconfig_file_count,
+        tsconfig_ref_count: state.tsconfig_ref_count,
+        total_nodes: state.total_nodes,
+        total_statements: state.total_statements,
+        total_declarations: state.total_declarations,
+        total_errors: state.total_errors,
+    };
+    // current unit content range [unit_start, unit_end); parse flag for current unit
+    let unit_start = 0;
+    let unit_parse = false;   // whether the leading (implicit) unit is parseable
+    let unit_tsx = false;     // whether the current unit is a .tsx (JSX) file
+    let have_unit = false;
+    let pos = 0;
+    let max_lines = 200000;
+    let li = 0;
+    while li < max_lines {
+        if pos >= text_len { break; };
+        // find end of this line
+        let line_start = pos;
+        let line_end = line_start;
+        while line_end < text_len {
+            if SLA_BYTE_AT(text, line_end) == 10 { break; };
+            line_end = line_end + 1;
+        }
+        // next line position (past the \n)
+        let next_pos = line_end + 1;
+        // check for @filename directive
+        let vstart = filename_directive_value_start(text, text_len, line_start, line_end);
+        if vstart >= 0 {
+            // flush current unit
+            if have_unit {
+                if unit_parse {
+                    let ulen = line_start - unit_start;
+                    if ulen > 0 {
+                        let uptr = SLA_PTR_ADD(text, unit_start);
+                        if unit_tsx { st = session_parse_file_tsx(st, uptr, ulen); } else { st = session_parse_file(st, uptr, ulen); };
+                    };
+                };
+            };
+            // start new unit after this directive line
+            unit_start = next_pos;
+            unit_parse = filename_is_parseable_ts(text, vstart, line_end);
+            unit_tsx = filename_is_tsx(text, vstart, line_end);
+            have_unit = true;
+        };
+        pos = next_pos;
+        li = li + 1;
+    }
+    // flush trailing unit
+    if have_unit {
+        if unit_parse {
+            let ulen = text_len - unit_start;
+            if ulen > 0 {
+                let uptr = SLA_PTR_ADD(text, unit_start);
+                if unit_tsx { st = session_parse_file_tsx(st, uptr, ulen); } else { st = session_parse_file(st, uptr, ulen); };
+            };
+        };
+    } else {
+        // no directives at all: parse the whole thing as a single file
+        st = session_parse_file(st, text, text_len);
+    };
+    return st;
+}
+
+// Parse a multi-file fixture from a disk path.
+fn session_parse_multifile_from_path(state: SessionState, path_ptr: ptr, path_len: int) -> SessionState {
+    let exists = SLA_FS_EXISTS(path_ptr, path_len);
+    if exists != 1 { return state; };
+    let buf = SLA_FS_READ_TO_STRING(path_ptr, path_len, 1048576);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let data_len = SLA_FS_BUFFER_LEN(buf);
+    if data_len == 0 { return state; };
+    return session_parse_multifile(state, data, data_len);
+}

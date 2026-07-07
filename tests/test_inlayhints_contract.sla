@@ -1,0 +1,53 @@
+@import "../members/inlayhints/src/inlayhints.sla"
+
+@test "inlay hints none helper"() {
+    let r = inlay_hints_none(INLAY_HINT_NO_SOURCE);
+    if r.status != INLAY_HINT_NO_SOURCE { panic(1); };
+    if r.hint_count != 0 { panic(2); };
+    if r.primary_kind != INLAY_HINT_KIND_NONE { panic(3); };
+}
+
+@test "inlay hints from counts clamps negatives"() {
+    let r = inlay_hints_from_counts(-1, 2, 1);
+    if r.status != INLAY_HINT_OK { panic(10); };
+    if r.type_hint_count != 0 { panic(11); };
+    if r.parameter_hint_count != 2 { panic(12); };
+    if r.enum_value_hint_count != 1 { panic(13); };
+    if r.hint_count != 3 { panic(14); };
+    if r.primary_kind != INLAY_HINT_KIND_PARAMETER { panic(15); };
+}
+
+@test "inlay hints summary counts protocol shape"() {
+    let parse = ParseResult { node_count: 9, statement_count: 3, declaration_count: 4, expression_count: 2, error_count: 0, eof: true };
+    let r = inlay_hints_for_summary(parse, true, true, true, true, true, true);
+    if r.status != INLAY_HINT_OK { panic(20); };
+    if r.type_hint_count != 13 { panic(21); };
+    if r.parameter_hint_count != 2 { panic(22); };
+    if r.enum_value_hint_count != 1 { panic(23); };
+    if r.hint_count != 16 { panic(24); };
+    if r.padding_left_count != 14 { panic(25); };
+    if r.padding_right_count != 2 { panic(26); };
+}
+
+@test "inlay hints honor disabled preferences"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = inlay_hints_for_summary(parse, false, false, false, false, false, false);
+    if r.status != INLAY_HINT_OK { panic(30); };
+    if r.hint_count != 0 { panic(31); };
+}
+
+@test "inlay hints file facade combines families"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = inlay_hints_for_file(parse, true, true, true);
+    if r.status != INLAY_HINT_OK { panic(40); };
+    if r.parameter_hint_count != 1 { panic(41); };
+    if r.type_hint_count < 1 { panic(42); };
+    if r.enum_value_hint_count != 1 { panic(43); };
+}
+
+@test "inlay hints empty source"() {
+    let parse = ParseResult { node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, eof: true };
+    let r = inlay_hints_for_file(parse, true, true, true);
+    if r.status != INLAY_HINT_NO_SOURCE { panic(50); };
+    if r.hint_count != 0 { panic(51); };
+}

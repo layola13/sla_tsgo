@@ -1,0 +1,72 @@
+// VS onAutoInsert summaries. Ported from tsgo/internal/ls/autoinsert.go and
+// internal/lsp/server.go.
+//
+// Upstream responds to the VS custom onAutoInsert request when `>` is typed in
+// JSX and inserts a snippet-formatted closing tag or fragment. The current SLA
+// parser exposes parse counters rather than retained JSX AST nodes, so this
+// module preserves the protocol shape and trigger/edit invariants.
+
+const AUTO_INSERT_OK: int = 0;
+const AUTO_INSERT_NO_SOURCE: int = 1;
+const AUTO_INSERT_NO_POSITION: int = 2;
+const AUTO_INSERT_NO_TRIGGER: int = 3;
+const AUTO_INSERT_NO_JSX: int = 4;
+
+const AUTO_INSERT_TRIGGER_CHARACTER_COUNT: int = 1;
+const AUTO_INSERT_TEXT_FORMAT_NONE: int = 0;
+const AUTO_INSERT_TEXT_FORMAT_PLAIN_TEXT: int = 1;
+const AUTO_INSERT_TEXT_FORMAT_SNIPPET: int = 2;
+
+const AUTO_INSERT_CLOSING_NONE: int = 0;
+const AUTO_INSERT_CLOSING_TAG: int = 1;
+const AUTO_INSERT_CLOSING_FRAGMENT: int = 2;
+
+struct AutoInsertResult {
+    status: int,
+    edit_count: int,
+    range_count: int,
+    snippet_format_count: int,
+    trigger_character_count: int,
+    closing_text_kind: int,
+    snippet_prefix_count: int,
+}
+
+struct AutoInsertSourceSummary {
+    node_count: int,
+    expression_count: int,
+}
+
+fn auto_insert_source_summary(node_count: int, expression_count: int) -> AutoInsertSourceSummary {
+    return AutoInsertSourceSummary { node_count: node_count, expression_count: expression_count };
+}
+
+fn auto_insert_none(status: int) -> AutoInsertResult {
+    return AutoInsertResult { status: status, edit_count: 0, range_count: 0, snippet_format_count: 0, trigger_character_count: 0, closing_text_kind: AUTO_INSERT_CLOSING_NONE, snippet_prefix_count: 0 };
+}
+
+fn auto_insert_has_jsx_context(source: AutoInsertSourceSummary) -> bool {
+    if source.node_count <= 0 { return false; };
+    if source.expression_count <= 0 { return false; };
+    return true;
+}
+
+fn auto_insert_can_search(source: AutoInsertSourceSummary, position: int) -> bool {
+    if source.node_count <= 0 { return false; };
+    if position < 0 { return false; };
+    if position > source.node_count { return false; };
+    return true;
+}
+
+fn auto_insert_for_jsx(source: AutoInsertSourceSummary, position: int, typed_greater_than: bool, close_fragment: bool) -> AutoInsertResult {
+    if source.node_count <= 0 { return auto_insert_none(AUTO_INSERT_NO_SOURCE); };
+    if typed_greater_than != true { return auto_insert_none(AUTO_INSERT_NO_TRIGGER); };
+    if auto_insert_can_search(source, position) != true { return auto_insert_none(AUTO_INSERT_NO_POSITION); };
+    if auto_insert_has_jsx_context(source) != true { return auto_insert_none(AUTO_INSERT_NO_JSX); };
+    let closing = AUTO_INSERT_CLOSING_TAG;
+    if close_fragment == true { closing = AUTO_INSERT_CLOSING_FRAGMENT; };
+    return AutoInsertResult { status: AUTO_INSERT_OK, edit_count: 1, range_count: 1, snippet_format_count: AUTO_INSERT_TEXT_FORMAT_SNIPPET, trigger_character_count: AUTO_INSERT_TRIGGER_CHARACTER_COUNT, closing_text_kind: closing, snippet_prefix_count: 1 };
+}
+
+fn auto_insert_for_position(source: AutoInsertSourceSummary, position: int, typed_greater_than: bool) -> AutoInsertResult {
+    return auto_insert_for_jsx(source, position, typed_greater_than, false);
+}

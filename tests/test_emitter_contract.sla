@@ -1,0 +1,178 @@
+@import "../members/emitter/src/emitter.sla"
+
+// Compare a built DtsText against an expected string; panic(code) on mismatch.
+fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
+    if r.len != want_len { panic(code); };
+    let i = 0;
+    while i < r.len {
+        let a = SLA_BYTE_AT(r.ptr, i);
+        let b = SLA_BYTE_AT(want, i);
+        if a != b { panic(code); };
+        i = i + 1;
+    }
+}
+
+@test "emit dts function drops body adds declare"() {
+    let src = "export function add(a: number, b: number): number { return a + b; }";
+    let want = "export declare function add(a: number, b: number): number;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 200);
+}
+
+@test "emit dts const drops initializer"() {
+    let src = "export const x: number = 5;";
+    let want = "export declare const x: number;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 201);
+}
+
+@test "emit dts class drops method bodies"() {
+    let src = "export class C { m(): void {} }";
+    let want = "export declare class C { m(): void; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 202);
+}
+
+@test "emit dts function without export keyword"() {
+    let src = "function f(): void {}";
+    let want = "declare function f(): void;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 203);
+}
+
+@test "emit context initializes correctly"() {
+    let ctx = emit_context_new(EMIT_JS);
+    if ctx.emit_target != EMIT_JS { panic(1); };
+    if ctx.indent_level != 0 { panic(2); };
+    if ctx.line != 1 { panic(3); };
+    if ctx.needs_semi != false { panic(4); };
+}
+
+@test "emit indent"() {
+    let ctx = emit_context_new(EMIT_JS);
+    let ctx2 = emit_indent(ctx);
+    if ctx2.indent_level != 1 { panic(10); };
+}
+
+@test "emit dedent"() {
+    let ctx = emit_context_new(EMIT_JS);
+    let ctx2 = emit_indent(ctx);
+    let ctx3 = emit_dedent(ctx2);
+    if ctx3.indent_level != 0 { panic(15); };
+}
+
+@test "emit newline"() {
+    let ctx = emit_context_new(EMIT_JS);
+    let ctx2 = emit_newline(ctx);
+    if ctx2.line != 2 { panic(20); };
+    if ctx2.column != 0 { panic(21); };
+}
+
+@test "emit set expression"() {
+    let ctx = emit_context_new(EMIT_JS);
+    let ctx2 = emit_set_expression(ctx, true);
+    if ctx2.in_expression != true { panic(22); };
+}
+
+@test "emit mark semi"() {
+    let ctx = emit_context_new(EMIT_JS);
+    let ctx2 = emit_mark_semi(ctx);
+    if ctx2.needs_semi != true { panic(30); };
+}
+
+@test "emit is js"() {
+    let ctx = emit_context_new(EMIT_JS);
+    if emit_is_js(ctx) != true { panic(40); };
+    if emit_is_dts(ctx) != false { panic(41); };
+}
+
+@test "emit is dts"() {
+    let ctx = emit_context_new(EMIT_DTS);
+    if emit_is_dts(ctx) != true { panic(45); };
+    if emit_is_js(ctx) != false { panic(46); };
+}
+
+@test "emit is dts map"() {
+    let ctx = emit_context_new(EMIT_DTS_MAP);
+    if emit_is_dts(ctx) != true { panic(47); };
+}
+
+@test "emit result ok"() {
+    let r = emit_result_ok(3);
+    if r.files_written != 3 { panic(50); };
+    if r.success != true { panic(51); };
+    if r.transformed_nodes != 0 { panic(52); };
+}
+
+@test "emit result error"() {
+    let r = emit_result_error(2);
+    if r.success != false { panic(55); };
+    if r.diagnostics_count != 2 { panic(56); };
+}
+
+@test "emit result from pipeline"() {
+    let r = emit_result_from_pipeline(2, 3, 4, 5, 6, 0);
+    if r.success != true { panic(57); };
+    if r.output_path_count != 6 { panic(58); };
+}
+
+@test "emit count output paths"() {
+    let paths = output_paths_for_file(STR_PTR("input.ts"), STR_LEN("input.ts"), false, true);
+    let count = emit_count_output_paths(paths);
+    if count < 2 { panic(59); };
+}
+
+@test "emit source file"() {
+    let r = emit_source_file(0, EMIT_JS);
+    if r.success != true { panic(60); };
+    if r.files_written != 1 { panic(61); };
+    if r.transformed_nodes != 1 { panic(62); };
+    if r.printed_nodes != 1 { panic(63); };
+    if r.source_map_mappings != 1 { panic(64); };
+    if r.output_path_count != 2 { panic(65); };
+}
+
+@test "emit program"() {
+    let r = emit_program(3, EMIT_JS);
+    if r.success != true { panic(70); };
+    if r.files_written != 3 { panic(71); };
+    if r.transformed_nodes != 3 { panic(72); };
+    if r.printed_nodes != 3 { panic(73); };
+    if r.source_map_mappings != 1 { panic(74); };
+    if r.output_path_count != 6 { panic(76); };
+}
+
+@test "emit declaration output paths"() {
+    let r = emit_source_file(0, EMIT_DTS);
+    if r.success != true { panic(80); };
+    if r.output_path_count != 4 { panic(81); };
+}
+
+@test "emit program empty"() {
+    let r = emit_program(0, EMIT_JS);
+    if r.success != false { panic(75); };
+}
+
+@test "emit program dts"() {
+    let r = emit_program(2, EMIT_DTS);
+    if r.success != true { panic(82); };
+    if r.output_path_count < 4 { panic(83); };
+}
+
+@test "emit program with zero files fails early"() {
+    let r = emit_program(0, EMIT_DTS_MAP);
+    if r.success != false { panic(84); };
+    if r.diagnostics_count != 1 { panic(85); };
+}
+
+@test "emit program zero files count is zero"() {
+    let r = emit_program(0, EMIT_JS);
+    if r.files_written != 0 { panic(88); };
+    if r.output_path_count != 0 { panic(89); };
+}
+
+@test "emit result from pipeline reflects diagnostics"() {
+    let r = emit_result_from_pipeline(1, 2, 3, 4, 5, 1);
+    if r.success != false { panic(86); };
+    if r.diagnostics_count != 1 { panic(87); };
+}

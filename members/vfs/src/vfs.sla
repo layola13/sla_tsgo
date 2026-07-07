@@ -1,0 +1,36 @@
+// Virtual filesystem result model. Ported from tsgo/internal/vfs.
+
+const VFS_OK: int = 0;
+const VFS_NOT_FOUND: int = 1;
+const VFS_PERMISSION_DENIED: int = 2;
+const VFS_UNKNOWN_ERROR: int = 3;
+
+struct VfsResult {
+    status: int,
+    is_file: bool,
+    is_dir: bool,
+    size: int,
+}
+
+fn vfs_file(size: int) -> VfsResult {
+    return VfsResult { status: VFS_OK, is_file: true, is_dir: false, size: size };
+}
+
+fn vfs_dir() -> VfsResult {
+    return VfsResult { status: VFS_OK, is_file: false, is_dir: true, size: 0 };
+}
+
+fn vfs_not_found() -> VfsResult {
+    return VfsResult { status: VFS_NOT_FOUND, is_file: false, is_dir: false, size: 0 };
+}
+
+fn vfs_exists(r: VfsResult) -> bool {
+    return r.status == VFS_OK;
+}
+
+fn vfs_can_read(r: VfsResult) -> bool {
+    if r.status != VFS_OK { return false; };
+    if r.is_file { return true; };
+    if r.is_dir { return true; };
+    return false;
+}

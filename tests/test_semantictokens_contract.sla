@@ -1,0 +1,53 @@
+@import "../members/semantictokens/src/semantictokens.sla"
+
+@test "semantic tokens none helper"() {
+    let r = semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE);
+    if r.status != SEMANTIC_TOKENS_NO_SOURCE { panic(1); };
+    if r.token_count != 0 { panic(2); };
+    if r.primary_token_kind != SEMANTIC_TOKEN_KIND_NONE { panic(3); };
+}
+
+@test "semantic tokens supported counts clamp"() {
+    if semantic_tokens_supported_count(-1, SEMANTIC_TOKEN_TYPE_COUNT) != 0 { panic(10); };
+    if semantic_tokens_supported_count(0, SEMANTIC_TOKEN_TYPE_COUNT) != SEMANTIC_TOKEN_TYPE_COUNT { panic(11); };
+    if semantic_tokens_supported_count(99, SEMANTIC_TOKEN_MODIFIER_COUNT) != SEMANTIC_TOKEN_MODIFIER_COUNT { panic(12); };
+}
+
+@test "semantic tokens from counts encodes five tuple data"() {
+    let r = semantic_tokens_from_counts(3, 1, 0, 23, 11, SEMANTIC_TOKEN_KIND_VARIABLE);
+    if r.status != SEMANTIC_TOKENS_OK { panic(20); };
+    if r.token_count != 3 { panic(21); };
+    if r.data_count != 15 { panic(22); };
+    if r.legend_token_type_count != SEMANTIC_TOKEN_TYPE_COUNT { panic(23); };
+    if r.legend_token_modifier_count != SEMANTIC_TOKEN_MODIFIER_COUNT { panic(24); };
+    if r.full_request_count != 1 { panic(25); };
+}
+
+@test "semantic tokens full request summary"() {
+    let parse = ParseResult { node_count: 7, statement_count: 2, declaration_count: 3, expression_count: 2, error_count: 0, eof: true };
+    let r = semantic_tokens_for_file(parse, 99, 99);
+    if r.status != SEMANTIC_TOKENS_OK { panic(30); };
+    if r.token_count != 5 { panic(31); };
+    if r.data_count != 25 { panic(32); };
+    if r.full_request_count != 1 { panic(33); };
+    if r.range_request_count != 0 { panic(34); };
+    if r.primary_token_kind != SEMANTIC_TOKEN_KIND_FUNCTION { panic(35); };
+}
+
+@test "semantic tokens range request limits tokens"() {
+    let parse = ParseResult { node_count: 7, statement_count: 2, declaration_count: 3, expression_count: 2, error_count: 0, eof: true };
+    let r = semantic_tokens_for_range(parse, 2, 10, 5);
+    if r.status != SEMANTIC_TOKENS_OK { panic(40); };
+    if r.token_count != 2 { panic(41); };
+    if r.data_count != 10 { panic(42); };
+    if r.legend_token_type_count != 10 { panic(43); };
+    if r.legend_token_modifier_count != 5 { panic(44); };
+    if r.range_request_count != 1 { panic(45); };
+}
+
+@test "semantic tokens empty source"() {
+    let parse = ParseResult { node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, eof: true };
+    let r = semantic_tokens_for_file(parse, 23, 11);
+    if r.status != SEMANTIC_TOKENS_NO_SOURCE { panic(50); };
+    if r.data_count != 0 { panic(51); };
+}

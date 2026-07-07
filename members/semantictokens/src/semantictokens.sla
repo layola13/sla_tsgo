@@ -1,0 +1,81 @@
+// Semantic token summaries. Ported from tsgo/internal/ls/semantictokens.go.
+//
+// Upstream exposes a client-filtered legend, full/range requests, and LSP data
+// encoded as 5 uint32 values per token. The SLA parser currently exposes parse
+// counters rather than retained typed identifier nodes, so this facade preserves
+// the protocol shape and count invariants at summary granularity.
+
+@import "../../ast/src/parser.sla"
+
+const SEMANTIC_TOKENS_OK: int = 0;
+const SEMANTIC_TOKENS_NO_SOURCE: int = 1;
+
+const SEMANTIC_TOKEN_TYPE_COUNT: int = 23;
+const SEMANTIC_TOKEN_MODIFIER_COUNT: int = 11;
+const SEMANTIC_TOKEN_DATA_TUPLE_SIZE: int = 5;
+
+const SEMANTIC_TOKEN_KIND_NONE: int = 0;
+const SEMANTIC_TOKEN_KIND_TYPE: int = 1;
+const SEMANTIC_TOKEN_KIND_VARIABLE: int = 2;
+const SEMANTIC_TOKEN_KIND_FUNCTION: int = 3;
+
+struct SemanticTokensResult {
+    status: int,
+    token_count: int,
+    data_count: int,
+    legend_token_type_count: int,
+    legend_token_modifier_count: int,
+    full_request_count: int,
+    range_request_count: int,
+    primary_token_kind: int,
+}
+
+fn semantic_tokens_none(status: int) -> SemanticTokensResult {
+    return SemanticTokensResult { status: status, token_count: 0, data_count: 0, legend_token_type_count: 0, legend_token_modifier_count: 0, full_request_count: 0, range_request_count: 0, primary_token_kind: SEMANTIC_TOKEN_KIND_NONE };
+}
+
+fn semantic_tokens_supported_count(requested: int, available: int) -> int {
+    if requested < 0 { return 0; };
+    if requested == 0 { return available; };
+    if requested > available { return available; };
+    return requested;
+}
+
+fn semantic_tokens_from_counts(tokens: int, full_requests: int, range_requests: int, supported_token_types: int, supported_token_modifiers: int, primary_kind: int) -> SemanticTokensResult {
+    let token_total = tokens;
+    if token_total < 0 { token_total = 0; };
+    let full = full_requests;
+    if full < 0 { full = 0; };
+    let range = range_requests;
+    if range < 0 { range = 0; };
+    let kinds = semantic_tokens_supported_count(supported_token_types, SEMANTIC_TOKEN_TYPE_COUNT);
+    let modifiers = semantic_tokens_supported_count(supported_token_modifiers, SEMANTIC_TOKEN_MODIFIER_COUNT);
+    let primary = primary_kind;
+    if token_total == 0 { primary = SEMANTIC_TOKEN_KIND_NONE; };
+    return SemanticTokensResult { status: SEMANTIC_TOKENS_OK, token_count: token_total, data_count: token_total * SEMANTIC_TOKEN_DATA_TUPLE_SIZE, legend_token_type_count: kinds, legend_token_modifier_count: modifiers, full_request_count: full, range_request_count: range, primary_token_kind: primary };
+}
+
+fn semantic_tokens_token_count(parse: ParseResult) -> int {
+    let count = parse.declaration_count + parse.expression_count;
+    if count <= 0 { if parse.statement_count > 0 { count = 1; }; };
+    return count;
+}
+
+fn semantic_tokens_primary_kind(parse: ParseResult) -> int {
+    if parse.declaration_count > 0 { return SEMANTIC_TOKEN_KIND_FUNCTION; };
+    if parse.expression_count > 0 { return SEMANTIC_TOKEN_KIND_VARIABLE; };
+    if parse.statement_count > 0 { return SEMANTIC_TOKEN_KIND_TYPE; };
+    return SEMANTIC_TOKEN_KIND_NONE;
+}
+
+fn semantic_tokens_for_file(parse: ParseResult, supported_token_types: int, supported_token_modifiers: int) -> SemanticTokensResult {
+    if parse.node_count <= 0 { return semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE); };
+    return semantic_tokens_from_counts(semantic_tokens_token_count(parse), 1, 0, supported_token_types, supported_token_modifiers, semantic_tokens_primary_kind(parse));
+}
+
+fn semantic_tokens_for_range(parse: ParseResult, range_token_limit: int, supported_token_types: int, supported_token_modifiers: int) -> SemanticTokensResult {
+    if parse.node_count <= 0 { return semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE); };
+    let count = semantic_tokens_token_count(parse);
+    if range_token_limit >= 0 { if count > range_token_limit { count = range_token_limit; }; };
+    return semantic_tokens_from_counts(count, 0, 1, supported_token_types, supported_token_modifiers, semantic_tokens_primary_kind(parse));
+}

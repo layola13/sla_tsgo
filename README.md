@@ -1,0 +1,106 @@
+# sla_tsgo
+
+Sla rewrite of `typescript-go` (microsoft/typescript-go).
+
+## Architecture Status
+
+The upstream Go implementation is the semantic and architectural baseline. Current LS and module-specifier `*Summary` helpers are scaffolding for regression pressure, not final parity claims. Ongoing work should first restore the Go-shaped retained state path (`compiler.Program`, `project` snapshots/session, checker services, module resolver, package-json cache, and `ls.LanguageService`) before expanding count-only feature facades.
+
+## Structure
+
+SLA workspace with 42 member packages:
+
+```
+sa.mod                               # workspace root
+members/
+  core/       src/compat.sla         # command/mode constants
+              src/runtime_layout.sla # readiness tracking
+  protocol/   src/api_protocol.sla   # API surface (80 methods, dual transport)
+              src/lsp_protocol.sla   # LSP surface (stdio, features)
+  platform/   src/json.sla           # JSON handle types and constants
+              src/json_helpers.sa    # SA-ASM single-output JSON wrappers
+              src/fs_helpers.sa      # SA-ASM single-output FS wrappers
+              src/ptr_helpers.sa     # Pointer byte-access helpers
+  syntax/     src/tsconfig.sla       # tsconfig.json parsing (FS + JSON)
+              src/discovery.sla      # file discovery
+  project/    src/session.sla        # session state + tsconfig integration
+  execute/    src/cli.sla            # CLI arg parsing + execution dispatch
+  ast/        src/kinds.sla          # TypeScript AST node kinds (~150 constants)
+              src/scanner.sla        # TypeScript lexer/tokenizer
+  cli/        src/main.sla           # entry point (default member)
+  callhierarchy/ src/callhierarchy.sla # call hierarchy LS summaries
+  navigation/ src/navigation.sla     # definition/reference/workspace symbol summaries
+  selectionrange/ src/selectionrange.sla # selection range LS summaries
+  linkedediting/ src/linkedediting.sla # linked editing range LS summaries
+  foldingrange/ src/foldingrange.sla # folding range LS summaries
+  codelens/ src/codelens.sla       # CodeLens LS summaries
+  inlayhints/ src/inlayhints.sla   # inlay hint LS summaries
+  semantictokens/ src/semantictokens.sla # semantic tokens LS summaries
+  rename/ src/rename.sla           # rename and prepareRename LS summaries
+  signaturehelp/ src/signaturehelp.sla # signature help LS summaries
+  hover/ src/hover.sla             # hover LS summaries
+  autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
+tests/                                # 46 contract test files, 1155 tests
+```
+
+## Build & Test
+
+Use the SLA plugin in dev mode:
+
+```sh
+SA_PLUGIN_DEV=1 sa sla help
+SA_PLUGIN_DEV=1 sa sla test tests/test_ls_contract.sla
+SA_PLUGIN_DEV=1 sa sla build-workspace
+```
+
+Run targeted tests for changed packages. Avoid unbounded full-suite loops.
+
+## Platform Layer
+
+JSON, FS, and pointer operations use `sa_std` via single-output SA-ASM wrapper macros.
+Multi-output macros from sa_std cause `RegisterRedefinition` when called from Sla (because `let`
+initializes the register, then the macro tries to reassign). The wrapper macros use independent
+`stack_alloc` registers for intermediate results.
+
+## Scanner
+
+The scanner tokenizes TypeScript source text into tokens using the AST kind constants.
+It handles: identifiers, numeric/string literals, punctuation, multi-character operators
+(`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
+
+## Test Summary (1155 tests)
+
+- test_core_contract: 5 (runtime layout + command compatibility)
+
+- test_cli_contract: 8 (CLI dispatch, startup report)
+- test_format_contract: 7 (format defaults and span helpers)
+- test_documenthighlights_contract: 6 (highlight dispatch, multi-file grouping, and filesToSearch fallback helpers)
+- test_documentsymbols_contract: 10 (document symbol summaries, direct protocol response shaping, and upstream LSP SymbolKind mapping)
+- test_selectionrange_contract: 5 (selection range summaries, direct multi-position helper coverage, and position/error handling)
+- test_linkedediting_contract: 6 (linked editing range summaries, direct TSX parse helper coverage, and JSX tag matching shape)
+- test_foldingrange_contract: 6 (folding range summaries and folding-kind/capability counts)
+- test_codelens_contract: 6 (CodeLens references/implementations summaries and resolve command counts)
+- test_inlayhints_contract: 6 (inlay hint preference gating and type/parameter/value hint shape)
+- test_semantictokens_contract: 6 (semantic token legend and full/range five-tuple data summaries)
+- test_rename_contract: 6 (prepareRename, symbol rename, and file rename summary shapes)
+- test_signaturehelp_contract: 6 (signature help trigger/retrigger, label/documentation, and active-parameter summaries)
+- test_hover_contract: 6 (hover markup/documentation/range, verbosity, truncation, and error summaries)
+- test_autoinsert_contract: 6 (VS onAutoInsert trigger, snippet edit, closing tag/fragment, and error summaries)
+- test_protocol_contract: 45 (API/LSP surface invariants, including completion resolve, VS references, multi-document highlights, call hierarchy, references, formatting family, selection range, linked editing, folding range, CodeLens, inlay hints, semantic tokens, definition-family, rename prepare, workspace willRenameFiles, signature help, hover, VS onAutoInsert, and workspace symbol resolve capabilities)
+- test_tsconfig_contract: 5 (tsconfig result shapes + real file parsing from disk)
+- test_session_contract: 6 (session state + project open + file-path helpers)
+- test_sourcemap_contract: 8 (mapping state, VLQ, reset helpers)
+- test_transformer_contract: 14 (visitor state and transform pipeline helpers)
+- test_compiler_contract: 26 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, and program pipeline helpers)
+- test_emitter_contract: 20 (emit context, result, and output-path helpers)
+- test_ls_contract: 64 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
+- test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)
+- test_navigation_contract: 11 (definition/type-definition/source-definition/implementation/reference/VS-reference/workspace symbol summaries)
+- test_codeactions_contract: 6 (code action helpers)
+- test_execute_contract: 49 (execution dispatch + length-aware CLI arg parsing)
+- test_execute_extra_contract: 23 (execute helper regressions and workspace-symbol/references/VS-references/formatting-family/selection-range/linked-editing/folding/CodeLens/inlay-hint/semantic-token/definition-family/rename/willRenameFiles/signature-help/hover/VS-onAutoInsert dispatch)
+- test_module_contract: 10 (module resolver helpers)
+- test_modulespecifiers_contract: 152 (specifier preference, relative preference summary, ending preference inference, allowed-ending ordering and TS-extension preference, rootDirs relative summaries, file-name enumeration with symlink/ignored-path ordering, non-JS declaration real-filename summaries, auto-import ranking and fix sorting, direct path/local-choice/node_modules helpers, package exports/imports entry/target/path matching, package-json imports entry routing, exports/imports value-type dispatch, resolution-order, array/object conditional traversal, package-json directory attempt and loop summaries, paths/baseUrl candidate generation summaries, local options and external boundary summaries, single-path and two-path candidate generation summaries, local bucket aggregation, node_modules path parts, entrypoint endings, @types package-name conversion, redirect/global-cache accessibility)
+- test_json_contract: 10 (JSON parse, object/array traversal, iteration, nested access)
+- test_discovery_contract: 3 (file existence checks, candidate search)
+- test_scanner_contract: 15 (identifier, number, string, punctuation, operators, multi-token, EOF)

@@ -1,0 +1,482 @@
+// TypeScript AST node kinds (simplified).
+// Ported from tsgo/internal/ast/kind_generated.go
+
+const KindUnknown: int = 0;
+const KindEndOfFile: int = 1;
+const KindNumericLiteral: int = 8;
+const KindStringLiteral: int = 10;
+const KindRegularExpressionLiteral: int = 13;
+
+// Punctuation
+const KindOpenBraceToken: int = 18;
+const KindCloseBraceToken: int = 19;
+const KindOpenParenToken: int = 20;
+const KindCloseParenToken: int = 21;
+const KindOpenBracketToken: int = 22;
+const KindCloseBracketToken: int = 23;
+const KindDotToken: int = 24;
+const KindDotDotDotToken: int = 25;
+const KindSemicolonToken: int = 26;
+const KindCommaToken: int = 27;
+const KindQuestionDotToken: int = 29;
+const KindLessThanToken: int = 30;
+const KindGreaterThanToken: int = 32;
+const KindLessThanEqualsToken: int = 33;
+const KindGreaterThanEqualsToken: int = 34;
+const KindEqualsEqualsToken: int = 35;
+const KindExclamationEqualsToken: int = 36;
+const KindEqualsEqualsEqualsToken: int = 37;
+const KindExclamationEqualsEqualsToken: int = 38;
+const KindEqualsGreaterThanToken: int = 39;
+const KindPlusToken: int = 40;
+const KindMinusToken: int = 41;
+const KindAsteriskToken: int = 42;
+const KindAsteriskAsteriskToken: int = 43;
+const KindSlashToken: int = 44;
+const KindPercentToken: int = 45;
+const KindPlusPlusToken: int = 46;
+const KindMinusMinusToken: int = 47;
+const KindLessThanLessThanToken: int = 48;
+const KindGreaterThanGreaterThanToken: int = 49;
+const KindGreaterThanGreaterThanGreaterThanToken: int = 50;
+const KindAmpersandToken: int = 51;
+const KindBarToken: int = 52;
+const KindCaretToken: int = 53;
+const KindExclamationToken: int = 54;
+const KindTildeToken: int = 55;
+const KindAmpersandAmpersandToken: int = 56;
+const KindBarBarToken: int = 57;
+const KindQuestionToken: int = 58;
+const KindColonToken: int = 59;
+const KindAtToken: int = 60;
+const KindQuestionQuestionToken: int = 61;
+
+// Assignments
+const KindEqualsToken: int = 65;
+const KindPlusEqualsToken: int = 66;
+const KindMinusEqualsToken: int = 67;
+const KindAsteriskEqualsToken: int = 68;
+const KindSlashEqualsToken: int = 70;
+const KindPercentEqualsToken: int = 71;
+const KindLessThanLessThanEqualsToken: int = 72;
+const KindGreaterThanGreaterThanEqualsToken: int = 73;
+const KindGreaterThanGreaterThanGreaterThanEqualsToken: int = 74;
+const KindAmpersandEqualsToken: int = 76;
+const KindBarEqualsToken: int = 77;
+const KindCaretEqualsToken: int = 79;
+
+// Identifiers
+const KindIdentifier: int = 80;
+const KindPrivateIdentifier: int = 81;
+
+// Keywords
+const KindBreakKeyword: int = 83;
+const KindCaseKeyword: int = 84;
+const KindCatchKeyword: int = 85;
+const KindClassKeyword: int = 86;
+const KindConstKeyword: int = 87;
+const KindContinueKeyword: int = 88;
+const KindDebuggerKeyword: int = 89;
+const KindDefaultKeyword: int = 90;
+const KindDeleteKeyword: int = 91;
+const KindDoKeyword: int = 92;
+const KindElseKeyword: int = 93;
+const KindEnumKeyword: int = 94;
+const KindExportKeyword: int = 95;
+const KindExtendsKeyword: int = 96;
+const KindFalseKeyword: int = 97;
+const KindFinallyKeyword: int = 98;
+const KindForKeyword: int = 99;
+const KindFunctionKeyword: int = 100;
+const KindIfKeyword: int = 101;
+const KindImportKeyword: int = 102;
+const KindInKeyword: int = 103;
+const KindInstanceOfKeyword: int = 104;
+const KindNewKeyword: int = 105;
+const KindNullKeyword: int = 106;
+const KindReturnKeyword: int = 107;
+const KindSuperKeyword: int = 108;
+const KindSwitchKeyword: int = 109;
+const KindThisKeyword: int = 110;
+const KindThrowKeyword: int = 111;
+const KindTrueKeyword: int = 112;
+const KindTryKeyword: int = 113;
+const KindTypeOfKeyword: int = 114;
+const KindVarKeyword: int = 115;
+const KindVoidKeyword: int = 116;
+const KindWhileKeyword: int = 117;
+const KindWithKeyword: int = 118;
+const KindImplementsKeyword: int = 119;
+const KindInterfaceKeyword: int = 120;
+const KindLetKeyword: int = 121;
+const KindPackageKeyword: int = 122;
+const KindPrivateKeyword: int = 123;
+const KindProtectedKeyword: int = 124;
+const KindPublicKeyword: int = 125;
+const KindStaticKeyword: int = 126;
+const KindYieldKeyword: int = 127;
+const KindAbstractKeyword: int = 128;
+const KindAsKeyword: int = 130;
+const KindAsyncKeyword: int = 131;
+const KindAwaitKeyword: int = 132;
+const KindBigIntKeyword: int = 133;
+const KindBooleanKeyword: int = 134;
+const KindConstructorKeyword: int = 135;
+const KindDeclareKeyword: int = 136;
+const KindGetKeyword: int = 138;
+const KindInferKeyword: int = 139;
+const KindIsKeyword: int = 141;
+const KindKeyOfKeyword: int = 142;
+const KindModuleKeyword: int = 143;
+const KindNamespaceKeyword: int = 144;
+const KindNeverKeyword: int = 145;
+const KindNumberKeyword: int = 150;
+const KindObjectKeyword: int = 151;
+const KindSetKeyword: int = 153;
+const KindStringKeyword: int = 154;
+const KindSymbolKeyword: int = 155;
+const KindTypeKeyword: int = 156;
+const KindUndefinedKeyword: int = 157;
+const KindUniqueKeyword: int = 158;
+
+// Node kinds
+const KindSourceFile: int = 300;
+const KindParameter: int = 304;
+const KindTypeReference: int = 317;
+const KindBlock: int = 340;
+const KindVariableStatement: int = 341;
+const KindExpressionStatement: int = 342;
+const KindIfStatement: int = 343;
+const KindDoStatement: int = 344;
+const KindWhileStatement: int = 345;
+const KindForStatement: int = 346;
+const KindSwitchStatement: int = 347;
+const KindBreakStatement: int = 348;
+const KindContinueStatement: int = 349;
+const KindTryStatement: int = 350;
+const KindDebuggerStatement: int = 352;
+const KindReturnStatement: int = 351;
+const KindVariableDeclaration: int = 358;
+const KindFunctionDeclaration: int = 360;
+const KindClassDeclaration: int = 361;
+const KindInterfaceDeclaration: int = 362;
+const KindTypeAliasDeclaration: int = 363;
+const KindEnumDeclaration: int = 364;
+const KindModuleDeclaration: int = 365;
+const KindImportDeclaration: int = 370;
+const KindExportDeclaration: int = 376;
+
+// Expressions
+const KindPropertyAccessExpression: int = 381;
+const KindCallExpression: int = 383;
+const KindNewExpression: int = 384;
+const KindArrowFunction: int = 389;
+const KindBinaryExpression: int = 396;
+const KindConditionalExpression: int = 397;
+const KindAsExpression: int = 404;
+const KindObjectLiteralExpression: int = 414;
+const KindArrayLiteralExpression: int = 413;
+const KindPropertyAssignment: int = 415;
+
+// Additional keyword kinds
+const KindAnyKeyword: int = 159;
+const KindUnknownKeyword: int = 160;
+const KindOfKeyword: int = 161;
+const KindFromKeyword: int = 162;
+const KindReadonlyKeyword: int = 163;
+const KindOverrideKeyword: int = 164;
+const KindOutKeyword: int = 165;
+const KindSatisfiesKeyword: int = 166;
+const KindGlobalKeyword: int = 167;
+const KindRequireKeyword: int = 168;
+const KindUsingKeyword: int = 169;
+const KindAccessorKeyword: int = 170;
+
+fn ast_is_keyword(kind: int) -> bool {
+    if kind >= KindBreakKeyword { if kind <= KindUsingKeyword { return true; }; };
+    return false;
+}
+
+fn ast_is_contextual_keyword(kind: int) -> bool {
+    if kind >= KindAbstractKeyword { if kind <= KindUsingKeyword { return true; }; };
+    return false;
+}
+
+fn ast_is_identifier_or_keyword(kind: int) -> bool {
+    if kind == KindIdentifier { return true; };
+    if ast_is_keyword(kind) { return true; };
+    return false;
+}
+
+fn ast_is_literal_kind(kind: int) -> bool {
+    if kind == KindNumericLiteral { return true; };
+    if kind == KindStringLiteral { return true; };
+    if kind == KindRegularExpressionLiteral { return true; };
+    if kind == KindTrueKeyword { return true; };
+    if kind == KindFalseKeyword { return true; };
+    if kind == KindNullKeyword { return true; };
+    return false;
+}
+
+fn ast_is_assignment_operator(kind: int) -> bool {
+    if kind == KindEqualsToken { return true; };
+    if ast_is_compound_assignment(kind) { return true; };
+    return false;
+}
+
+fn ast_is_compound_assignment(kind: int) -> bool {
+    if kind >= KindPlusEqualsToken { if kind <= KindCaretEqualsToken { return true; }; };
+    return false;
+}
+
+fn ast_is_logical_binary_operator(kind: int) -> bool {
+    if kind == KindAmpersandAmpersandToken { return true; };
+    if kind == KindBarBarToken { return true; };
+    return false;
+}
+
+fn ast_is_logical_or_coalescing_operator(kind: int) -> bool {
+    if ast_is_logical_binary_operator(kind) { return true; };
+    if kind == KindQuestionQuestionToken { return true; };
+    return false;
+}
+
+fn ast_is_exponentiation_operator(kind: int) -> bool {
+    if kind == KindAsteriskAsteriskToken { return true; };
+    return false;
+}
+
+fn ast_is_multiplicative_operator(kind: int) -> bool {
+    if kind == KindAsteriskToken { return true; };
+    if kind == KindSlashToken { return true; };
+    if kind == KindPercentToken { return true; };
+    return false;
+}
+
+fn ast_is_multiplicative_operator_or_higher(kind: int) -> bool {
+    if ast_is_exponentiation_operator(kind) { return true; };
+    if ast_is_multiplicative_operator(kind) { return true; };
+    return false;
+}
+
+fn ast_is_additive_operator(kind: int) -> bool {
+    if kind == KindPlusToken { return true; };
+    if kind == KindMinusToken { return true; };
+    return false;
+}
+
+fn ast_is_additive_operator_or_higher(kind: int) -> bool {
+    if ast_is_additive_operator(kind) { return true; };
+    if ast_is_multiplicative_operator_or_higher(kind) { return true; };
+    return false;
+}
+
+fn ast_is_shift_operator(kind: int) -> bool {
+    if kind == KindLessThanLessThanToken { return true; };
+    if kind == KindGreaterThanGreaterThanToken { return true; };
+    if kind == KindGreaterThanGreaterThanGreaterThanToken { return true; };
+    return false;
+}
+
+fn ast_is_shift_operator_or_higher(kind: int) -> bool {
+    if ast_is_shift_operator(kind) { return true; };
+    if ast_is_additive_operator_or_higher(kind) { return true; };
+    return false;
+}
+
+fn ast_is_relational_operator(kind: int) -> bool {
+    if kind == KindLessThanToken { return true; };
+    if kind == KindLessThanEqualsToken { return true; };
+    if kind == KindGreaterThanToken { return true; };
+    if kind == KindGreaterThanEqualsToken { return true; };
+    if kind == KindInstanceOfKeyword { return true; };
+    if kind == KindInKeyword { return true; };
+    return false;
+}
+
+fn ast_is_equality_operator(kind: int) -> bool {
+    if kind == KindEqualsEqualsToken { return true; };
+    if kind == KindEqualsEqualsEqualsToken { return true; };
+    if kind == KindExclamationEqualsToken { return true; };
+    if kind == KindExclamationEqualsEqualsToken { return true; };
+    return false;
+}
+
+fn ast_is_bitwise_operator(kind: int) -> bool {
+    if kind == KindAmpersandToken { return true; };
+    if kind == KindBarToken { return true; };
+    if kind == KindCaretToken { return true; };
+    return false;
+}
+
+fn ast_is_binary_operator(kind: int) -> bool {
+    if ast_is_assignment_operator(kind) { return true; };
+    if ast_is_logical_or_coalescing_operator(kind) { return true; };
+    if ast_is_bitwise_operator(kind) { return true; };
+    if ast_is_equality_operator(kind) { return true; };
+    if ast_is_relational_operator(kind) { return true; };
+    if ast_is_shift_operator(kind) { return true; };
+    if ast_is_additive_operator(kind) { return true; };
+    if ast_is_multiplicative_operator(kind) { return true; };
+    if ast_is_exponentiation_operator(kind) { return true; };
+    if kind == KindCommaToken { return true; };
+    return false;
+}
+
+fn ast_is_type_node_kind(kind: int) -> bool {
+    if kind == KindTypeReference { return true; };
+    if kind >= KindAnyKeyword { if kind <= KindUnknownKeyword { return true; }; };
+    if kind == KindInferKeyword { return true; };
+    if kind == KindKeyOfKeyword { return true; };
+    if kind == KindReadonlyKeyword { return true; };
+    if kind == KindUniqueKeyword { return true; };
+    if kind == KindStringKeyword { return true; };
+    if kind == KindNumberKeyword { return true; };
+    if kind == KindBooleanKeyword { return true; };
+    if kind == KindObjectKeyword { return true; };
+    if kind == KindSymbolKeyword { return true; };
+    if kind == KindUndefinedKeyword { return true; };
+    if kind == KindVoidKeyword { return true; };
+    if kind == KindNeverKeyword { return true; };
+    return false;
+}
+
+fn ast_is_declaration_kind(kind: int) -> bool {
+    if kind == KindVariableDeclaration { return true; };
+    if kind == KindFunctionDeclaration { return true; };
+    if kind == KindClassDeclaration { return true; };
+    if kind == KindInterfaceDeclaration { return true; };
+    if kind == KindTypeAliasDeclaration { return true; };
+    if kind == KindEnumDeclaration { return true; };
+    if kind == KindModuleDeclaration { return true; };
+    if kind == KindImportDeclaration { return true; };
+    if kind == KindExportDeclaration { return true; };
+    if kind == KindParameter { return true; };
+    return false;
+}
+
+fn ast_is_statement_kind(kind: int) -> bool {
+    if kind == KindVariableStatement { return true; };
+    if kind == KindExpressionStatement { return true; };
+    if kind == KindIfStatement { return true; };
+    if kind == KindDoStatement { return true; };
+    if kind == KindWhileStatement { return true; };
+    if kind == KindForStatement { return true; };
+    if kind == KindSwitchStatement { return true; };
+    if kind == KindBreakStatement { return true; };
+    if kind == KindContinueStatement { return true; };
+    if kind == KindTryStatement { return true; };
+    if kind == KindDebuggerStatement { return true; };
+    if kind == KindReturnStatement { return true; };
+    if kind == KindBlock { return true; };
+    return false;
+}
+
+fn ast_is_expression_kind(kind: int) -> bool {
+    if ast_is_literal_kind(kind) { return true; };
+    if kind == KindIdentifier { return true; };
+    if kind == KindThisKeyword { return true; };
+    if kind == KindSuperKeyword { return true; };
+    if kind == KindPropertyAccessExpression { return true; };
+    if kind == KindCallExpression { return true; };
+    if kind == KindNewExpression { return true; };
+    if kind == KindArrowFunction { return true; };
+    if kind == KindBinaryExpression { return true; };
+    if kind == KindConditionalExpression { return true; };
+    if kind == KindAsExpression { return true; };
+    if kind == KindArrayLiteralExpression { return true; };
+    if kind == KindObjectLiteralExpression { return true; };
+    return false;
+}
+
+fn ast_is_conditional_expression(kind: int) -> bool {
+    if kind == KindConditionalExpression { return true; };
+    return false;
+}
+
+fn ast_is_block_or_expression_kind(kind: int) -> bool {
+    if kind == KindBlock { return true; };
+    if ast_is_expression_kind(kind) { return true; };
+    return false;
+}
+
+fn ast_is_left_hand_side_expression_kind(kind: int) -> bool {
+    if kind == KindPropertyAccessExpression { return true; };
+    if kind == KindCallExpression { return true; };
+    if kind == KindNewExpression { return true; };
+    if kind == KindArrayLiteralExpression { return true; };
+    if kind == KindObjectLiteralExpression { return true; };
+    if kind == KindPrivateIdentifier { return true; };
+    if kind == KindIdentifier { return true; };
+    if kind == KindNumericLiteral { return true; };
+    if kind == KindStringLiteral { return true; };
+    if kind == KindTrueKeyword { return true; };
+    if kind == KindFalseKeyword { return true; };
+    if kind == KindNullKeyword { return true; };
+    if kind == KindThisKeyword { return true; };
+    if kind == KindSuperKeyword { return true; };
+    return false;
+}
+
+fn ast_is_unary_expression_kind(kind: int) -> bool {
+    if kind == KindExclamationToken { return true; };
+    if kind == KindPlusToken { return true; };
+    if kind == KindMinusToken { return true; };
+    if kind == KindTypeOfKeyword { return true; };
+    if kind == KindVoidKeyword { return true; };
+    if kind == KindDeleteKeyword { return true; };
+    if kind == KindAwaitKeyword { return true; };
+    if ast_is_left_hand_side_expression_kind(kind) { return true; };
+    return false;
+}
+
+fn ast_is_outer_expression_kind(kind: int) -> bool {
+    if kind == KindAsExpression { return true; };
+    if kind == KindQuestionDotToken { return true; };
+    if kind == KindOpenParenToken { return true; };
+    return false;
+}
+
+fn ast_skip_outer_expression_kind(kind: int) -> int {
+    if ast_is_outer_expression_kind(kind) { return KindIdentifier; };
+    return kind;
+}
+
+fn ast_is_for_initializer_kind(kind: int) -> bool {
+    if kind == KindVariableStatement { return true; };
+    if ast_is_expression_kind(kind) { return true; };
+    return false;
+}
+
+fn ast_is_question_or_exclamation_token(kind: int) -> bool {
+    if kind == KindQuestionToken { return true; };
+    if kind == KindExclamationToken { return true; };
+    return false;
+}
+
+fn ast_is_readonly_or_plus_or_minus_token(kind: int) -> bool {
+    if kind == KindReadonlyKeyword { return true; };
+    if kind == KindPlusToken { return true; };
+    if kind == KindMinusToken { return true; };
+    return false;
+}
+
+fn ast_is_identifier_or_this_type_kind(kind: int) -> bool {
+    if kind == KindIdentifier { return true; };
+    if kind == KindThisKeyword { return true; };
+    return false;
+}
+
+fn ast_is_template_middle_or_tail_kind(kind: int) -> bool {
+    if kind == KindStringLiteral { return true; };
+    return false;
+}
+
+fn ast_is_literal_type_literal_kind(kind: int) -> bool {
+    if kind == KindNullKeyword { return true; };
+    if kind == KindTrueKeyword { return true; };
+    if kind == KindFalseKeyword { return true; };
+    if kind == KindNumericLiteral { return true; };
+    if kind == KindStringLiteral { return true; };
+    return false;
+}

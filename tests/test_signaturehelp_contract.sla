@@ -1,0 +1,51 @@
+@import "../members/signaturehelp/src/signaturehelp.sla"
+
+@test "signature help none helper"() {
+    let r = signature_help_none(SIGNATURE_HELP_NO_SOURCE);
+    if r.status != SIGNATURE_HELP_NO_SOURCE { panic(1); };
+    if r.signature_count != 0 { panic(2); };
+    if r.trigger_kind != SIGNATURE_HELP_TRIGGER_NONE { panic(3); };
+}
+
+@test "signature help trigger kind classification"() {
+    if signature_help_trigger_kind(1, false) != SIGNATURE_HELP_TRIGGER_INVOKED { panic(10); };
+    if signature_help_trigger_kind(2, false) != SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED { panic(11); };
+    if signature_help_trigger_kind(1, true) != SIGNATURE_HELP_TRIGGER_RETRIGGERED { panic(12); };
+}
+
+@test "signature help items preserve provider trigger counts"() {
+    let parse = ParseResult { node_count: 6, statement_count: 2, declaration_count: 2, expression_count: 3, error_count: 0, eof: true };
+    let r = signature_help_items(parse, 1, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
+    if r.status != SIGNATURE_HELP_OK { panic(20); };
+    if r.signature_count != 2 { panic(21); };
+    if r.parameter_count != 3 { panic(22); };
+    if r.trigger_character_count != SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT { panic(23); };
+    if r.retrigger_character_count != SIGNATURE_HELP_RETRIGGER_CHARACTER_COUNT { panic(24); };
+}
+
+@test "signature help labels and docs follow client capabilities"() {
+    let parse = ParseResult { node_count: 5, statement_count: 1, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = signature_help_items(parse, 1, SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED, false, true, true);
+    if r.label_count != 3 { panic(30); };
+    if r.documentation_count != 1 { panic(31); };
+    let r2 = signature_help_items(parse, 1, SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED, false, false, false);
+    if r2.label_count != 1 { panic(32); };
+    if r2.documentation_count != 0 { panic(33); };
+}
+
+@test "signature help active parameter clamps"() {
+    let parse = ParseResult { node_count: 9, statement_count: 1, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = signature_help_items(parse, 8, SIGNATURE_HELP_TRIGGER_RETRIGGERED, true, true, false);
+    if r.status != SIGNATURE_HELP_OK { panic(40); };
+    if r.active_parameter != 1 { panic(41); };
+    if r.trigger_kind != SIGNATURE_HELP_TRIGGER_RETRIGGERED { panic(42); };
+}
+
+@test "signature help invalid source and position"() {
+    let empty = parse_tokens("", 0);
+    let r = signature_help_items(empty, 0, 1, false, true, true);
+    if r.status != SIGNATURE_HELP_NO_SOURCE { panic(50); };
+    let parse = ParseResult { node_count: 2, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r2 = signature_help_items(parse, -1, 1, false, true, true);
+    if r2.status != SIGNATURE_HELP_NO_POSITION { panic(51); };
+}

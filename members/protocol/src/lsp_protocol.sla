@@ -1,0 +1,189 @@
+// LSP protocol message types and surface.
+
+// Transport tags
+const LSP_TRANSPORT_STDIO: int = 10;
+const LSP_TRANSPORT_PIPE: int = 11;
+const LSP_TRANSPORT_SOCKET: int = 12;
+
+// Watch mode tags
+const WATCH_NONE: int = 20;
+const WATCH_DYNAMIC: int = 21;
+const WATCH_FIXED: int = 22;
+
+// Project model tags
+const PROJECT_SNAPSHOT: int = 30;
+const PROJECT_COPY: int = 31;
+
+// LSP message method IDs
+const LSP_INITIALIZE: int = 1;
+const LSP_INITIALIZED: int = 2;
+const LSP_SHUTDOWN: int = 3;
+const LSP_EXIT: int = 4;
+const LSP_DID_OPEN: int = 5;
+const LSP_DID_CLOSE: int = 6;
+const LSP_DID_CHANGE: int = 7;
+const LSP_DID_SAVE: int = 8;
+const LSP_COMPLETION: int = 9;
+const LSP_COMPLETION_RESOLVE: int = 10;
+const LSP_HOVER: int = 11;
+const LSP_SIGNATURE_HELP: int = 12;
+const LSP_DEFINITION: int = 13;
+const LSP_TYPE_DEFINITION: int = 14;
+const LSP_REFERENCES: int = 15;
+const LSP_DOCUMENT_HIGHLIGHT: int = 16;
+const LSP_DOCUMENT_SYMBOL: int = 17;
+const LSP_WORKSPACE_SYMBOL: int = 18;
+const LSP_CODE_ACTION: int = 19;
+const LSP_CODE_LENS: int = 20;
+const LSP_FORMATTING: int = 21;
+const LSP_RANGE_FORMATTING: int = 22;
+const LSP_RENAME: int = 23;
+const LSP_DIAGNOSTICS: int = 24;
+const LSP_PREPARE_CALL_HIERARCHY: int = 25;
+const LSP_CALL_HIERARCHY_INCOMING: int = 26;
+const LSP_CALL_HIERARCHY_OUTGOING: int = 27;
+const LSP_WORKSPACE_SYMBOL_RESOLVE: int = 28;
+const LSP_SELECTION_RANGE: int = 29;
+const LSP_LINKED_EDITING_RANGE: int = 30;
+const LSP_FOLDING_RANGE: int = 31;
+const LSP_CODE_LENS_RESOLVE: int = 32;
+const LSP_INLAY_HINT: int = 33;
+const LSP_SEMANTIC_TOKENS_FULL: int = 34;
+const LSP_SEMANTIC_TOKENS_RANGE: int = 35;
+const LSP_PREPARE_RENAME: int = 36;
+const LSP_WORKSPACE_WILL_RENAME_FILES: int = 37;
+const LSP_IMPLEMENTATION: int = 38;
+const LSP_SOURCE_DEFINITION: int = 39;
+const LSP_VS_ON_AUTO_INSERT: int = 40;
+const LSP_ON_TYPE_FORMATTING: int = 41;
+const LSP_VS_REFERENCES: int = 42;
+const LSP_MULTI_DOCUMENT_HIGHLIGHT: int = 43;
+
+// LSP error codes
+const LSP_PARSE_ERROR: int = 32700;
+const LSP_INVALID_REQUEST: int = 32600;
+const LSP_METHOD_NOT_FOUND: int = 32601;
+const LSP_INVALID_PARAMS: int = 32602;
+const LSP_INTERNAL_ERROR: int = 32603;
+
+// Text document sync kinds
+const SYNC_NONE: int = 0;
+const SYNC_FULL: int = 1;
+const SYNC_INCREMENTAL: int = 2;
+
+// Completion trigger kinds
+const TRIGGER_INVOKED: int = 1;
+const TRIGGER_CHARACTER: int = 2;
+const TRIGGER_FOR_INCOMPLETE: int = 3;
+
+struct LspSurface {
+    transport_tag: int,
+    watch_mode_tag: int,
+    project_model_tag: int,
+}
+
+struct LspCapabilities {
+    text_document_sync: int,
+    completion_provider: bool,
+    completion_resolve_provider: bool,
+    hover_provider: bool,
+    signature_help_provider: bool,
+    signature_help_trigger_character_count: int,
+    signature_help_retrigger_character_count: int,
+    definition_provider: bool,
+    type_definition_provider: bool,
+    implementation_provider: bool,
+    source_definition_provider: bool,
+    references_provider: bool,
+    vs_references_provider: bool,
+    custom_multi_document_highlight_provider: bool,
+    document_symbol_provider: bool,
+    workspace_symbol_provider: bool,
+    workspace_symbol_resolve_provider: bool,
+    selection_range_provider: bool,
+    linked_editing_range_provider: bool,
+    vs_on_auto_insert_provider: bool,
+    vs_on_auto_insert_trigger_character_count: int,
+    folding_range_provider: bool,
+    code_lens_provider: bool,
+    code_lens_resolve_provider: bool,
+    inlay_hint_provider: bool,
+    semantic_tokens_provider: bool,
+    semantic_tokens_full_provider: bool,
+    semantic_tokens_range_provider: bool,
+    call_hierarchy_provider: bool,
+    code_action_provider: bool,
+    formatting_provider: bool,
+    range_formatting_provider: bool,
+    on_type_formatting_provider: bool,
+    on_type_formatting_trigger_character_count: int,
+    rename_provider: bool,
+    rename_prepare_provider: bool,
+    workspace_will_rename_files_provider: bool,
+    diagnostic_provider: bool,
+}
+
+fn lsp_surface() -> LspSurface {
+    return LspSurface {
+        transport_tag: LSP_TRANSPORT_STDIO,
+        watch_mode_tag: WATCH_DYNAMIC,
+        project_model_tag: PROJECT_SNAPSHOT,
+    };
+}
+
+fn lsp_feature_family_tag() -> int {
+    return 70;
+}
+
+fn lsp_default_capabilities() -> LspCapabilities {
+    return LspCapabilities {
+        text_document_sync: SYNC_INCREMENTAL,
+        completion_provider: true,
+        completion_resolve_provider: true,
+        hover_provider: true,
+        signature_help_provider: true,
+        signature_help_trigger_character_count: 3,
+        signature_help_retrigger_character_count: 1,
+        definition_provider: true,
+        type_definition_provider: true,
+        implementation_provider: true,
+        source_definition_provider: true,
+        references_provider: true,
+        vs_references_provider: true,
+        custom_multi_document_highlight_provider: true,
+        document_symbol_provider: true,
+        workspace_symbol_provider: true,
+        workspace_symbol_resolve_provider: true,
+        selection_range_provider: true,
+        linked_editing_range_provider: true,
+        vs_on_auto_insert_provider: true,
+        vs_on_auto_insert_trigger_character_count: 1,
+        folding_range_provider: true,
+        code_lens_provider: true,
+        code_lens_resolve_provider: true,
+        inlay_hint_provider: true,
+        semantic_tokens_provider: true,
+        semantic_tokens_full_provider: true,
+        semantic_tokens_range_provider: true,
+        call_hierarchy_provider: true,
+        code_action_provider: true,
+        formatting_provider: true,
+        range_formatting_provider: true,
+        on_type_formatting_provider: true,
+        on_type_formatting_trigger_character_count: 4,
+        rename_provider: true,
+        rename_prepare_provider: true,
+        workspace_will_rename_files_provider: true,
+        diagnostic_provider: true,
+    };
+}
+
+// Classify LSP method by lifecycle phase
+fn lsp_method_phase(method_id: int) -> int {
+    if method_id >= 1 { if method_id <= 4 { return 1; }; };
+    if method_id >= 5 { if method_id <= 8 { return 2; }; };
+    if method_id >= 9 { if method_id <= 23 { return 3; }; };
+    if method_id == 24 { return 4; };
+    if method_id >= 25 { if method_id <= 43 { return 3; }; };
+    return 0;
+}

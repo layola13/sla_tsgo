@@ -1,0 +1,297 @@
+@import "../members/protocol/src/api_protocol.sla"
+@import "../members/protocol/src/lsp_protocol.sla"
+
+@test "api surface keeps dual transport contract"() {
+    let api = api_surface();
+    if api.transport_tag != 1 { panic(1); };
+    if api.method_count < 70 { panic(2); };
+}
+
+@test "api surface documents snapshot model"() {
+    let api = api_surface();
+    if api.snapshot_model_tag != 2 { panic(3); };
+}
+
+@test "lsp surface keeps stdio contract"() {
+    let lsp = lsp_surface();
+    if lsp.transport_tag != 10 { panic(4); };
+}
+
+@test "lsp feature manifest has a stable tag"() {
+    let features = lsp_feature_family_tag();
+    if features != 70 { panic(5); };
+}
+
+@test "api protocol family tag"() {
+    if api_method_family_tag() != FAMILY_PROJECT { panic(6); };
+}
+
+@test "protocol family tags"() {
+    if api_method_family_tag() != FAMILY_PROJECT { panic(45); };
+    if lsp_feature_family_tag() != 70 { panic(46); };
+    if lsp_surface().project_model_tag != PROJECT_SNAPSHOT { panic(47); };
+}
+
+@test "method family completion"() {
+    let f = method_family(1);
+    if f != 1 { panic(10); };
+}
+
+@test "method family diagnostic"() {
+    let f = method_family(2);
+    if f != 2 { panic(11); };
+    let f2 = method_family(4);
+    if f2 != 2 { panic(12); };
+}
+
+@test "method family navigation"() {
+    let f = method_family(7);
+    if f != 3 { panic(13); };
+    let f2 = method_family(18);
+    if f2 != 3 { panic(14); };
+}
+
+@test "method family refactor"() {
+    let f = method_family(19);
+    if f != 4 { panic(15); };
+}
+
+@test "method family code action"() {
+    let f = method_family(API_GET_CODEFIXES);
+    if f != 4 { panic(15); };
+}
+
+@test "method family format"() {
+    let f = method_family(23);
+    if f != 5 { panic(16); };
+}
+
+@test "method family file"() {
+    let f = method_family(28);
+    if f != 6 { panic(17); };
+}
+
+@test "method family project"() {
+    let f = method_family(34);
+    if f != 7 { panic(18); };
+}
+
+@test "method family unknown returns zero"() {
+    let f = method_family(99);
+    if f != 0 { panic(19); };
+}
+
+@test "method needs file completion"() {
+    let n = method_needs_file(1);
+    if n != true { panic(20); };
+}
+
+@test "method needs file project"() {
+    let n = method_needs_file(34);
+    if n != false { panic(21); };
+}
+
+@test "method needs position completions"() {
+    let n = method_needs_position(1);
+    if n != true { panic(22); };
+}
+
+@test "method needs position definitions"() {
+    let n = method_needs_position(12);
+    if n != true { panic(23); };
+}
+
+@test "method needs position formatting"() {
+    let n = method_needs_position(23);
+    if n != false { panic(24); };
+}
+
+@test "lsp default capabilities all providers"() {
+    let caps = lsp_default_capabilities();
+    if caps.completion_provider != true { panic(30); };
+    if caps.completion_resolve_provider != true { panic(116); };
+    if caps.hover_provider != true { panic(31); };
+    if caps.signature_help_provider != true { panic(94); };
+    if caps.signature_help_trigger_character_count != 3 { panic(95); };
+    if caps.signature_help_retrigger_character_count != 1 { panic(96); };
+    if caps.definition_provider != true { panic(32); };
+    if caps.type_definition_provider != true { panic(83); };
+    if caps.implementation_provider != true { panic(84); };
+    if caps.source_definition_provider != true { panic(85); };
+    if caps.vs_references_provider != true { panic(119); };
+    if caps.custom_multi_document_highlight_provider != true { panic(120); };
+    if caps.formatting_provider != true { panic(33); };
+    if caps.range_formatting_provider != true { panic(107); };
+    if caps.on_type_formatting_provider != true { panic(108); };
+    if caps.on_type_formatting_trigger_character_count != 4 { panic(109); };
+    if caps.rename_provider != true { panic(34); };
+    if caps.diagnostic_provider != true { panic(35); };
+    if caps.call_hierarchy_provider != true { panic(36); };
+    if caps.workspace_symbol_provider != true { panic(37); };
+    if caps.workspace_symbol_resolve_provider != true { panic(38); };
+    if caps.selection_range_provider != true { panic(39); };
+    if caps.linked_editing_range_provider != true { panic(55); };
+    if caps.vs_on_auto_insert_provider != true { panic(101); };
+    if caps.vs_on_auto_insert_trigger_character_count != 1 { panic(102); };
+    if caps.folding_range_provider != true { panic(58); };
+    if caps.code_lens_provider != true { panic(61); };
+    if caps.code_lens_resolve_provider != true { panic(62); };
+    if caps.inlay_hint_provider != true { panic(67); };
+    if caps.semantic_tokens_provider != true { panic(70); };
+    if caps.semantic_tokens_full_provider != true { panic(71); };
+    if caps.semantic_tokens_range_provider != true { panic(72); };
+    if caps.rename_prepare_provider != true { panic(77); };
+    if caps.workspace_will_rename_files_provider != true { panic(80); };
+}
+
+@test "lsp method phase initialize"() {
+    let p = lsp_method_phase(1);
+    if p != 1 { panic(40); };
+}
+
+@test "lsp method phase didOpen"() {
+    let p = lsp_method_phase(5);
+    if p != 2 { panic(41); };
+}
+
+@test "lsp method phase completion"() {
+    let p = lsp_method_phase(9);
+    if p != 3 { panic(42); };
+}
+
+@test "lsp method phase completion resolve"() {
+    if LSP_COMPLETION_RESOLVE != 10 { panic(117); };
+    if lsp_method_phase(LSP_COMPLETION_RESOLVE) != 3 { panic(118); };
+}
+
+@test "lsp method phase hover"() {
+    if LSP_HOVER != 11 { panic(99); };
+    if lsp_method_phase(LSP_HOVER) != 3 { panic(100); };
+}
+
+@test "lsp method phase diagnostics"() {
+    let p = lsp_method_phase(24);
+    if p != 4 { panic(43); };
+}
+
+@test "lsp method phase call hierarchy"() {
+    let p = lsp_method_phase(LSP_PREPARE_CALL_HIERARCHY);
+    if p != 3 { panic(48); };
+    let p2 = lsp_method_phase(LSP_CALL_HIERARCHY_INCOMING);
+    if p2 != 3 { panic(49); };
+    let p3 = lsp_method_phase(LSP_CALL_HIERARCHY_OUTGOING);
+    if p3 != 3 { panic(50); };
+}
+
+@test "lsp method phase workspace symbol resolve"() {
+    let p = lsp_method_phase(LSP_WORKSPACE_SYMBOL);
+    if p != 3 { panic(51); };
+    let p2 = lsp_method_phase(LSP_WORKSPACE_SYMBOL_RESOLVE);
+    if p2 != 3 { panic(52); };
+}
+
+@test "lsp method phase selection range"() {
+    if LSP_SELECTION_RANGE != 29 { panic(53); };
+    let p = lsp_method_phase(LSP_SELECTION_RANGE);
+    if p != 3 { panic(54); };
+}
+
+@test "lsp method phase linked editing range"() {
+    if LSP_LINKED_EDITING_RANGE != 30 { panic(56); };
+    let p = lsp_method_phase(LSP_LINKED_EDITING_RANGE);
+    if p != 3 { panic(57); };
+}
+
+@test "lsp method phase folding range"() {
+    if LSP_FOLDING_RANGE != 31 { panic(59); };
+    let p = lsp_method_phase(LSP_FOLDING_RANGE);
+    if p != 3 { panic(60); };
+}
+
+@test "lsp method phase code lens"() {
+    if LSP_CODE_LENS != 20 { panic(63); };
+    let p = lsp_method_phase(LSP_CODE_LENS);
+    if p != 3 { panic(64); };
+}
+
+@test "lsp method phase code lens resolve"() {
+    if LSP_CODE_LENS_RESOLVE != 32 { panic(65); };
+    let p = lsp_method_phase(LSP_CODE_LENS_RESOLVE);
+    if p != 3 { panic(66); };
+}
+
+@test "lsp method phase inlay hint"() {
+    if LSP_INLAY_HINT != 33 { panic(68); };
+    let p = lsp_method_phase(LSP_INLAY_HINT);
+    if p != 3 { panic(69); };
+}
+
+@test "lsp method phase semantic tokens"() {
+    if LSP_SEMANTIC_TOKENS_FULL != 34 { panic(73); };
+    if LSP_SEMANTIC_TOKENS_RANGE != 35 { panic(74); };
+    let p = lsp_method_phase(LSP_SEMANTIC_TOKENS_FULL);
+    if p != 3 { panic(75); };
+    let p2 = lsp_method_phase(LSP_SEMANTIC_TOKENS_RANGE);
+    if p2 != 3 { panic(76); };
+}
+
+@test "lsp method phase prepare rename"() {
+    if LSP_PREPARE_RENAME != 36 { panic(78); };
+    let p = lsp_method_phase(LSP_PREPARE_RENAME);
+    if p != 3 { panic(79); };
+}
+
+@test "lsp method phase workspace will rename files"() {
+    if LSP_WORKSPACE_WILL_RENAME_FILES != 37 { panic(81); };
+    let p = lsp_method_phase(LSP_WORKSPACE_WILL_RENAME_FILES);
+    if p != 3 { panic(82); };
+}
+
+@test "lsp method phase definition family"() {
+    if LSP_DEFINITION != 13 { panic(86); };
+    if LSP_TYPE_DEFINITION != 14 { panic(87); };
+    if LSP_IMPLEMENTATION != 38 { panic(88); };
+    if LSP_SOURCE_DEFINITION != 39 { panic(89); };
+    if lsp_method_phase(LSP_DEFINITION) != 3 { panic(90); };
+    if lsp_method_phase(LSP_TYPE_DEFINITION) != 3 { panic(91); };
+    if lsp_method_phase(LSP_IMPLEMENTATION) != 3 { panic(92); };
+    if lsp_method_phase(LSP_SOURCE_DEFINITION) != 3 { panic(93); };
+}
+
+@test "lsp method phase references"() {
+    if LSP_REFERENCES != 15 { panic(105); };
+    if LSP_VS_REFERENCES != 42 { panic(121); };
+    if lsp_method_phase(LSP_REFERENCES) != 3 { panic(106); };
+    if lsp_method_phase(LSP_VS_REFERENCES) != 3 { panic(122); };
+}
+
+@test "lsp method phase multi document highlight"() {
+    if LSP_DOCUMENT_HIGHLIGHT != 16 { panic(123); };
+    if LSP_MULTI_DOCUMENT_HIGHLIGHT != 43 { panic(124); };
+    if lsp_method_phase(LSP_DOCUMENT_HIGHLIGHT) != 3 { panic(125); };
+    if lsp_method_phase(LSP_MULTI_DOCUMENT_HIGHLIGHT) != 3 { panic(126); };
+}
+
+@test "lsp method phase formatting family"() {
+    if LSP_FORMATTING != 21 { panic(110); };
+    if LSP_RANGE_FORMATTING != 22 { panic(111); };
+    if LSP_ON_TYPE_FORMATTING != 41 { panic(112); };
+    if lsp_method_phase(LSP_FORMATTING) != 3 { panic(113); };
+    if lsp_method_phase(LSP_RANGE_FORMATTING) != 3 { panic(114); };
+    if lsp_method_phase(LSP_ON_TYPE_FORMATTING) != 3 { panic(115); };
+}
+
+@test "lsp method phase signature help"() {
+    if LSP_SIGNATURE_HELP != 12 { panic(97); };
+    if lsp_method_phase(LSP_SIGNATURE_HELP) != 3 { panic(98); };
+}
+
+@test "lsp method phase vs on auto insert"() {
+    if LSP_VS_ON_AUTO_INSERT != 40 { panic(103); };
+    if lsp_method_phase(LSP_VS_ON_AUTO_INSERT) != 3 { panic(104); };
+}
+
+@test "lsp method phase unknown"() {
+    let p = lsp_method_phase(99);
+    if p != 0 { panic(44); };
+}

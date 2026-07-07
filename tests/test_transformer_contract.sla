@@ -1,0 +1,98 @@
+@import "../members/transformer/src/transformer.sla"
+
+@test "visitor state initializes"() {
+    let s = visitor_state_new();
+    if s.visit_count != 0 { panic(1); };
+    if s.current_depth != 0 { panic(2); };
+}
+
+@test "visitor visit"() {
+    let s = visitor_state_new();
+    let s2 = visitor_visit(s);
+    if s2.visit_count != 1 { panic(10); };
+}
+
+@test "visitor enter exit"() {
+    let s = visitor_state_new();
+    let s2 = visitor_enter(s);
+    if s2.current_depth != 1 { panic(20); };
+    let s3 = visitor_exit(s2);
+    if s3.current_depth != 0 { panic(21); };
+}
+
+@test "visitor enter exit edges"() {
+    let s = visitor_state_new();
+    let s1 = visitor_visit(s);
+    let s2 = visitor_enter(s1);
+    let s3 = visitor_exit(s2);
+    if s3.visit_count != 1 { panic(22); };
+    if s3.current_depth != 0 { panic(23); };
+}
+
+@test "visitor max depth"() {
+    let s = visitor_state_new();
+    let s1 = visitor_enter(s);
+    let s2 = visitor_enter(s1);
+    if s2.max_depth != 2 { panic(30); };
+    let s3 = visitor_exit(s2);
+    if s3.max_depth != 2 { panic(31); };
+}
+
+@test "visitor replace"() {
+    let s = visitor_state_new();
+    let s2 = visitor_replace(s);
+    if s2.replace_count != 1 { panic(40); };
+}
+
+@test "visitor skip"() {
+    let s = visitor_state_new();
+    let s2 = visitor_skip(s);
+    if s2.skip_count != 1 { panic(50); };
+}
+
+@test "transform result from visitor"() {
+    let s = visitor_state_new();
+    let s1 = visitor_visit(s);
+    let s2 = visitor_replace(s1);
+    let s3 = visitor_skip(s2);
+    let r = transform_result_from_visitor(s3);
+    if r.nodes_visited != 1 { panic(51); };
+    if r.nodes_replaced != 1 { panic(52); };
+    if r.nodes_skipped != 1 { panic(53); };
+}
+
+@test "transform source file"() {
+    let r = transform_source_file(5, TRANSFORM_ES);
+    if r.nodes_visited != 5 { panic(60); };
+}
+
+@test "transform source file empty"() {
+    let r = transform_source_file(0, TRANSFORM_MODULE);
+    if r.nodes_visited != 0 { panic(61); };
+}
+
+@test "transform module statements"() {
+    let r = transform_module_statements(3);
+    if r.nodes_visited != 3 { panic(70); };
+}
+
+@test "transform module statements empty"() {
+    let r = transform_module_statements(0);
+    if r.nodes_visited != 0 { panic(71); };
+}
+
+@test "transform result ok"() {
+    let r = transform_result_ok(10);
+    if r.nodes_visited != 10 { panic(80); };
+    if r.diagnostics_count != 0 { panic(81); };
+}
+
+@test "transform result from visitor preserves counts"() {
+    let s = visitor_state_new();
+    let s1 = visitor_visit(s);
+    let s2 = visitor_replace(s1);
+    let r = transform_result_from_visitor(s2);
+    if r.nodes_visited != 1 { panic(82); };
+    if r.nodes_replaced != 1 { panic(83); };
+    if r.nodes_skipped != 0 { panic(84); };
+}

@@ -1,0 +1,98 @@
+@import "sa_std/encoding/json.sa"
+@import "../members/platform/src/json_helpers.sa"
+@import "sa_std/string.sa"
+@import "../members/platform/src/json.sla"
+
+@test "json parse and kind"() {
+    let text = "{\"x\":1}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let kind = JSON_KIND(root);
+    if kind != JSON_KIND_OBJECT { panic(kind); };
+}
+
+@test "json object get child"() {
+    let text = "{\"x\":42}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let child = SLA_JSON_OBJECT_GET(root, STR_PTR("x"), STR_LEN("x"));
+    let kind = JSON_KIND(child);
+    if kind != JSON_KIND_INTEGER { panic(kind); };
+}
+
+@test "json as i64"() {
+    let text = "{\"x\":42}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let child = SLA_JSON_OBJECT_GET(root, STR_PTR("x"), STR_LEN("x"));
+    let value = SLA_JSON_AS_I64(child);
+    if value != 42 { panic(value); };
+}
+
+@test "json string value"() {
+    let text = "{\"name\":\"tsgo\"}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let child = SLA_JSON_OBJECT_GET(root, STR_PTR("name"), STR_LEN("name"));
+    let s_len = SLA_JSON_STRING_LEN(child);
+    if s_len != 4 { panic(s_len); };
+}
+
+@test "json value count"() {
+    let text = "{\"a\":1,\"b\":2}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let count = SLA_JSON_VALUE_COUNT(root);
+    if count != 2 { panic(count); };
+}
+
+@test "json array get"() {
+    let text = "[10,20,30]";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let item = SLA_JSON_ARRAY_GET(root, 1);
+    let value = SLA_JSON_AS_I64(item);
+    if value != 20 { panic(value); };
+}
+
+@test "json iterate object"() {
+    let text = "{\"a\":1,\"b\":2}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let count = SLA_JSON_VALUE_COUNT(root);
+    let i = 0;
+    let total = 0;
+    while i < count {
+        let kptr = SLA_JSON_OBJECT_KEY_PTR(root, i);
+        let klen = SLA_JSON_OBJECT_KEY_LEN(root, i);
+        let child = SLA_JSON_OBJECT_GET(root, kptr, klen);
+        let val = SLA_JSON_AS_I64(child);
+        total = total + val;
+        i = i + 1;
+    }
+    if total != 3 { panic(total); };
+}
+
+@test "json nested object"() {
+    let text = "{\"inner\":{\"val\":99}}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let inner = SLA_JSON_OBJECT_GET(root, STR_PTR("inner"), STR_LEN("inner"));
+    let val_node = SLA_JSON_OBJECT_GET(inner, STR_PTR("val"), STR_LEN("val"));
+    let value = SLA_JSON_AS_I64(val_node);
+    if value != 99 { panic(value); };
+}
+
+@test "json object get i64 directly"() {
+    let text = "{\"x\":42}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let value = SLA_JSON_OBJECT_GET_I64(root, STR_PTR("x"), STR_LEN("x"));
+    if value != 42 { panic(value); };
+}
+
+@test "json object get string directly"() {
+    let text = "{\"name\":\"tsgo\"}";
+    let root = JSON_PARSE(STR_PTR(text), STR_LEN(text));
+    let sptr = SLA_JSON_OBJECT_GET_STRING_PTR(root, STR_PTR("name"), STR_LEN("name"));
+    let slen = SLA_JSON_OBJECT_GET_STRING_LEN(root, STR_PTR("name"), STR_LEN("name"));
+    if slen != 4 { panic(slen); };
+}
+
+@test "json handle helpers"() {
+    let invalid = json_handle_invalid();
+    let valid = json_handle_valid(STR_PTR("node"));
+    if json_handle_is_valid(invalid) != false { panic(20); };
+    if json_handle_is_valid(valid) != true { panic(21); };
+}

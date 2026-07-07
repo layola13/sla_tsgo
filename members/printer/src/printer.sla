@@ -1,0 +1,132 @@
+// Printer: AST-to-text output with indentation and formatting.
+// Ported from tsgo/internal/printer/
+
+@import "../../ast/src/kinds.sla"
+@import "../../diagnostics/src/diagnostics.sla"
+
+// Newline kind tags
+const NEWLINE_CRLF: int = 1;
+const NEWLINE_LF: int = 2;
+
+// Emit hint tags
+const EMIT_HINT_SOURCE_FILE: int = 1;
+const EMIT_HINT_EXPRESSION: int = 2;
+const EMIT_HINT_ASSIGNMENT: int = 3;
+
+struct PrinterOptions {
+    remove_comments: bool,
+    new_line_kind: int,
+    no_emit_helpers: bool,
+    source_map: bool,
+    target: int,
+}
+
+struct PrintState {
+    column: int,
+    line: int,
+    indent_level: int,
+    new_line_kind: int,
+    chars_written: int,
+    nodes_printed: int,
+    comments_printed: int,
+}
+
+fn printer_options_default() -> PrinterOptions {
+    return PrinterOptions {
+        remove_comments: false,
+        new_line_kind: NEWLINE_LF,
+        no_emit_helpers: false,
+        source_map: false,
+        target: 0,
+    };
+}
+
+fn print_state_new(opts: PrinterOptions) -> PrintState {
+    return PrintState {
+        column: 0,
+        line: 1,
+        indent_level: 0,
+        new_line_kind: opts.new_line_kind,
+        chars_written: 0,
+        nodes_printed: 0,
+        comments_printed: 0,
+    };
+}
+
+// Write a string (advance column)
+fn print_write(state: PrintState, chars: int) -> PrintState {
+    return PrintState {
+        column: state.column + chars,
+        line: state.line,
+        indent_level: state.indent_level,
+        new_line_kind: state.new_line_kind,
+        chars_written: state.chars_written + chars,
+        nodes_printed: state.nodes_printed,
+        comments_printed: state.comments_printed,
+    };
+}
+
+// Write a newline
+fn print_newline(state: PrintState) -> PrintState {
+    return PrintState {
+        column: 0,
+        line: state.line + 1,
+        indent_level: state.indent_level,
+        new_line_kind: state.new_line_kind,
+        chars_written: state.chars_written + 1,
+        nodes_printed: state.nodes_printed,
+        comments_printed: state.comments_printed,
+    };
+}
+
+// Increase indent
+fn print_indent(state: PrintState) -> PrintState {
+    return PrintState {
+        column: state.column,
+        line: state.line,
+        indent_level: state.indent_level + 1,
+        new_line_kind: state.new_line_kind,
+        chars_written: state.chars_written,
+        nodes_printed: state.nodes_printed,
+        comments_printed: state.comments_printed,
+    };
+}
+
+// Decrease indent
+fn print_dedent(state: PrintState) -> PrintState {
+    return PrintState {
+        column: state.column,
+        line: state.line,
+        indent_level: state.indent_level - 1,
+        new_line_kind: state.new_line_kind,
+        chars_written: state.chars_written,
+        nodes_printed: state.nodes_printed,
+        comments_printed: state.comments_printed,
+    };
+}
+
+// Record that a node was printed
+fn print_node(state: PrintState) -> PrintState {
+    return PrintState {
+        column: state.column,
+        line: state.line,
+        indent_level: state.indent_level,
+        new_line_kind: state.new_line_kind,
+        chars_written: state.chars_written,
+        nodes_printed: state.nodes_printed + 1,
+        comments_printed: state.comments_printed,
+    };
+}
+
+// Print a source file (stub pipeline)
+fn print_source_file(node_count: int, opts: PrinterOptions) -> PrintState {
+    let state = print_state_new(opts);
+    let i = 0;
+    while i < node_count {
+        state = print_node(state);
+        state = print_write(state, 10);
+        state = print_newline(state);
+        i = i + 1;
+    }
+    return state;
+}

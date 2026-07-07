@@ -1,0 +1,212 @@
+@import "../members/packagejson/src/packagejson.sla"
+
+@test "package json empty"() {
+    let p = package_json_empty();
+    if p.found != false { panic(1); };
+    if p.package_type != PACKAGE_JSON_NONE { panic(2); };
+}
+
+@test "package json module type"() {
+    let p = package_json_from_type("module");
+    if p.found != true { panic(10); };
+    if p.package_type != PACKAGE_JSON_MODULE { panic(11); };
+}
+
+@test "package json commonjs type"() {
+    let p = package_json_from_type("commonjs");
+    if p.found != true { panic(20); };
+    if p.package_type != PACKAGE_JSON_COMMONJS { panic(21); };
+}
+
+@test "package json feature flags"() {
+    let p = package_json_from_type("module");
+    let p2 = package_json_with_exports(p);
+    let p3 = package_json_with_imports(p2);
+    let p4 = package_json_with_types(p3);
+    if p4.has_exports != true { panic(30); };
+    if p4.has_imports != true { panic(31); };
+    if p4.has_types != true { panic(32); };
+    if p4.package_type != PACKAGE_JSON_MODULE { panic(33); };
+}
+
+@test "package json helper tails"() {
+    let empty = package_json_empty();
+    let module = package_json_from_type("module");
+    let commonjs = package_json_from_type("commonjs");
+    let other = package_json_from_type("unknown");
+    let e = package_json_with_exports(empty);
+    let i = package_json_with_imports(module);
+    let t = package_json_with_types(commonjs);
+    if empty.has_exports != false { panic(40); };
+    if module.package_type != PACKAGE_JSON_MODULE { panic(41); };
+    if commonjs.package_type != PACKAGE_JSON_COMMONJS { panic(42); };
+    if other.package_type != PACKAGE_JSON_NONE { panic(43); };
+    if e.has_exports != true { panic(44); };
+    if i.has_imports != true { panic(45); };
+    if t.has_types != true { panic(46); };
+}
+
+// === Real field parsing (June 2026) ===
+// Each test parses package.json text taken verbatim from a real typescript-go
+// fixture and asserts the concrete extracted (ptr,len) field values and the
+// detected `type` (commonjs vs module).
+
+// Verbatim top-level fields from _packages/native-preview/package.json
+// ("name":"@typescript/native-preview", "type":"module"), augmented with the
+// main/types entries used by that package's tooling.
+@test "parse package json text: module type + types entry"() {
+    let json = "{\"name\":\"@typescript/native-preview\",\"version\":\"0.0.0\",\"type\":\"module\",\"main\":\"./dist/index.js\",\"types\":\"./dist/index.d.ts\"}";
+    let f = parse_package_json_from_text(STR_PTR(json), STR_LEN(json));
+    if f.found != true { panic(50); };
+    if f.parse_ok != true { panic(51); };
+    if f.package_type != PACKAGE_JSON_MODULE { panic(52); };
+    if f.has_name != true { panic(53); };
+    if f.name_len != 26 { panic(54); };          // len("@typescript/native-preview")
+    if f.has_main != true { panic(55); };
+    if f.main_len != 15 { panic(56); };          // len("./dist/index.js")
+    if f.has_types != true { panic(57); };
+    if f.types_len != 17 { panic(58); };         // len("./dist/index.d.ts")
+    // types entry prefers `types`.
+    let entry = package_json_types_entry(f);
+    if entry.present != true { panic(59); };
+    if entry.entry_len != 17 { panic(60); };
+    if package_json_types_entry_len(f) != 17 { panic(61); };
+}
+
+// Verbatim top-level fields from _extension/package.json
+// ("name":"native-preview", "type":"commonjs", "main":"./dist/extension.bundle.js").
+@test "parse package json text: commonjs type + main fallback"() {
+    let json = "{\"name\":\"native-preview\",\"type\":\"commonjs\",\"main\":\"./dist/extension.bundle.js\"}";
+    let f = parse_package_json_from_text(STR_PTR(json), STR_LEN(json));
+    if f.found != true { panic(70); };
+    if f.package_type != PACKAGE_JSON_COMMONJS { panic(71); };
+    if f.name_len != 14 { panic(72); };          // len("native-preview")
+    if f.has_types != false { panic(73); };
+    if f.has_typings != false { panic(74); };
+    if f.has_main != true { panic(75); };
+    if f.main_len != 26 { panic(76); };          // len("./dist/extension.bundle.js")
+    // No types/typings: types entry falls back to `main`.
+    let entry = package_json_types_entry(f);
+    if entry.present != true { panic(77); };
+    if entry.entry_len != 26 { panic(78); };
+    if package_json_types_entry_len(f) != 26 { panic(79); };
+}
+
+// `typings` is used when `types` is absent.
+@test "parse package json text: typings fallback before main"() {
+    let json = "{\"name\":\"x\",\"typings\":\"./out/x.d.ts\",\"main\":\"./out/x.js\"}";
+    let f = parse_package_json_from_text(STR_PTR(json), STR_LEN(json));
+    if f.has_types != false { panic(80); };
+    if f.has_typings != true { panic(81); };
+    if f.typings_len != 12 { panic(82); };       // len("./out/x.d.ts")
+    let entry = package_json_types_entry(f);
+    if entry.present != true { panic(83); };
+    if entry.entry_len != 12 { panic(84); };     // typings wins over main
+    if f.package_type != PACKAGE_JSON_NONE { panic(85); };
+}
+
+// Empty / non-object inputs return a not-found result, no types entry.
+@test "parse package json text: empty and non-object"() {
+    let empty = parse_package_json_from_text(STR_PTR(""), STR_LEN(""));
+    if empty.found != false { panic(90); };
+    if empty.parse_ok != false { panic(91); };
+    let arr = "[1,2,3]";
+    let nf = parse_package_json_from_text(STR_PTR(arr), STR_LEN(arr));
+    if nf.found != false { panic(92); };
+    if package_json_types_entry_len(nf) != -1 { panic(93); };
+    let entry = package_json_types_entry(nf);
+    if entry.present != false { panic(94); };
+}
+
+// Parse a real package.json file from disk (the checked-in typescript-go
+// VS Code extension manifest: commonjs, name "native-preview").
+@test "parse package json from path: real extension manifest"() {
+    let path = "/home/vscode/projects/mnt/typescript-go/_extension/package.json";
+    let f = parse_package_json_from_path(STR_PTR(path), STR_LEN(path));
+    if f.found != true { panic(100); };
+    if f.parse_ok != true { panic(101); };
+    if f.package_type != PACKAGE_JSON_COMMONJS { panic(102); };
+    if f.has_name != true { panic(103); };
+    if f.name_len != 14 { panic(104); };         // len("native-preview")
+    if f.has_main != true { panic(105); };
+    if f.main_len != 26 { panic(106); };         // len("./dist/extension.bundle.js")
+}
+
+// Missing file: found=false, no crash.
+@test "parse package json from path: missing file"() {
+    let path = "/tmp/definitely-no-such-package-zz.json";
+    let f = parse_package_json_from_path(STR_PTR(path), STR_LEN(path));
+    if f.found != false { panic(110); };
+}
+
+// exports: string shorthand "exports": "./index.js"
+@test "package json exports: string shorthand"() {
+    let txt = "{\"exports\":\"./index.js\"}";
+    let e = package_json_exports_entry_from_text(STR_PTR(txt), STR_LEN(txt));
+    if e.present != true { panic(120); };
+    if e.entry_len != 10 { panic(121); };        // len("./index.js")
+}
+
+// exports: bare condition object, types wins over default
+@test "package json exports: bare condition types priority"() {
+    let txt = "{\"exports\":{\"types\":\"./t.d.ts\",\"default\":\"./i.js\"}}";
+    let e = package_json_exports_entry_from_text(STR_PTR(txt), STR_LEN(txt));
+    if e.present != true { panic(130); };
+    if e.entry_len != 8 { panic(131); };         // len("./t.d.ts")
+}
+
+// exports: subpath map "." with condition object, import before default
+@test "package json exports: subpath dot condition"() {
+    let txt = "{\"exports\":{\".\":{\"import\":\"./m.mjs\",\"default\":\"./c.cjs\"}}}";
+    let e = package_json_exports_entry_from_text(STR_PTR(txt), STR_LEN(txt));
+    if e.present != true { panic(140); };
+    if e.entry_len != 7 { panic(141); };         // len("./m.mjs")
+}
+
+// exports: subpath map "." string shorthand
+@test "package json exports: subpath dot string"() {
+    let txt = "{\"exports\":{\".\":\"./root.js\"}}";
+    let e = package_json_exports_entry_from_text(STR_PTR(txt), STR_LEN(txt));
+    if e.present != true { panic(150); };
+    if e.entry_len != 9 { panic(151); };         // len("./root.js")
+}
+
+// exports: absent field yields not-present
+@test "package json exports: absent"() {
+    let txt = "{\"name\":\"x\"}";
+    let e = package_json_exports_entry_from_text(STR_PTR(txt), STR_LEN(txt));
+    if e.present != false { panic(160); };
+}
+
+// exports subpath wildcard patterns: "./feature/*" maps to a target with `*`.
+@test "exports subpath pattern string target"() {
+    let json = "{ \"exports\": { \"./feature/*\": \"./src/feature/*.js\" } }";
+    let sp = "./feature/button";
+    let e = package_json_exports_subpath_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(sp), STR_LEN(sp));
+    if e.present != true { panic(300); };
+    // expect "./src/feature/button.js" (len 23)
+    if e.entry_len != 23 { panic(301); };
+}
+
+@test "exports subpath pattern condition object"() {
+    let json = "{ \"exports\": { \"./util/*\": { \"types\": \"./types/*.d.ts\", \"default\": \"./util/*.js\" } } }";
+    let sp = "./util/fs";
+    let e = package_json_exports_subpath_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(sp), STR_LEN(sp));
+    if e.present != true { panic(302); };
+    // types wins: "./types/fs.d.ts" (len 15)
+    if e.entry_len != 15 { panic(303); };
+}
+
+@test "exports subpath pattern no match"() {
+    let json = "{ \"exports\": { \"./feature/*\": \"./src/feature/*.js\" } }";
+    let sp = "./other/x";
+    let e = package_json_exports_subpath_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(sp), STR_LEN(sp));
+    if e.present != false { panic(304); };
+}
+
+@test "exports subpath absent exports"() {
+    let json = "{ \"name\": \"x\" }";
+    let sp = "./feature/y";
+    let e = package_json_exports_subpath_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(sp), STR_LEN(sp));
+    if e.present != false { panic(305); };
+}

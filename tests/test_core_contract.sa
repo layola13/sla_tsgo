@@ -1,0 +1,639 @@
+@import "sa_std/string.sa"
+@import "sa_std/string_format.sa"
+@import "sa_std/io/print.sai"
+@import "sa_std/fmt.sai"
+@import "sa_std/core/panic.sa"
+
+[MACRO] SLA_ARRAY_FILL_U8 %array_ptr, %value, %length
+    call @sa_mem_set(&%array_ptr, %value, %length)
+[END_MACRO]
+@const SLA_FNPTR_VT_runtime_layout = vtable { call = @sla__runtime_layout }
+@const SLA_FNPTR_VT_readiness_score = vtable { call = @sla__readiness_score }
+@const SLA_FNPTR_VT_decode_command_tag = vtable { call = @sla__decode_command_tag }
+@const SLA_FNPTR_VT_command_mode_tag = vtable { call = @sla__command_mode_tag }
+@const SLA_FNPTR_VT_command_summary_tag = vtable { call = @sla__command_summary_tag }
+@sla__runtime_layout() -> ptr:
+L_ENTRY:
+    tmp_0 = alloc 5
+    tmp_1 = 1
+    store tmp_0+0, tmp_1 as u8
+    !tmp_1
+    tmp_2 = 1
+    store tmp_0+1, tmp_2 as u8
+    !tmp_2
+    tmp_3 = 1
+    store tmp_0+2, tmp_3 as u8
+    !tmp_3
+    tmp_4 = 0
+    store tmp_0+3, tmp_4 as u8
+    !tmp_4
+    tmp_5 = 0
+    store tmp_0+4, tmp_5 as u8
+    !tmp_5
+    return tmp_0
+
+@sla__readiness_score(layout: ptr) -> i64:
+L_ENTRY:
+    tmp_6 = 0
+    total = tmp_6
+    tmp_7 = load layout+0 as u8
+    br tmp_7 -> L_THEN_0, L_ELSE_1
+
+L_THEN_0:
+    !tmp_7
+    tmp_8 = 1
+    tmp_9 = add total, tmp_8
+    !tmp_8
+    !total
+    total = tmp_9
+    jmp L_MERGE_2
+
+L_ELSE_1:
+    !tmp_7
+    jmp L_MERGE_2
+
+L_MERGE_2:
+    tmp_11 = load layout+1 as u8
+    br tmp_11 -> L_THEN_3, L_ELSE_4
+
+L_THEN_3:
+    !tmp_11
+    tmp_12 = 1
+    tmp_13 = add total, tmp_12
+    !tmp_12
+    !total
+    total = tmp_13
+    jmp L_MERGE_5
+
+L_ELSE_4:
+    !tmp_11
+    jmp L_MERGE_5
+
+L_MERGE_5:
+    tmp_15 = load layout+2 as u8
+    br tmp_15 -> L_THEN_6, L_ELSE_7
+
+L_THEN_6:
+    !tmp_15
+    tmp_16 = 1
+    tmp_17 = add total, tmp_16
+    !tmp_16
+    !total
+    total = tmp_17
+    jmp L_MERGE_8
+
+L_ELSE_7:
+    !tmp_15
+    jmp L_MERGE_8
+
+L_MERGE_8:
+    tmp_19 = load layout+3 as u8
+    br tmp_19 -> L_THEN_9, L_ELSE_10
+
+L_THEN_9:
+    !tmp_19
+    tmp_20 = 1
+    tmp_21 = add total, tmp_20
+    !tmp_20
+    !total
+    total = tmp_21
+    jmp L_MERGE_11
+
+L_ELSE_10:
+    !tmp_19
+    jmp L_MERGE_11
+
+L_MERGE_11:
+    tmp_23 = load layout+4 as u8
+    br tmp_23 -> L_THEN_12, L_ELSE_13
+
+L_THEN_12:
+    !tmp_23
+    tmp_24 = 1
+    tmp_25 = add total, tmp_24
+    !tmp_24
+    !total
+    total = tmp_25
+    jmp L_MERGE_14
+
+L_ELSE_13:
+    !tmp_23
+    jmp L_MERGE_14
+
+L_MERGE_14:
+    !layout
+    return total
+
+@sla__decode_command_tag(first_tag: i64) -> i64:
+L_ENTRY:
+    tmp_27 = 3
+    tmp_28 = eq first_tag, tmp_27
+    br tmp_28 -> L_THEN_15, L_ELSE_16
+
+L_THEN_15:
+    !tmp_28
+    tmp_29 = 3
+    !first_tag
+    return tmp_29
+
+L_ELSE_16:
+    !tmp_28
+    jmp L_MERGE_17
+
+L_MERGE_17:
+    tmp_31 = 4
+    tmp_32 = eq first_tag, tmp_31
+    br tmp_32 -> L_THEN_18, L_ELSE_19
+
+L_THEN_18:
+    !tmp_32
+    tmp_33 = 4
+    !first_tag
+    return tmp_33
+
+L_ELSE_19:
+    !tmp_32
+    jmp L_MERGE_20
+
+L_MERGE_20:
+    tmp_35 = 2
+    tmp_36 = eq first_tag, tmp_35
+    br tmp_36 -> L_THEN_21, L_ELSE_22
+
+L_THEN_21:
+    !tmp_36
+    tmp_37 = 2
+    !first_tag
+    return tmp_37
+
+L_ELSE_22:
+    !tmp_36
+    jmp L_MERGE_23
+
+L_MERGE_23:
+    tmp_39 = 1
+    !first_tag
+    return tmp_39
+
+@sla__command_mode_tag(command_tag: i64) -> i64:
+L_ENTRY:
+    tmp_40 = 2
+    tmp_41 = eq command_tag, tmp_40
+    br tmp_41 -> L_THEN_24, L_ELSE_25
+
+L_THEN_24:
+    !tmp_41
+    tmp_42 = 20
+    !command_tag
+    return tmp_42
+
+L_ELSE_25:
+    !tmp_41
+    jmp L_MERGE_26
+
+L_MERGE_26:
+    tmp_44 = 3
+    tmp_45 = eq command_tag, tmp_44
+    br tmp_45 -> L_THEN_27, L_ELSE_28
+
+L_THEN_27:
+    !tmp_45
+    tmp_46 = 30
+    !command_tag
+    return tmp_46
+
+L_ELSE_28:
+    !tmp_45
+    jmp L_MERGE_29
+
+L_MERGE_29:
+    tmp_48 = 4
+    tmp_49 = eq command_tag, tmp_48
+    br tmp_49 -> L_THEN_30, L_ELSE_31
+
+L_THEN_30:
+    !tmp_49
+    tmp_50 = 40
+    !command_tag
+    return tmp_50
+
+L_ELSE_31:
+    !tmp_49
+    jmp L_MERGE_32
+
+L_MERGE_32:
+    tmp_52 = 10
+    !command_tag
+    return tmp_52
+
+@sla__command_summary_tag(command_tag: i64) -> i64:
+L_ENTRY:
+    tmp_53 = 2
+    tmp_54 = eq command_tag, tmp_53
+    br tmp_54 -> L_THEN_33, L_ELSE_34
+
+L_THEN_33:
+    !tmp_54
+    tmp_55 = 200
+    !command_tag
+    return tmp_55
+
+L_ELSE_34:
+    !tmp_54
+    jmp L_MERGE_35
+
+L_MERGE_35:
+    tmp_57 = 3
+    tmp_58 = eq command_tag, tmp_57
+    br tmp_58 -> L_THEN_36, L_ELSE_37
+
+L_THEN_36:
+    !tmp_58
+    tmp_59 = 300
+    !command_tag
+    return tmp_59
+
+L_ELSE_37:
+    !tmp_58
+    jmp L_MERGE_38
+
+L_MERGE_38:
+    tmp_61 = 4
+    tmp_62 = eq command_tag, tmp_61
+    br tmp_62 -> L_THEN_39, L_ELSE_40
+
+L_THEN_39:
+    !tmp_62
+    tmp_63 = 400
+    !command_tag
+    return tmp_63
+
+L_ELSE_40:
+    !tmp_62
+    jmp L_MERGE_41
+
+L_MERGE_41:
+    tmp_65 = 100
+    !command_tag
+    return tmp_65
+
+@test "runtime layout defaults to three ready subsystems"():
+L_TEST_ENTRY_42:
+    tmp_66 = call @sla__runtime_layout()
+    layout = tmp_66
+    tmp_67 = load layout+0 as u8
+    tmp_68 = 1
+    tmp_69 = ne tmp_67, tmp_68
+    !tmp_67
+    !tmp_68
+    br tmp_69 -> L_THEN_43, L_ELSE_44
+
+L_THEN_43:
+    !tmp_69
+    panic(1)
+
+L_ELSE_44:
+    !tmp_69
+    jmp L_MERGE_45
+
+L_MERGE_45:
+    tmp_72 = load layout+1 as u8
+    tmp_73 = 1
+    tmp_74 = ne tmp_72, tmp_73
+    !tmp_72
+    !tmp_73
+    br tmp_74 -> L_THEN_46, L_ELSE_47
+
+L_THEN_46:
+    !tmp_74
+    panic(2)
+
+L_ELSE_47:
+    !tmp_74
+    jmp L_MERGE_48
+
+L_MERGE_48:
+    tmp_77 = load layout+2 as u8
+    tmp_78 = 1
+    tmp_79 = ne tmp_77, tmp_78
+    !tmp_77
+    !tmp_78
+    br tmp_79 -> L_THEN_49, L_ELSE_50
+
+L_THEN_49:
+    !tmp_79
+    panic(3)
+
+L_ELSE_50:
+    !tmp_79
+    jmp L_MERGE_51
+
+L_MERGE_51:
+    tmp_82 = load layout+3 as u8
+    tmp_83 = 0
+    tmp_84 = ne tmp_82, tmp_83
+    !tmp_82
+    !tmp_83
+    br tmp_84 -> L_THEN_52, L_ELSE_53
+
+L_THEN_52:
+    !tmp_84
+    panic(4)
+
+L_ELSE_53:
+    !tmp_84
+    jmp L_MERGE_54
+
+L_MERGE_54:
+    tmp_87 = load layout+4 as u8
+    tmp_88 = 0
+    tmp_89 = ne tmp_87, tmp_88
+    !tmp_87
+    !tmp_88
+    br tmp_89 -> L_THEN_55, L_ELSE_56
+
+L_THEN_55:
+    !tmp_89
+    panic(5)
+
+L_ELSE_56:
+    !tmp_89
+    jmp L_MERGE_57
+
+L_MERGE_57:
+    tmp_92 = call @sla__readiness_score(layout)
+    tmp_93 = 3
+    tmp_94 = ne tmp_92, tmp_93
+    !tmp_92
+    !tmp_93
+    br tmp_94 -> L_THEN_58, L_ELSE_59
+
+L_THEN_58:
+    !tmp_94
+    panic(6)
+
+L_ELSE_59:
+    !tmp_94
+    jmp L_MERGE_60
+
+L_MERGE_60:
+    !layout
+    return
+
+@test "runtime layout score counts all ready flags"():
+L_TEST_ENTRY_61:
+    layout = alloc 5
+    tmp_97 = 1
+    store layout+0, tmp_97 as u8
+    !tmp_97
+    tmp_98 = 1
+    store layout+1, tmp_98 as u8
+    !tmp_98
+    tmp_99 = 1
+    store layout+2, tmp_99 as u8
+    !tmp_99
+    tmp_100 = 1
+    store layout+3, tmp_100 as u8
+    !tmp_100
+    tmp_101 = 1
+    store layout+4, tmp_101 as u8
+    !tmp_101
+    tmp_102 = call @sla__readiness_score(layout)
+    tmp_103 = 5
+    tmp_104 = ne tmp_102, tmp_103
+    !tmp_102
+    !tmp_103
+    br tmp_104 -> L_THEN_62, L_ELSE_63
+
+L_THEN_62:
+    !tmp_104
+    panic(10)
+
+L_ELSE_63:
+    !tmp_104
+    jmp L_MERGE_64
+
+L_MERGE_64:
+    !layout
+    return
+
+@test "decode command tag preserves supported dispatch tags"():
+L_TEST_ENTRY_65:
+    tmp_107 = 1
+    tmp_108 = call @sla__decode_command_tag(tmp_107)
+    !tmp_107
+    tmp_109 = 1
+    tmp_110 = ne tmp_108, tmp_109
+    !tmp_108
+    br tmp_110 -> L_THEN_66, L_ELSE_67
+
+L_THEN_66:
+    !tmp_110
+    panic(20)
+
+L_ELSE_67:
+    !tmp_110
+    jmp L_MERGE_68
+
+L_MERGE_68:
+    tmp_113 = 2
+    tmp_114 = call @sla__decode_command_tag(tmp_113)
+    !tmp_113
+    tmp_115 = 2
+    tmp_116 = ne tmp_114, tmp_115
+    !tmp_114
+    br tmp_116 -> L_THEN_69, L_ELSE_70
+
+L_THEN_69:
+    !tmp_116
+    panic(21)
+
+L_ELSE_70:
+    !tmp_116
+    jmp L_MERGE_71
+
+L_MERGE_71:
+    tmp_119 = 3
+    tmp_120 = call @sla__decode_command_tag(tmp_119)
+    !tmp_119
+    tmp_121 = 3
+    tmp_122 = ne tmp_120, tmp_121
+    !tmp_120
+    br tmp_122 -> L_THEN_72, L_ELSE_73
+
+L_THEN_72:
+    !tmp_122
+    panic(22)
+
+L_ELSE_73:
+    !tmp_122
+    jmp L_MERGE_74
+
+L_MERGE_74:
+    tmp_125 = 4
+    tmp_126 = call @sla__decode_command_tag(tmp_125)
+    !tmp_125
+    tmp_127 = 4
+    tmp_128 = ne tmp_126, tmp_127
+    !tmp_126
+    br tmp_128 -> L_THEN_75, L_ELSE_76
+
+L_THEN_75:
+    !tmp_128
+    panic(23)
+
+L_ELSE_76:
+    !tmp_128
+    jmp L_MERGE_77
+
+L_MERGE_77:
+    return
+
+@test "command mode tag maps each command to the expected mode"():
+L_TEST_ENTRY_78:
+    tmp_131 = 1
+    tmp_132 = call @sla__command_mode_tag(tmp_131)
+    !tmp_131
+    tmp_133 = 10
+    tmp_134 = ne tmp_132, tmp_133
+    !tmp_132
+    br tmp_134 -> L_THEN_79, L_ELSE_80
+
+L_THEN_79:
+    !tmp_134
+    panic(30)
+
+L_ELSE_80:
+    !tmp_134
+    jmp L_MERGE_81
+
+L_MERGE_81:
+    tmp_137 = 2
+    tmp_138 = call @sla__command_mode_tag(tmp_137)
+    !tmp_137
+    tmp_139 = 20
+    tmp_140 = ne tmp_138, tmp_139
+    !tmp_138
+    br tmp_140 -> L_THEN_82, L_ELSE_83
+
+L_THEN_82:
+    !tmp_140
+    panic(31)
+
+L_ELSE_83:
+    !tmp_140
+    jmp L_MERGE_84
+
+L_MERGE_84:
+    tmp_143 = 3
+    tmp_144 = call @sla__command_mode_tag(tmp_143)
+    !tmp_143
+    tmp_145 = 30
+    tmp_146 = ne tmp_144, tmp_145
+    !tmp_144
+    br tmp_146 -> L_THEN_85, L_ELSE_86
+
+L_THEN_85:
+    !tmp_146
+    panic(32)
+
+L_ELSE_86:
+    !tmp_146
+    jmp L_MERGE_87
+
+L_MERGE_87:
+    tmp_149 = 4
+    tmp_150 = call @sla__command_mode_tag(tmp_149)
+    !tmp_149
+    tmp_151 = 40
+    tmp_152 = ne tmp_150, tmp_151
+    !tmp_150
+    br tmp_152 -> L_THEN_88, L_ELSE_89
+
+L_THEN_88:
+    !tmp_152
+    panic(33)
+
+L_ELSE_89:
+    !tmp_152
+    jmp L_MERGE_90
+
+L_MERGE_90:
+    return
+
+@test "command summary tag maps each command to the expected summary"():
+L_TEST_ENTRY_91:
+    tmp_155 = 1
+    tmp_156 = call @sla__command_summary_tag(tmp_155)
+    !tmp_155
+    tmp_157 = 100
+    tmp_158 = ne tmp_156, tmp_157
+    !tmp_156
+    !tmp_157
+    br tmp_158 -> L_THEN_92, L_ELSE_93
+
+L_THEN_92:
+    !tmp_158
+    panic(40)
+
+L_ELSE_93:
+    !tmp_158
+    jmp L_MERGE_94
+
+L_MERGE_94:
+    tmp_161 = 2
+    tmp_162 = call @sla__command_summary_tag(tmp_161)
+    !tmp_161
+    tmp_163 = 200
+    tmp_164 = ne tmp_162, tmp_163
+    !tmp_162
+    !tmp_163
+    br tmp_164 -> L_THEN_95, L_ELSE_96
+
+L_THEN_95:
+    !tmp_164
+    panic(41)
+
+L_ELSE_96:
+    !tmp_164
+    jmp L_MERGE_97
+
+L_MERGE_97:
+    tmp_167 = 3
+    tmp_168 = call @sla__command_summary_tag(tmp_167)
+    !tmp_167
+    tmp_169 = 300
+    tmp_170 = ne tmp_168, tmp_169
+    !tmp_168
+    !tmp_169
+    br tmp_170 -> L_THEN_98, L_ELSE_99
+
+L_THEN_98:
+    !tmp_170
+    panic(42)
+
+L_ELSE_99:
+    !tmp_170
+    jmp L_MERGE_100
+
+L_MERGE_100:
+    tmp_173 = 4
+    tmp_174 = call @sla__command_summary_tag(tmp_173)
+    !tmp_173
+    tmp_175 = 400
+    tmp_176 = ne tmp_174, tmp_175
+    !tmp_174
+    !tmp_175
+    br tmp_176 -> L_THEN_101, L_ELSE_102
+
+L_THEN_101:
+    !tmp_176
+    panic(43)
+
+L_ELSE_102:
+    !tmp_176
+    jmp L_MERGE_103
+
+L_MERGE_103:
+    return
+

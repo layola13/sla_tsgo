@@ -1,0 +1,28 @@
+// JSON platform layer.
+// Uses sa_std.encoding.json via single-output SA-ASM wrappers.
+
+const JSON_KIND_NULL: int = 0;
+const JSON_KIND_BOOL: int = 1;
+const JSON_KIND_INTEGER: int = 2;
+const JSON_KIND_FLOAT: int = 3;
+const JSON_KIND_NUMBER_STRING: int = 4;
+const JSON_KIND_STRING: int = 5;
+const JSON_KIND_ARRAY: int = 6;
+const JSON_KIND_OBJECT: int = 7;
+
+struct JsonHandle {
+    node: ptr,
+    valid: bool,
+}
+
+fn json_handle_invalid() -> JsonHandle {
+    return JsonHandle { node: "", valid: false };
+}
+
+fn json_handle_valid(node: ptr) -> JsonHandle {
+    return JsonHandle { node: node, valid: true };
+}
+
+fn json_handle_is_valid(handle: JsonHandle) -> bool {
+    return handle.valid;
+}

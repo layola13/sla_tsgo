@@ -1,0 +1,22 @@
+@import "../members/vfs/src/vfs.sla"
+
+@test "vfs file"() {
+    let r = vfs_file(42);
+    if vfs_exists(r) != true { panic(1); };
+    if r.is_file != true { panic(2); };
+    if r.size != 42 { panic(3); };
+    if vfs_can_read(r) != true { panic(4); };
+}
+
+@test "vfs dir"() {
+    let r = vfs_dir();
+    if vfs_exists(r) != true { panic(10); };
+    if r.is_dir != true { panic(11); };
+    if vfs_can_read(r) != true { panic(12); };
+}
+
+@test "vfs not found"() {
+    let r = vfs_not_found();
+    if vfs_exists(r) != false { panic(20); };
+    if vfs_can_read(r) != false { panic(21); };
+}

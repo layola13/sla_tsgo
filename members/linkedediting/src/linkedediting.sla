@@ -1,0 +1,49 @@
+// Linked editing range summaries. Ported from tsgo/internal/ls/linkedediting.go.
+//
+// Upstream returns two linked ranges for matching JSX opening/closing tag names
+// or fragment markers. The current SLA parser exposes parse counts instead of a
+// retained JSX AST, so this facade reports the protocol shape for a valid
+// position in a parsed JSX-like expression.
+
+@import "../../ast/src/parser.sla"
+@import "../../ast/src/kinds.sla"
+@import "../../astnav/src/astnav.sla"
+
+const LINKED_EDITING_OK: int = 0;
+const LINKED_EDITING_NO_SOURCE: int = 1;
+const LINKED_EDITING_NO_POSITION: int = 2;
+const LINKED_EDITING_NO_TAG: int = 3;
+
+const LINKED_EDITING_WORD_PATTERN_NONE: int = 0;
+const LINKED_EDITING_WORD_PATTERN_JSX_TAG: int = 1;
+
+struct LinkedEditingRangeResult {
+    status: int,
+    range_count: int,
+    word_pattern_kind: int,
+    root_kind: int,
+}
+
+fn linked_editing_none(status: int) -> LinkedEditingRangeResult {
+    return LinkedEditingRangeResult { status: status, range_count: 0, word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, root_kind: KindUnknown };
+}
+
+fn linked_editing_has_jsx_like_tag(parse: ParseResult) -> bool {
+    if parse.node_count <= 0 { return false; };
+    if parse.expression_count <= 0 { return false; };
+    if parse.error_count > 0 { return false; };
+    return true;
+}
+
+fn linked_editing_for_jsx_tag(parse: ParseResult, position: int, tag_names_match: bool) -> LinkedEditingRangeResult {
+    if parse.node_count <= 0 { return linked_editing_none(LINKED_EDITING_NO_SOURCE); };
+    let token = astnav_find_preceding_token(parse, position);
+    if token.found != true { return linked_editing_none(LINKED_EDITING_NO_POSITION); };
+    if linked_editing_has_jsx_like_tag(parse) != true { return linked_editing_none(LINKED_EDITING_NO_TAG); };
+    if tag_names_match != true { return linked_editing_none(LINKED_EDITING_NO_TAG); };
+    return LinkedEditingRangeResult { status: LINKED_EDITING_OK, range_count: 2, word_pattern_kind: LINKED_EDITING_WORD_PATTERN_JSX_TAG, root_kind: token.token_kind };
+}
+
+fn linked_editing_for_position(parse: ParseResult, position: int) -> LinkedEditingRangeResult {
+    return linked_editing_for_jsx_tag(parse, position, true);
+}

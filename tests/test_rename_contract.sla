@@ -1,0 +1,51 @@
+@import "../members/rename/src/rename.sla"
+
+@test "rename none helper"() {
+    let r = rename_none(RENAME_NO_SOURCE);
+    if r.status != RENAME_NO_SOURCE { panic(1); };
+    if r.edit_count != 0 { panic(2); };
+    if r.primary_kind != RENAME_KIND_NONE { panic(3); };
+}
+
+@test "rename position validation"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 1, expression_count: 0, error_count: 0, eof: true };
+    if rename_has_position(parse, 1) != true { panic(10); };
+    if rename_has_position(parse, -1) != false { panic(11); };
+    if rename_has_position(parse, 4) != false { panic(12); };
+}
+
+@test "rename prepare returns placeholder range"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = rename_prepare(parse, 1);
+    if r.status != RENAME_OK { panic(20); };
+    if r.prepare_count != 1 { panic(21); };
+    if r.placeholder_count != 1 { panic(22); };
+    if r.range_count != 1 { panic(23); };
+    if r.primary_kind != RENAME_KIND_SYMBOL { panic(24); };
+}
+
+@test "rename symbol summarizes text edits"() {
+    let parse = ParseResult { node_count: 8, statement_count: 2, declaration_count: 3, expression_count: 2, error_count: 0, eof: true };
+    let r = rename_symbol(parse, 2, 3);
+    if r.status != RENAME_OK { panic(30); };
+    if r.edit_count != 5 { panic(31); };
+    if r.range_count != 5 { panic(32); };
+    if r.file_count != 3 { panic(33); };
+    if r.rename_file_count != 0 { panic(34); };
+}
+
+@test "rename file summary can include rename file operation"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r = rename_file_summary(parse, 2, true);
+    if r.status != RENAME_OK { panic(40); };
+    if r.primary_kind != RENAME_KIND_FILE { panic(41); };
+    if r.edit_count != 2 { panic(42); };
+    if r.rename_file_count != 2 { panic(43); };
+}
+
+@test "rename empty source fails"() {
+    let parse = parse_tokens("", 0);
+    let r = rename_symbol(parse, 0, 1);
+    if r.status != RENAME_NO_SOURCE { panic(50); };
+    if r.edit_count != 0 { panic(51); };
+}

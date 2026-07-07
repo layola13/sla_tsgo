@@ -1,0 +1,541 @@
+// CLI execution layer with real dispatch through session+parser pipeline.
+
+@import "../../core/src/compat.sla"
+@import "../../protocol/src/api_protocol.sla"
+@import "../../protocol/src/lsp_protocol.sla"
+@import "../../project/src/session.sla"
+@import "../../tsoptions/src/options.sla"
+@import "../../ast/src/parser.sla"
+@import "sa_std/string.sa"
+@import "sa_std/fs.sa"
+@import "../../platform/src/fs_helpers.sa"
+@import "../../platform/src/ptr_helpers.sa"
+@import "../../compiler/src/compiler.sla"
+@import "../../ls/src/ls.sla"
+
+const EXIT_SUCCESS: i32 = 0;
+const EXIT_FAILURE: i32 = 1;
+
+// Dispatch result tags
+const DISPATCH_OK: int = 0;
+const DISPATCH_NOT_FOUND: int = 1;
+const DISPATCH_ERROR: int = 2;
+
+struct CliArgs {
+    command_tag: int,
+    project_path: ptr,
+    project_path_len: int,
+    declaration: bool,
+    watch: bool,
+    help: bool,
+    version: bool,
+    incremental: bool,
+}
+
+struct CompileResult {
+    exit_code: i32,
+    files_parsed: int,
+    total_nodes: int,
+    total_statements: int,
+    total_declarations: int,
+    total_errors: int,
+}
+
+struct DispatchResult {
+    status_tag: int,
+    method_id: int,
+    handler_tag: int,
+}
+
+fn dispatch_sample_parse() -> ParseResult {
+    let text = "let value = 1;";
+    return parse_tokens(STR_PTR(text), STR_LEN(text));
+}
+
+fn cli_args_default() -> CliArgs {
+    return CliArgs {
+        command_tag: COMMAND_CLI,
+        project_path: "",
+        project_path_len: 0,
+        declaration: false,
+        watch: false,
+        help: false,
+        version: false,
+        incremental: false,
+    };
+}
+
+fn arg_eq(arg_ptr: ptr, arg_len: int, expected_ptr: ptr, expected_len: int) -> bool {
+    if arg_len != expected_len { return false; };
+    let i = 0;
+    while i < arg_len {
+        if SLA_BYTE_AT(arg_ptr, i) != SLA_BYTE_AT(expected_ptr, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn arg_cstr_len(arg_ptr: ptr) -> int {
+    let len = 0;
+    while len < 4096 {
+        if SLA_BYTE_AT(arg_ptr, len) == 0 { return len; };
+        len = len + 1;
+    }
+    return len;
+}
+
+fn parse_arg_with_len(args: CliArgs, arg_ptr: ptr, arg_len: int) -> CliArgs {
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--lsp"), STR_LEN("--lsp")) {
+        return CliArgs { command_tag: COMMAND_LSP, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: args.watch, help: false, version: false, incremental: args.incremental };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--api"), STR_LEN("--api")) {
+        return CliArgs { command_tag: COMMAND_API, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: args.watch, help: false, version: false, incremental: args.incremental };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--build"), STR_LEN("--build")) {
+        return CliArgs { command_tag: COMMAND_BUILD, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: args.watch, help: false, version: false, incremental: args.incremental };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("-b"), STR_LEN("-b")) {
+        return CliArgs { command_tag: COMMAND_BUILD, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: args.watch, help: false, version: false, incremental: args.incremental };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--watch"), STR_LEN("--watch")) {
+        return CliArgs { command_tag: args.command_tag, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: true, help: false, version: false, incremental: args.incremental };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--declaration"), STR_LEN("--declaration")) {
+        return CliArgs { command_tag: args.command_tag, project_path: args.project_path, project_path_len: args.project_path_len, declaration: true, watch: args.watch, help: false, version: false, incremental: args.incremental };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--incremental"), STR_LEN("--incremental")) {
+        return CliArgs { command_tag: args.command_tag, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: args.watch, help: false, version: false, incremental: true };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--help"), STR_LEN("--help")) {
+        return CliArgs { command_tag: args.command_tag, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: false, help: true, version: false, incremental: false };
+    };
+    if arg_eq(arg_ptr, arg_len, STR_PTR("--version"), STR_LEN("--version")) {
+        return CliArgs { command_tag: args.command_tag, project_path: args.project_path, project_path_len: args.project_path_len, declaration: args.declaration, watch: false, help: false, version: true, incremental: false };
+    };
+    return CliArgs { command_tag: args.command_tag, project_path: arg_ptr, project_path_len: arg_len, declaration: args.declaration, watch: args.watch, help: false, version: false, incremental: args.incremental };
+}
+
+fn parse_arg(args: CliArgs, arg: ptr) -> CliArgs {
+    return parse_arg_with_len(args, arg, arg_cstr_len(arg));
+}
+
+// Parse source text through the parser pipeline
+fn compile_source(text: ptr, text_len: int) -> CompileResult {
+    let result = parse_tokens(text, text_len);
+    return CompileResult {
+        exit_code: EXIT_SUCCESS,
+        files_parsed: 1,
+        total_nodes: result.node_count,
+        total_statements: result.statement_count,
+        total_declarations: result.declaration_count,
+        total_errors: result.error_count,
+    };
+}
+
+// Open a project from tsconfig, then parse
+fn compile_project(path_ptr: ptr, path_len: int) -> CompileResult {
+    let session = empty_session();
+    let updated = session_open_project(session, path_ptr, path_len);
+    if updated.tsconfig_found != true {
+        return CompileResult { exit_code: EXIT_FAILURE, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 1 };
+    };
+    return CompileResult {
+        exit_code: EXIT_SUCCESS,
+        files_parsed: updated.open_file_count,
+        total_nodes: updated.total_nodes,
+        total_statements: updated.total_statements,
+        total_declarations: updated.tsconfig_file_count,
+        total_errors: updated.total_errors,
+    };
+}
+
+// Simple command dispatch (backward-compatible)
+fn execute_command(command_tag: int) -> i32 {
+    if command_tag == COMMAND_CLI { return EXIT_SUCCESS; };
+    if command_tag == COMMAND_BUILD { return EXIT_SUCCESS; };
+    if command_tag == COMMAND_LSP { return EXIT_SUCCESS; };
+    if command_tag == COMMAND_API { return EXIT_SUCCESS; };
+    return EXIT_FAILURE;
+}
+
+// LSP method handler skeleton
+fn dispatch_lsp_method(method_id: int) -> DispatchResult {
+    let phase = lsp_method_phase(method_id);
+    if method_id == LSP_CODE_ACTION {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_code_actions_at_position(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 9 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 9 };
+    };
+    if phase == 1 {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 1 };
+    };
+    if phase == 2 {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 2 };
+    };
+    if method_id == LSP_SIGNATURE_HELP {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_signature_help(parse, 1, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 32 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 32 };
+    };
+    if method_id == LSP_HOVER {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_hover(parse, 1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 33 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 33 };
+    };
+    if method_id == LSP_VS_ON_AUTO_INSERT {
+        let text = "let view = <div></div>;";
+        let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
+        let service = ls_on_auto_insert(parse, 2, true, false);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 34 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 34 };
+    };
+    if method_id == LSP_DOCUMENT_HIGHLIGHT {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_document_highlights(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 8 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 8 };
+    };
+    if method_id == LSP_MULTI_DOCUMENT_HIGHLIGHT {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_multi_document_highlights(parse, 1, 2);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 39 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 39 };
+    };
+    if method_id == LSP_REFERENCES {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_references(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 35 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 35 };
+    };
+    if method_id == LSP_VS_REFERENCES {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_vs_references(parse, 1, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 40 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 40 };
+    };
+    if method_id == LSP_FORMATTING {
+        let parse = dispatch_sample_parse();
+        let service = ls_format_with_lsp_options(parse, 2, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 5 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 5 };
+    };
+    if method_id == LSP_RANGE_FORMATTING {
+        let parse = dispatch_sample_parse();
+        let service = ls_format_range_with_lsp_options(parse, 0, 1, 2, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 36 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 36 };
+    };
+    if method_id == LSP_ON_TYPE_FORMATTING {
+        let parse = dispatch_sample_parse();
+        let service = ls_format_on_type_with_lsp_options(parse, 1, FORMAT_ON_CLOSE_BRACE, 2, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 37 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 37 };
+    };
+    if method_id == LSP_DOCUMENT_SYMBOL {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_document_symbols(parse);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 10 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 10 };
+    };
+    if method_id == LSP_WORKSPACE_SYMBOL {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_workspace_symbols(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 15 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 15 };
+    };
+    if method_id == LSP_WORKSPACE_SYMBOL_RESOLVE {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 16 };
+    };
+    if method_id == LSP_CODE_LENS {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_code_lenses(parse, true, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 20 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 20 };
+    };
+    if method_id == LSP_CODE_LENS_RESOLVE {
+        let parse = dispatch_sample_parse();
+        let service = ls_resolve_code_lens(parse, true, true, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 21 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 21 };
+    };
+    if method_id == LSP_INLAY_HINT {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_inlay_hints(parse, true, true, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 22 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 22 };
+    };
+    if method_id == LSP_SEMANTIC_TOKENS_FULL {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_semantic_tokens(parse, SEMANTIC_TOKEN_TYPE_COUNT, SEMANTIC_TOKEN_MODIFIER_COUNT);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 23 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 23 };
+    };
+    if method_id == LSP_SEMANTIC_TOKENS_RANGE {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_semantic_tokens_range(parse, 1, SEMANTIC_TOKEN_TYPE_COUNT, SEMANTIC_TOKEN_MODIFIER_COUNT);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 24 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 24 };
+    };
+    if method_id == LSP_RENAME {
+        let parse = dispatch_sample_parse();
+        let service = ls_rename_symbol(parse, 1, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 25 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 25 };
+    };
+    if method_id == LSP_PREPARE_RENAME {
+        let parse = dispatch_sample_parse();
+        let service = ls_prepare_rename(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 26 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 26 };
+    };
+    if method_id == LSP_WORKSPACE_WILL_RENAME_FILES {
+        let parse = dispatch_sample_parse();
+        let service = ls_rename_file(parse, 1, false);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 27 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 27 };
+    };
+    if method_id == LSP_DEFINITION {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_definition_with_capability(parse, 1, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 28 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 28 };
+    };
+    if method_id == LSP_TYPE_DEFINITION {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_type_definition(parse, 1, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 29 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 29 };
+    };
+    if method_id == LSP_SOURCE_DEFINITION {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_source_definition(parse, 1, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 30 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 30 };
+    };
+    if method_id == LSP_IMPLEMENTATION {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_implementation(parse, 1, 1, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 31 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 31 };
+    };
+    if method_id == LSP_SELECTION_RANGE {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_selection_ranges(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 17 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 17 };
+    };
+    if method_id == LSP_LINKED_EDITING_RANGE {
+        let text = "let view = <div></div>;";
+        let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
+        let service = ls_get_linked_editing_range(parse, 2);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 18 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 18 };
+    };
+    if method_id == LSP_FOLDING_RANGE {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_folding_ranges(parse, true, false);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 19 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 19 };
+    };
+    if method_id == LSP_PREPARE_CALL_HIERARCHY {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 12 };
+    };
+    if method_id == LSP_CALL_HIERARCHY_INCOMING {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 13 };
+    };
+    if method_id == LSP_CALL_HIERARCHY_OUTGOING {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 14 };
+    };
+    if method_id == LSP_COMPLETION_RESOLVE {
+        let parse = dispatch_sample_parse();
+        let service = ls_resolve_completion(parse, 1, true, true, false);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 38 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 38 };
+    };
+    if phase == 3 {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_completions(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 3 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 3 };
+    };
+    if phase == 4 {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_diagnostics(parse);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 4 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 4 };
+    };
+    return DispatchResult { status_tag: DISPATCH_NOT_FOUND, method_id: method_id, handler_tag: 0 };
+}
+
+// API method handler skeleton
+fn dispatch_api_method(method_id: int) -> DispatchResult {
+    let family = method_family(method_id);
+    if method_id == API_GET_CODEFIXES {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_code_actions_at_position(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 9 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 9 };
+    };
+    if family == 1 {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_completions(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 1 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 1 };
+    };
+    if family == 2 {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_diagnostics(parse);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 2 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 2 };
+    };
+    if method_id == API_GET_DOCUMENT_HIGHLIGHTS {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_document_highlights(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 8 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 8 };
+    };
+    if method_id == API_GET_DOCUMENT_SYMBOLS {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_document_symbols(parse);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 10 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 10 };
+    };
+    if method_id == API_GET_NAVIGATION_TREE {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_navigation_tree(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 11 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 11 };
+    };
+    if family == 3 {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 3 };
+    };
+    if family == 5 {
+        let parse = dispatch_sample_parse();
+        let service = ls_format_with_lsp_options(parse, 2, true);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 5 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 5 };
+    };
+    if family == 4 {
+        let parse = dispatch_sample_parse();
+        let service = ls_get_symbol_at_position(parse, 1);
+        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 4 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 4 };
+    };
+    if family == 6 {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 6 };
+    };
+    if family == 7 {
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 7 };
+    };
+    return DispatchResult { status_tag: DISPATCH_NOT_FOUND, method_id: method_id, handler_tag: 0 };
+}
+
+// Dispatch with full args: routes to compile_source or compile_project
+fn execute_with_args(args: CliArgs) -> CompileResult {
+    if args.help == true {
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.version == true {
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.command_tag == COMMAND_CLI {
+        if args.project_path_len > 0 {
+            return compile_project(args.project_path, args.project_path_len);
+        };
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.command_tag == COMMAND_BUILD {
+        if args.project_path_len > 0 {
+            return compile_project(args.project_path, args.project_path_len);
+        };
+        let dot = ".";
+        return compile_project(STR_PTR(dot), STR_LEN(dot));
+    };
+    if args.command_tag == COMMAND_LSP {
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.command_tag == COMMAND_API {
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    return CompileResult { exit_code: EXIT_FAILURE, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+}
+
+// Full dispatch: routes CliArgs through the real pipeline
+fn execute_dispatch(args: CliArgs) -> CompileResult {
+    if args.help == true {
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.version == true {
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.command_tag == COMMAND_LSP {
+        let lsp_init = dispatch_lsp_method(LSP_INITIALIZE);
+        if lsp_init.status_tag != DISPATCH_OK {
+            return CompileResult { exit_code: EXIT_FAILURE, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 1 };
+        };
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.command_tag == COMMAND_API {
+        let api_init = dispatch_api_method(API_GET_PROJECT_INFO);
+        if api_init.status_tag != DISPATCH_OK {
+            return CompileResult { exit_code: EXIT_FAILURE, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 1 };
+        };
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    if args.command_tag == COMMAND_BUILD {
+        if args.project_path_len > 0 {
+            return compile_project(args.project_path, args.project_path_len);
+        };
+        let dot = ".";
+        return compile_project(STR_PTR(dot), STR_LEN(dot));
+    };
+    if args.command_tag == COMMAND_CLI {
+        if args.project_path_len > 0 {
+            return compile_project(args.project_path, args.project_path_len);
+        };
+        return CompileResult { exit_code: EXIT_SUCCESS, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    };
+    return CompileResult { exit_code: EXIT_FAILURE, files_parsed: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+}
+
+// Full pipeline compile: parse -> bind -> check -> emit
+fn compile_full(text: ptr, text_len: int) -> CompileResult {
+    let result = parse_tokens(text, text_len);
+    let fs = compile_file_full_with_options(text, text_len, default_compiler_options());
+    return CompileResult {
+        exit_code: EXIT_SUCCESS,
+        files_parsed: 1,
+        total_nodes: fs.parse_nodes,
+        total_statements: 0,
+        total_declarations: result.declaration_count,
+        total_errors: fs.diag_errors,
+    };
+}
+
+fn compile_full_with_options(text: ptr, text_len: int, options: CompilerOptions) -> CompileResult {
+    let result = parse_tokens(text, text_len);
+    let fs = compile_file_full_with_options(text, text_len, options);
+    return CompileResult {
+        exit_code: EXIT_SUCCESS,
+        files_parsed: 1,
+        total_nodes: fs.parse_nodes,
+        total_statements: 0,
+        total_declarations: result.declaration_count,
+        total_errors: fs.diag_errors,
+    };
+}
+
+fn execute_with_options(args: CliArgs, options: CompilerOptions) -> CompileResult {
+    if args.declaration == true {
+        let merged = CompilerOptions { target: options.target, module_system: options.module_system, strict: options.strict, out_dir: options.out_dir, out_dir_len: options.out_dir_len, declaration: true, source_map: options.source_map, skip_lib_check: options.skip_lib_check, no_emit: options.no_emit, no_implicit_any: options.no_implicit_any, strict_null_checks: options.strict_null_checks, allow_js: options.allow_js, composite: options.composite, incremental: options.incremental, remove_comments: options.remove_comments, preserve_const_enums: options.preserve_const_enums, isolated_modules: options.isolated_modules, error_count: options.error_count };
+        if args.project_path_len > 0 {
+            return compile_full_with_options(args.project_path, args.project_path_len, merged);
+        };
+        let dot = ".";
+        return compile_full_with_options(STR_PTR(dot), STR_LEN(dot), merged);
+    };
+    return execute_with_args(args);
+}

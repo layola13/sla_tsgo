@@ -1,0 +1,121 @@
+// Diagnostic infrastructure: error categories, message codes, collection.
+// Ported from tsgo/internal/diagnostics/
+
+// Diagnostic category tags
+const DIAG_WARNING: int = 0;
+const DIAG_ERROR: int = 1;
+const DIAG_SUGGESTION: int = 2;
+const DIAG_MESSAGE: int = 3;
+
+// Diagnostic message codes (key subset)
+const DIAG_CODE_UNTERMINATED_STRING: int = 1002;
+const DIAG_CODE_IDENTIFIER_EXPECTED: int = 1003;
+const DIAG_CODE_X_EXPECTED: int = 1005;
+const DIAG_CODE_UNEXPECTED_TOKEN: int = 1012;
+const DIAG_CODE_CANNOT_REDECLARE: int = 2451;
+const DIAG_CODE_CANNOT_FIND_NAME: int = 2552;
+const DIAG_CODE_IMPLICIT_ANY: int = 7006;
+const DIAG_CODE_TYPE_NOT_ASSIGNABLE: int = 2322;
+const DIAG_CODE_PROPERTY_MISSING: int = 2741;
+const DIAG_CODE_DUPLICATE_IDENTIFIER: int = 2300;
+const DIAG_CODE_MODULE_NOT_FOUND: int = 2307;
+const DIAG_CODE_NO_DEFAULT_EXPORT: int = 2580;
+const DIAG_CODE_RETURN_TYPE_MISMATCH: int = 2345;
+const DIAG_CODE_ARGUMENT_MISMATCH: int = 2349;
+const DIAG_CODE_UNKNOWN: int = 0;
+
+struct Diagnostic {
+    code: int,
+    category: int,
+    start_pos: int,
+    end_pos: int,
+    file_index: int,
+}
+
+struct DiagnosticCollection {
+    error_count: int,
+    warning_count: int,
+    total_count: int,
+}
+
+fn diagnostic_new(code: int, category: int, start_pos: int, end_pos: int, file_index: int) -> Diagnostic {
+    return Diagnostic {
+        code: code,
+        category: category,
+        start_pos: start_pos,
+        end_pos: end_pos,
+        file_index: file_index,
+    };
+}
+
+fn diagnostic_is_error(d: Diagnostic) -> bool {
+    return d.category == DIAG_ERROR;
+}
+
+fn diagnostic_is_warning(d: Diagnostic) -> bool {
+    return d.category == DIAG_WARNING;
+}
+
+fn diagnostic_collection_empty() -> DiagnosticCollection {
+    return DiagnosticCollection { error_count: 0, warning_count: 0, total_count: 0 };
+}
+
+fn diagnostic_collection_add_error(col: DiagnosticCollection) -> DiagnosticCollection {
+    return DiagnosticCollection {
+        error_count: col.error_count + 1,
+        warning_count: col.warning_count,
+        total_count: col.total_count + 1,
+    };
+}
+
+fn diagnostic_collection_add_warning(col: DiagnosticCollection) -> DiagnosticCollection {
+    return DiagnosticCollection {
+        error_count: col.error_count,
+        warning_count: col.warning_count + 1,
+        total_count: col.total_count + 1,
+    };
+}
+
+fn diagnostic_collection_has_errors(col: DiagnosticCollection) -> bool {
+    return col.error_count > 0;
+}
+
+fn diagnostic_collection_merge(a: DiagnosticCollection, b: DiagnosticCollection) -> DiagnosticCollection {
+    return DiagnosticCollection {
+        error_count: a.error_count + b.error_count,
+        warning_count: a.warning_count + b.warning_count,
+        total_count: a.total_count + b.total_count,
+    };
+}
+
+// Map a diagnostic code to its category
+fn diagnostic_category_for_code(code: int) -> int {
+    if code == DIAG_CODE_UNTERMINATED_STRING { return DIAG_ERROR; };
+    if code == DIAG_CODE_IDENTIFIER_EXPECTED { return DIAG_ERROR; };
+    if code == DIAG_CODE_X_EXPECTED { return DIAG_ERROR; };
+    if code == DIAG_CODE_UNEXPECTED_TOKEN { return DIAG_ERROR; };
+    if code == DIAG_CODE_CANNOT_REDECLARE { return DIAG_ERROR; };
+    if code == DIAG_CODE_CANNOT_FIND_NAME { return DIAG_ERROR; };
+    if code == DIAG_CODE_IMPLICIT_ANY { return DIAG_ERROR; };
+    if code == DIAG_CODE_TYPE_NOT_ASSIGNABLE { return DIAG_ERROR; };
+    if code == DIAG_CODE_PROPERTY_MISSING { return DIAG_ERROR; };
+    if code == DIAG_CODE_DUPLICATE_IDENTIFIER { return DIAG_ERROR; };
+    if code == DIAG_CODE_MODULE_NOT_FOUND { return DIAG_ERROR; };
+    if code == DIAG_CODE_NO_DEFAULT_EXPORT { return DIAG_ERROR; };
+    if code == DIAG_CODE_RETURN_TYPE_MISMATCH { return DIAG_ERROR; };
+    if code == DIAG_CODE_ARGUMENT_MISMATCH { return DIAG_ERROR; };
+    return DIAG_ERROR;
+}
+
+// Create a diagnostic from a parse error
+fn diagnostic_from_parse_error(error_count: int) -> DiagnosticCollection {
+    let col = diagnostic_collection_empty();
+    if error_count > 0 {
+        let i = 0;
+        while i < error_count {
+            col = diagnostic_collection_add_error(col);
+            i = i + 1;
+        }
+    };
+    return col;
+}

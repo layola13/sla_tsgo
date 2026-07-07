@@ -1,0 +1,63 @@
+@import "../members/sourcemap/src/sourcemap.sla"
+
+@test "source map state initializes"() {
+    let s = source_map_state_new();
+    if s.mapping_count != 0 { panic(1); };
+    if s.source_count != 0 { panic(2); };
+}
+
+@test "source map add mapping"() {
+    let s = source_map_state_new();
+    let s2 = source_map_add_mapping(s, 1, 0, 0, 1, 0);
+    if s2.mapping_count != 1 { panic(10); };
+    if s2.last_generated_line != 1 { panic(11); };
+}
+
+@test "source map multiple mappings"() {
+    let s = source_map_state_new();
+    let s1 = source_map_add_mapping(s, 1, 0, 0, 1, 0);
+    let s2 = source_map_add_mapping(s1, 1, 10, 0, 1, 5);
+    if s2.mapping_count != 2 { panic(20); };
+    if s2.last_generated_column != 10 { panic(21); };
+}
+
+@test "source map add source"() {
+    let s = source_map_state_new();
+    let s2 = source_map_add_source(s);
+    if s2.source_count != 1 { panic(30); };
+}
+
+@test "source map has mappings"() {
+    let s = source_map_state_new();
+    if source_map_has_mappings(s) != false { panic(40); };
+    let s2 = source_map_add_mapping(s, 1, 0, 0, 1, 0);
+    if source_map_has_mappings(s2) != true { panic(41); };
+}
+
+@test "vlq encoded length"() {
+    if vlq_encoded_length(0) != 1 { panic(50); };
+    if vlq_encoded_length(1) != 1 { panic(51); };
+    if vlq_encoded_length(15) != 1 { panic(52); };
+    if vlq_encoded_length(32) != 2 { panic(53); };
+    if vlq_encoded_length(-1) != 1 { panic(54); };
+}
+
+@test "source map reset"() {
+    let s = source_map_state_new();
+    let s2 = source_map_add_mapping(s, 1, 0, 0, 1, 0);
+    let s3 = source_map_reset();
+    if s3.mapping_count != 0 { panic(60); };
+}
+
+@test "source map reset clears source count"() {
+    let s = source_map_state_new();
+    let s1 = source_map_add_source(s);
+    let s2 = source_map_reset();
+    if s1.source_count != 1 { panic(70); };
+    if s2.source_count != 0 { panic(71); };
+}
+
+@test "vlq encoded length handles larger values"() {
+    if vlq_encoded_length(1024) < 2 { panic(80); };
+    if vlq_encoded_length(-1024) < 2 { panic(81); };
+}

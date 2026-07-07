@@ -1,0 +1,172 @@
+@import "../members/binder/src/binder.sla"
+@import "sa_std/string.sa"
+
+@test "binder state initializes correctly"() {
+    let s = binder_state_new();
+    if s.symbol_count != 0 { panic(1); };
+    if s.flow_node_count != 0 { panic(2); };
+    if s.error_count != 0 { panic(3); };
+    if s.scope_depth != 0 { panic(4); };
+}
+
+@test "container kind for function"() {
+    let k = container_kind_for_node(KindFunctionDeclaration);
+    if k != CONTAINER_FUNCTION { panic(10); };
+}
+
+@test "container kind for class"() {
+    let k = container_kind_for_node(KindClassDeclaration);
+    if k != CONTAINER_CLASS { panic(11); };
+}
+
+@test "container kind for interface"() {
+    let k = container_kind_for_node(KindInterfaceDeclaration);
+    if k != CONTAINER_INTERFACE { panic(12); };
+}
+
+@test "container kind for enum"() {
+    let k = container_kind_for_node(KindEnumDeclaration);
+    if k != CONTAINER_ENUM { panic(112); };
+}
+
+@test "container kind for module"() {
+    let k = container_kind_for_node(KindModuleDeclaration);
+    if k != CONTAINER_MODULE { panic(113); };
+}
+
+@test "container kind for source file"() {
+    let k = container_kind_for_node(KindSourceFile);
+    if k != CONTAINER_SOURCE_FILE { panic(13); };
+}
+
+@test "container kind for block"() {
+    let k = container_kind_for_node(KindBlock);
+    if k != CONTAINER_BLOCK { panic(14); };
+}
+
+@test "container kind for arrow"() {
+    let k = container_kind_for_node(KindArrowFunction);
+    if k != CONTAINER_ARROW { panic(15); };
+}
+
+@test "container kind for defaults"() {
+    if container_kind_for_node(KindIdentifier) != CONTAINER_NONE { panic(16); };
+    if container_kind_for_node(KindParameter) != CONTAINER_NONE { panic(17); };
+}
+
+@test "container is function like"() {
+    if container_is_function_like(CONTAINER_FUNCTION) != true { panic(20); };
+    if container_is_function_like(CONTAINER_ARROW) != true { panic(21); };
+    if container_is_function_like(CONTAINER_CLASS) != false { panic(22); };
+}
+
+@test "container is block scoped"() {
+    if container_is_block_scoped(CONTAINER_BLOCK) != true { panic(25); };
+    if container_is_block_scoped(CONTAINER_FUNCTION) != true { panic(26); };
+    if container_is_block_scoped(CONTAINER_CLASS) != false { panic(27); };
+}
+
+@test "container is type"() {
+    if container_is_type(CONTAINER_INTERFACE) != true { panic(28); };
+    if container_is_type(CONTAINER_TYPE_ALIAS) != true { panic(29); };
+    if container_is_type(CONTAINER_FUNCTION) != false { panic(30); };
+}
+
+@test "enter scope increments depth"() {
+    let s = binder_state_new();
+    let s2 = binder_enter_scope(s, KindSourceFile);
+    if s2.scope_depth != 1 { panic(30); };
+    if s2.container_kind != CONTAINER_SOURCE_FILE { panic(31); };
+}
+
+@test "exit scope decrements depth"() {
+    let s = binder_state_new();
+    let s2 = binder_enter_scope(s, KindFunctionDeclaration);
+    let s3 = binder_exit_scope(s2);
+    if s3.scope_depth != 0 { panic(35); };
+    if s3.container_kind != CONTAINER_NONE { panic(36); };
+}
+
+@test "bind declaration increments symbol count"() {
+    let s = binder_state_new();
+    let s2 = binder_bind_declaration(s, DECL_FUNCTION);
+    if s2.symbol_count != 1 { panic(40); };
+    let s3 = binder_bind_declaration(s2, DECL_LET);
+    if s3.symbol_count != 2 { panic(41); };
+}
+
+@test "create flow node"() {
+    let s = binder_state_new();
+    let s2 = binder_create_flow_node(s, FLOW_START);
+    if s2.flow_node_count != 1 { panic(50); };
+    if s2.current_flow_kind != FLOW_START { panic(51); };
+}
+
+@test "mark return"() {
+    let s = binder_state_new();
+    let s2 = binder_mark_return(s);
+    if s2.has_explicit_return != true { panic(60); };
+    if s2.current_flow_kind != FLOW_RETURN { panic(61); };
+}
+
+@test "mark this keyword"() {
+    let s = binder_state_new();
+    if s.seen_this_keyword != false { panic(65); };
+    let s2 = binder_mark_this(s);
+    if s2.seen_this_keyword != true { panic(66); };
+}
+
+@test "report error"() {
+    let s = binder_state_new();
+    let s2 = binder_report_error(s);
+    if s2.error_count != 1 { panic(70); };
+}
+
+@test "symbol kind from decl"() {
+    if symbol_kind_from_decl(DECL_FUNCTION) != SYMBOL_FUNCTION { panic(80); };
+    if symbol_kind_from_decl(DECL_CLASS) != SYMBOL_CLASS { panic(81); };
+    if symbol_kind_from_decl(DECL_INTERFACE) != SYMBOL_INTERFACE { panic(82); };
+    if symbol_kind_from_decl(DECL_IMPORT) != SYMBOL_IMPORT { panic(83); };
+    if symbol_kind_from_decl(DECL_PARAMETER) != SYMBOL_PARAMETER { panic(84); };
+    if symbol_kind_from_decl(DECL_ENUM) != SYMBOL_ENUM { panic(85); };
+    if symbol_kind_from_decl(DECL_MODULE) != SYMBOL_MODULE { panic(86); };
+}
+
+@test "declaration kind for node"() {
+    if declaration_kind_for_node(KindVariableDeclaration) != DECL_LET { panic(87); };
+    if declaration_kind_for_node(KindFunctionDeclaration) != DECL_FUNCTION { panic(88); };
+    if declaration_kind_for_node(KindAsyncKeyword) != DECL_ASYNC_FUNCTION { panic(89); };
+    if declaration_kind_for_node(KindIdentifier) != 0 { panic(90); };
+}
+
+@test "bind source succeeds"() {
+    let text = "let x = 42;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let result = bind_source(parse, true);
+    if result.error_count != 0 { panic(90); };
+    if result.symbol_count < 1 { panic(91); };
+}
+
+@test "bind class interface type import source"() {
+    let text = "import Foo from \"foo\"; class C {} interface I {} type T = string; enum E { A } namespace N {}";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let result = bind_source(parse, true);
+    if parse.declaration_count != 6 { panic(92); };
+    if result.error_count != 0 { panic(93); };
+    if result.symbol_count < 6 { panic(94); };
+}
+
+@test "bind using source"() {
+    let text = "using engine::ecs; using math::vector;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let result = bind_source(parse, true);
+    if parse.declaration_count != 2 { panic(96); };
+    if result.error_count != 0 { panic(97); };
+    if result.symbol_count < 2 { panic(98); };
+}
+
+@test "bind source with errors"() {
+    let parse = parse_tokens("", 0);
+    let result = bind_source(parse, false);
+    if result.error_count != 1 { panic(95); };
+}

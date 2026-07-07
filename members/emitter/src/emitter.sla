@@ -1,0 +1,381 @@
+// Emitter: JS output generation and declaration emit.
+// Ported from tsgo/internal/compiler/emitter.go + tsgo/internal/printer/
+
+@import "../../ast/src/kinds.sla"
+@import "../../diagnostics/src/diagnostics.sla"
+@import "../../transformer/src/transformer.sla"
+@import "../../printer/src/printer.sla"
+@import "../../sourcemap/src/sourcemap.sla"
+@import "../../outputpaths/src/outputpaths.sla"
+@import "../../platform/src/ptr_helpers.sa"
+
+// Emit target tags
+const EMIT_JS: int = 1;
+const EMIT_DTS: int = 2;
+const EMIT_DTS_MAP: int = 3;
+
+// Emit flags
+const EMIT_FLAG_NONE: int = 0;
+const EMIT_FLAG_HAS_RETURN: int = 1;
+const EMIT_FLAG_IS_ASYNC: int = 2;
+const EMIT_FLAG_IS_GENERATOR: int = 4;
+const EMIT_FLAG_EXPORT: int = 8;
+
+struct EmitResult {
+    files_written: int,
+    diagnostics_count: int,
+    transformed_nodes: int,
+    printed_nodes: int,
+    source_map_mappings: int,
+    output_path_count: int,
+    success: bool,
+}
+
+struct EmitContext {
+    emit_target: int,
+    indent_level: int,
+    column: int,
+    line: int,
+    needs_semi: bool,
+    in_expression: bool,
+    emit_flags: int,
+}
+
+fn emit_context_new(target: int) -> EmitContext {
+    return EmitContext {
+        emit_target: target,
+        indent_level: 0,
+        column: 0,
+        line: 1,
+        needs_semi: false,
+        in_expression: false,
+        emit_flags: EMIT_FLAG_NONE,
+    };
+}
+
+fn emit_result_ok(files: int) -> EmitResult {
+    return EmitResult {
+        files_written: files,
+        diagnostics_count: 0,
+        transformed_nodes: 0,
+        printed_nodes: 0,
+        source_map_mappings: 0,
+        output_path_count: 0,
+        success: true,
+    };
+}
+
+fn emit_result_error(diag_count: int) -> EmitResult {
+    return EmitResult {
+        files_written: 0,
+        diagnostics_count: diag_count,
+        transformed_nodes: 0,
+        printed_nodes: 0,
+        source_map_mappings: 0,
+        output_path_count: 0,
+        success: false,
+    };
+}
+
+fn emit_result_from_pipeline(files: int, transformed: int, printed: int, mappings: int, output_paths: int, diagnostics: int) -> EmitResult {
+    let ok = diagnostics == 0;
+    return EmitResult {
+        files_written: files,
+        diagnostics_count: diagnostics,
+        transformed_nodes: transformed,
+        printed_nodes: printed,
+        source_map_mappings: mappings,
+        output_path_count: output_paths,
+        success: ok,
+    };
+}
+
+fn emit_count_output_paths(paths: OutputPaths) -> int {
+    let count = 0;
+    if output_paths_has_js(paths) { count = count + 1; };
+    if output_paths_has_source_map(paths) { count = count + 1; };
+    if output_paths_has_declaration(paths) { count = count + 1; };
+    if paths.declaration_map_len > 0 { count = count + 1; };
+    return count;
+}
+
+// Enter an indented block
+fn emit_indent(ctx: EmitContext) -> EmitContext {
+    return EmitContext {
+        emit_target: ctx.emit_target,
+        indent_level: ctx.indent_level + 1,
+        column: ctx.column,
+        line: ctx.line,
+        needs_semi: false,
+        in_expression: ctx.in_expression,
+        emit_flags: ctx.emit_flags,
+    };
+}
+
+// Exit an indented block
+fn emit_dedent(ctx: EmitContext) -> EmitContext {
+    return EmitContext {
+        emit_target: ctx.emit_target,
+        indent_level: ctx.indent_level - 1,
+        column: ctx.column,
+        line: ctx.line,
+        needs_semi: false,
+        in_expression: ctx.in_expression,
+        emit_flags: ctx.emit_flags,
+    };
+}
+
+// Advance to a new line
+fn emit_newline(ctx: EmitContext) -> EmitContext {
+    return EmitContext {
+        emit_target: ctx.emit_target,
+        indent_level: ctx.indent_level,
+        column: 0,
+        line: ctx.line + 1,
+        needs_semi: false,
+        in_expression: ctx.in_expression,
+        emit_flags: ctx.emit_flags,
+    };
+}
+
+// Mark that a semicolon is needed
+fn emit_mark_semi(ctx: EmitContext) -> EmitContext {
+    return EmitContext {
+        emit_target: ctx.emit_target,
+        indent_level: ctx.indent_level,
+        column: ctx.column,
+        line: ctx.line,
+        needs_semi: true,
+        in_expression: ctx.in_expression,
+        emit_flags: ctx.emit_flags,
+    };
+}
+
+// Toggle expression context
+fn emit_set_expression(ctx: EmitContext, in_expr: bool) -> EmitContext {
+    return EmitContext {
+        emit_target: ctx.emit_target,
+        indent_level: ctx.indent_level,
+        column: ctx.column,
+        line: ctx.line,
+        needs_semi: ctx.needs_semi,
+        in_expression: in_expr,
+        emit_flags: ctx.emit_flags,
+    };
+}
+
+// Check if emitting JS output
+fn emit_is_js(ctx: EmitContext) -> bool {
+    return ctx.emit_target == EMIT_JS;
+}
+
+// Check if emitting declaration output
+fn emit_is_dts(ctx: EmitContext) -> bool {
+    if ctx.emit_target == EMIT_DTS { return true; };
+    if ctx.emit_target == EMIT_DTS_MAP { return true; };
+    return false;
+}
+
+// Emit a source file through transform -> print -> source map stages.
+fn emit_source_file(file_index: int, target: int) -> EmitResult {
+    let ctx = emit_context_new(target);
+    let opts = printer_options_default();
+    let node_count = file_index + 1;
+    let transformed = transform_source_file(node_count, TRANSFORM_ES);
+    let printed = print_source_file(transformed.nodes_visited, opts);
+    let sm0 = source_map_state_new();
+    let sm1 = source_map_add_source(sm0);
+    let sm2 = source_map_add_mapping(sm1, printed.line, printed.column, 0, 1, 0);
+    let file_name = "input.ts";
+    let paths = output_paths_for_file(STR_PTR(file_name), STR_LEN(file_name), emit_is_dts(ctx), true);
+    let path_count = emit_count_output_paths(paths);
+    return emit_result_from_pipeline(1, transformed.nodes_visited, printed.nodes_printed, sm2.mapping_count, path_count, transformed.diagnostics_count);
+}
+
+// ---------------------------------------------------------------------------
+// Real .d.ts text transformation.
+//
+// The parser produces counts rather than a full AST, so instead of emitting
+// from a tree we apply the standard declaration-emit rules directly to a small
+// TypeScript source string:
+//   export function foo(a): string { ... } -> export declare function foo(a): string;
+//   export const x: number = 5;            -> export declare const x: number;
+//   export class C { m(): void {} }        -> export declare class C { m(): void; }
+// Bodies are dropped, `declare` is inserted, signatures are preserved.
+// ---------------------------------------------------------------------------
+
+struct DtsText {
+    ptr: ptr,
+    len: int,
+}
+
+// Find the first occurrence of `target` byte at/after `start`; -1 if absent.
+fn dts_index_of(src: ptr, src_len: int, target: int, start: int) -> int {
+    let i = start;
+    while i < src_len {
+        let c = SLA_BYTE_AT(src, i);
+        if c == target { return i; };
+        i = i + 1;
+    }
+    return -1;
+}
+
+// True if the bytes at `off` match keyword `kw` of length `kwn`.
+fn dts_starts_with(src: ptr, src_len: int, off: int, kw: ptr, kwn: int) -> bool {
+    if off + kwn > src_len { return false; };
+    let i = 0;
+    while i < kwn {
+        let a = SLA_BYTE_AT(src, off + i);
+        let b = SLA_BYTE_AT(kw, i);
+        if a != b { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+// Copy src[start .. start+n) into dst at offset; return the new offset.
+fn dts_buf_append(dst: ptr, off: int, src: ptr, start: int, n: int) -> int {
+    let i = 0;
+    while i < n {
+        let b = SLA_BYTE_AT(src, start + i);
+        SLA_BYTE_PUT(dst, off + i, b);
+        i = i + 1;
+    }
+    return off + n;
+}
+
+fn dts_is_ws_byte(c: int) -> bool {
+    if c == 32 { return true; };
+    if c == 9 { return true; };
+    if c == 10 { return true; };
+    if c == 13 { return true; };
+    return false;
+}
+
+// Drop trailing whitespace already written into buf; return trimmed offset.
+fn dts_trim_trailing(buf: ptr, off: int) -> int {
+    let o = off;
+    while o > 0 {
+        let c = SLA_BYTE_AT(buf, o - 1);
+        if dts_is_ws_byte(c) { o = o - 1; } else { break; };
+    }
+    return o;
+}
+
+// Given the index of a `{`, return the index of its matching `}` (-1 if none).
+fn dts_match_brace(src: ptr, src_len: int, open_idx: int) -> int {
+    let depth = 0;
+    let i = open_idx;
+    while i < src_len {
+        let c = SLA_BYTE_AT(src, i);
+        if c == 123 { depth = depth + 1; };
+        if c == 125 {
+            depth = depth - 1;
+            if depth == 0 { return i; };
+        };
+        i = i + 1;
+    }
+    return -1;
+}
+
+// Emit a class declaration body: keep the class header and member signatures,
+// but replace each member body `{ ... }` with `;`.
+fn dts_emit_class(buf: ptr, off: int, src: ptr, src_len: int, kw_off: int) -> int {
+    let o = off;
+    let brace = dts_index_of(src, src_len, 123, kw_off);
+    if brace == -1 {
+        o = dts_buf_append(buf, o, src, kw_off, src_len - kw_off);
+        o = dts_trim_trailing(buf, o);
+        SLA_BYTE_PUT(buf, o, 59);
+        o = o + 1;
+        return o;
+    };
+    let close = dts_match_brace(src, src_len, brace);
+    if close == -1 { close = src_len - 1; };
+    // header through the opening brace
+    o = dts_buf_append(buf, o, src, kw_off, brace + 1 - kw_off);
+    // body: copy text, dropping nested member bodies
+    let i = brace + 1;
+    while i < close {
+        let c = SLA_BYTE_AT(src, i);
+        if c == 123 {
+            o = dts_trim_trailing(buf, o);
+            SLA_BYTE_PUT(buf, o, 59);
+            o = o + 1;
+            let mclose = dts_match_brace(src, src_len, i);
+            if mclose == -1 { mclose = close - 1; };
+            i = mclose + 1;
+        } else {
+            SLA_BYTE_PUT(buf, o, c);
+            o = o + 1;
+            i = i + 1;
+        };
+    }
+    SLA_BYTE_PUT(buf, o, 125);
+    o = o + 1;
+    return o;
+}
+
+// Transform a TypeScript source string into its `.d.ts` form.
+// Returns a freshly allocated buffer (ptr + len).
+fn emit_dts_text(src: ptr, src_len: int) -> DtsText {
+    let cap = src_len + 16;
+    let buf = SLA_BUF_ALLOC(cap);
+    let off = 0;
+    let dcl = "declare ";
+    let exp = "export ";
+    let clkw = "class";
+    let ckw = "const";
+    let lkw = "let";
+    let vkw = "var";
+
+    // Optional leading `export ` keeps its place; `declare ` goes after it.
+    let kw_off = 0;
+    if dts_starts_with(src, src_len, 0, STR_PTR(exp), 7) { kw_off = 7; };
+    off = dts_buf_append(buf, off, src, 0, kw_off);
+    off = dts_buf_append(buf, off, STR_PTR(dcl), 0, 8);
+
+    if dts_starts_with(src, src_len, kw_off, STR_PTR(clkw), 5) {
+        off = dts_emit_class(buf, off, src, src_len, kw_off);
+        return DtsText { ptr: buf, len: off };
+    };
+
+    // function / variable: cut at the body brace or initializer.
+    let is_var = false;
+    if dts_starts_with(src, src_len, kw_off, STR_PTR(ckw), 5) { is_var = true; };
+    if dts_starts_with(src, src_len, kw_off, STR_PTR(lkw), 3) { is_var = true; };
+    if dts_starts_with(src, src_len, kw_off, STR_PTR(vkw), 3) { is_var = true; };
+
+    let cut = -1;
+    if is_var {
+        cut = dts_index_of(src, src_len, 61, kw_off);
+    } else {
+        cut = dts_index_of(src, src_len, 123, kw_off);
+    };
+    if cut == -1 { cut = dts_index_of(src, src_len, 59, kw_off); };
+    if cut == -1 { cut = src_len; };
+
+    off = dts_buf_append(buf, off, src, kw_off, cut - kw_off);
+    off = dts_trim_trailing(buf, off);
+    SLA_BYTE_PUT(buf, off, 59);
+    off = off + 1;
+
+    return DtsText { ptr: buf, len: off };
+}
+
+// Emit program (all files)
+fn emit_program(file_count: int, target: int) -> EmitResult {
+    if file_count <= 0 {
+        return emit_result_error(1);
+    };
+    let transformed = transform_source_file(file_count, TRANSFORM_ES);
+    let opts = printer_options_default();
+    let printed = print_source_file(transformed.nodes_visited, opts);
+    let sm0 = source_map_state_new();
+    let sm1 = source_map_add_source(sm0);
+    let sm2 = source_map_add_mapping(sm1, printed.line, printed.column, 0, 1, 0);
+    let file_name = "input.ts";
+    let paths = output_paths_for_file(STR_PTR(file_name), STR_LEN(file_name), target == EMIT_DTS, true);
+    let path_count = emit_count_output_paths(paths) * file_count;
+    return emit_result_from_pipeline(file_count, transformed.nodes_visited, printed.nodes_printed, sm2.mapping_count, path_count, transformed.diagnostics_count);
+}

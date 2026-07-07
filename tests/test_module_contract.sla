@@ -1,0 +1,151 @@
+@import "../members/module/src/resolver.sla"
+
+@test "resolved module invalid"() {
+    let m = resolved_module_invalid();
+    if m.extension != EXT_NONE { panic(1); };
+    if m.is_external != false { panic(2); };
+}
+
+@test "resolved module valid"() {
+    let p = "test.ts";
+    let m = resolved_module_valid(STR_PTR(p), STR_LEN(p), EXT_TS);
+    if m.extension != EXT_TS { panic(5); };
+}
+
+@test "resolution not found"() {
+    let r = resolution_not_found();
+    if r.status != RESOLVE_NOT_FOUND { panic(10); };
+}
+
+@test "extension from string"() {
+    let e1 = ".ts";
+    let e2 = ".tsx";
+    let e3 = ".js";
+    let e4 = ".d.ts";
+    let e5 = ".json";
+    if extension_from_string(e1) != EXT_TS { panic(20); };
+    if extension_from_string(e2) != EXT_TSX { panic(21); };
+    if extension_from_string(e3) != EXT_JS { panic(22); };
+    if extension_from_string(e4) != EXT_DTS { panic(23); };
+    if extension_from_string(e5) != EXT_JSON { panic(24); };
+}
+
+@test "extension length"() {
+    if extension_length(EXT_TS) != 3 { panic(30); };
+    if extension_length(EXT_TSX) != 4 { panic(31); };
+    if extension_length(EXT_DTS) != 5 { panic(32); };
+}
+
+@test "is relative path"() {
+    let r1 = "./foo";
+    let r2 = "../bar";
+    let r3 = "lodash";
+    let r4 = ".";
+    if is_relative_path(STR_PTR(r1), STR_LEN(r1)) != true { panic(40); };
+    if is_relative_path(STR_PTR(r2), STR_LEN(r2)) != true { panic(41); };
+    if is_relative_path(STR_PTR(r3), STR_LEN(r3)) != false { panic(42); };
+    if is_relative_path(STR_PTR(r4), STR_LEN(r4)) != false { panic(43); };
+}
+
+@test "is node builtin"() {
+    let n1 = "fs";
+    let n2 = "path";
+    let n3 = "lodash";
+    if is_node_builtin(STR_PTR(n1), STR_LEN(n1)) != true { panic(50); };
+    if is_node_builtin(STR_PTR(n2), STR_LEN(n2)) != true { panic(51); };
+    if is_node_builtin(STR_PTR(n3), STR_LEN(n3)) != false { panic(52); };
+}
+
+@test "resolve module builtin"() {
+    let name = "fs";
+    let r = resolve_module_name(STR_PTR(name), STR_LEN(name), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(60); };
+}
+
+@test "module resolution helpers"() {
+    let ok = resolution_ok(resolved_module_valid(STR_PTR("a.ts"), STR_LEN("a.ts"), EXT_TS));
+    let err = resolution_error(2);
+    let rel = resolve_relative(STR_PTR("./a.ts"), STR_LEN("./a.ts"), STR_PTR("."), STR_LEN("."));
+    let resolved = resolve_module(STR_PTR("fs"), STR_LEN("fs"), STR_PTR("."), STR_LEN("."), RESOLVE_MODE_NODE);
+    if ok.status != RESOLVE_OK { panic(70); };
+    if ok.diagnostics_count != 0 { panic(71); };
+    if err.status != RESOLVE_ERROR { panic(72); };
+    if err.diagnostics_count != 2 { panic(73); };
+    if rel.status != RESOLVE_NOT_FOUND { panic(74); };
+    if resolved.status != RESOLVE_OK { panic(75); };
+}
+
+@test "resolve builtin module fields"() {
+    let resolved = resolve_module(STR_PTR("fs"), STR_LEN("fs"), STR_PTR("."), STR_LEN("."), RESOLVE_MODE_NODE);
+    if resolved.module.extension != EXT_NONE { panic(76); };
+    if resolved.module.path_len != 2 { panic(77); };
+}
+
+@test "resolve real node_modules dts via filesystem"() {
+    let dir = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "foo";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR(dir), STR_LEN(dir), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(80); };
+    if r.module.extension != EXT_DTS { panic(81); };
+}
+
+@test "resolve nonexistent package not found"() {
+    let dir = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "definitely_not_a_real_pkg_xyz";
+    let r = resolve_bare_package_in_dir(STR_PTR(dir), STR_LEN(dir), STR_PTR(spec), STR_LEN(spec));
+    if r.status == RESOLVE_OK { panic(82); };
+}
+
+@test "package.json types field drives node_modules resolution"() {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "zpkgjson";
+    let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(80); };
+    if r.module.extension != EXT_DTS { panic(81); };
+}
+
+@test "node_modules falls back to index.d.ts without package.json"() {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "foo";
+    let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(82); };
+    if r.module.extension != EXT_DTS { panic(83); };
+}
+
+@test "package.json exports field drives node_modules resolution"() {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "zexports";
+    let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(84); };
+    if r.module.extension != EXT_DTS { panic(85); };
+}
+
+@test "node_modules resolution walks up to ancestor directory"() {
+    let deep = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/sub/deep";
+    let spec = "foo";
+    let r = resolve_bare_package_in_dir(STR_PTR(deep), STR_LEN(deep), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(90); };
+    if r.module.extension != EXT_DTS { panic(91); };
+}
+
+@test "hash import exact resolves via imports map"() {
+    let dir = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/zhashimp";
+    let spec = "#dep";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR(dir), STR_LEN(dir), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(92); };
+    if r.module.extension != EXT_DTS { panic(93); };
+}
+
+@test "hash import wildcard resolves via imports pattern"() {
+    let dir = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/zhashimp";
+    let spec = "#internal/helper";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR(dir), STR_LEN(dir), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(94); };
+}
+
+@test "hash import unknown specifier not found"() {
+    let dir = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/zhashimp";
+    let spec = "#nope";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR(dir), STR_LEN(dir), RESOLVE_MODE_NODE);
+    if r.status == RESOLVE_OK { panic(95); };
+}

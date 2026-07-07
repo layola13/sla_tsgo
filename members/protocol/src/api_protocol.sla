@@ -1,0 +1,112 @@
+// API protocol surface with method registry.
+// Supports dual transport (JSON-RPC and msgpack) with snapshot-scoped handles.
+
+// Transport tags
+const TRANSPORT_JSONRPC: int = 1;
+const TRANSPORT_MSGPACK: int = 2;
+
+// Snapshot model tags
+const SNAPSHOT_HANDLE: int = 1;
+const SNAPSHOT_COPY: int = 2;
+
+// API method IDs
+const API_GET_COMPLETIONS: int = 1;
+const API_GET_DIAGNOSTICS: int = 2;
+const API_GET_SEMANTIC_DIAGNOSTICS: int = 3;
+const API_GET_SYNTACTIC_DIAGNOSTICS: int = 4;
+const API_GET_COMPILER_OPTIONS: int = 5;
+const API_SET_COMPILER_OPTIONS: int = 6;
+const API_GET_NAVIGATION_TREE: int = 7;
+const API_GET_OUTLINING_SPANS: int = 8;
+const API_GET_BREAKPOINT_STATEMENT: int = 9;
+const API_GET_SIGNATURE_HELP: int = 10;
+const API_GET_REFERENCES: int = 11;
+const API_GET_DEFINITIONS: int = 12;
+const API_GET_TYPE_DEFINITION: int = 13;
+const API_GET_IMPLEMENTATIONS: int = 14;
+const API_FIND_REFERENCES: int = 15;
+const API_GET_DOCUMENT_HIGHLIGHTS: int = 16;
+const API_GET_DOCUMENT_SYMBOLS: int = 17;
+const API_GET_WORKSPACE_SYMBOLS: int = 18;
+const API_RENAME: int = 19;
+const API_GET_CODEFIXES: int = 20;
+const API_GET_APPLICABLE_REFACTORS: int = 21;
+const API_GET_REFACTOR_EDITS: int = 22;
+const API_FORMAT_DOCUMENT: int = 23;
+const API_FORMAT_RANGE: int = 24;
+const API_FORMAT_ON_KEY: int = 25;
+const API_GET_COMPLETION_DETAILS: int = 26;
+const API_GET_QUICKINFO: int = 27;
+const API_OPEN_FILE: int = 28;
+const API_CLOSE_FILE: int = 29;
+const API_CHANGE_FILE: int = 30;
+const API_SAVE_FILE: int = 31;
+const API_GET_FILE_TEXT: int = 32;
+const API_GET_FILE_LIST: int = 33;
+const API_GET_PROJECT_INFO: int = 34;
+const API_RELOAD_PROJECT: int = 35;
+
+// Method family groupings
+const FAMILY_COMPLETION: int = 1;
+const FAMILY_DIAGNOSTIC: int = 2;
+const FAMILY_NAVIGATION: int = 3;
+const FAMILY_REFACTOR: int = 4;
+const FAMILY_FORMAT: int = 5;
+const FAMILY_FILE: int = 6;
+const FAMILY_PROJECT: int = 7;
+
+struct ApiSurface {
+    method_count: int,
+    transport_tag: int,
+    snapshot_model_tag: int,
+}
+
+fn api_surface() -> ApiSurface {
+    return ApiSurface {
+        method_count: 80,
+        transport_tag: TRANSPORT_JSONRPC,
+        snapshot_model_tag: SNAPSHOT_COPY,
+    };
+}
+
+fn api_method_family_tag() -> int {
+    return FAMILY_PROJECT;
+}
+
+// Map method ID to family
+fn method_family(method_id: int) -> int {
+    if method_id >= 1 { if method_id <= 1 { return FAMILY_COMPLETION; }; };
+    if method_id >= 2 { if method_id <= 4 { return FAMILY_DIAGNOSTIC; }; };
+    if method_id >= 7 { if method_id <= 18 { return FAMILY_NAVIGATION; }; };
+    if method_id >= 19 { if method_id <= 22 { return FAMILY_REFACTOR; }; };
+    if method_id >= 23 { if method_id <= 25 { return FAMILY_FORMAT; }; };
+    if method_id >= 28 { if method_id <= 33 { return FAMILY_FILE; }; };
+    if method_id >= 34 { if method_id <= 35 { return FAMILY_PROJECT; }; };
+    return 0;
+}
+
+// Check if method needs a file context
+fn method_needs_file(method_id: int) -> bool {
+    if method_family(method_id) == FAMILY_COMPLETION { return true; };
+    if method_family(method_id) == FAMILY_DIAGNOSTIC { return true; };
+    if method_family(method_id) == FAMILY_NAVIGATION { return true; };
+    if method_family(method_id) == FAMILY_REFACTOR { return true; };
+    if method_family(method_id) == FAMILY_FORMAT { return true; };
+    if method_family(method_id) == FAMILY_FILE { return true; };
+    return false;
+}
+
+// Check if method needs a cursor position
+fn method_needs_position(method_id: int) -> bool {
+    if method_id == API_GET_COMPLETIONS { return true; };
+    if method_id == API_GET_SIGNATURE_HELP { return true; };
+    if method_id == API_GET_REFERENCES { return true; };
+    if method_id == API_GET_DEFINITIONS { return true; };
+    if method_id == API_GET_TYPE_DEFINITION { return true; };
+    if method_id == API_GET_IMPLEMENTATIONS { return true; };
+    if method_id == API_GET_DOCUMENT_HIGHLIGHTS { return true; };
+    if method_id == API_RENAME { return true; };
+    if method_id == API_GET_CODEFIXES { return true; };
+    if method_id == API_GET_QUICKINFO { return true; };
+    return false;
+}

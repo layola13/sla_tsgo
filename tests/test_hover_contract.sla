@@ -1,0 +1,50 @@
+@import "../members/hover/src/hover.sla"
+
+@test "hover none helper"() {
+    let r = hover_none(HOVER_NO_SOURCE);
+    if r.status != HOVER_NO_SOURCE { panic(1); };
+    if r.hover_count != 0 { panic(2); };
+    if r.contents_kind != HOVER_MARKUP_NONE { panic(3); };
+}
+
+@test "hover content kind follows markup support"() {
+    if hover_content_kind(true) != HOVER_MARKUP_MARKDOWN { panic(10); };
+    if hover_content_kind(false) != HOVER_MARKUP_PLAINTEXT { panic(11); };
+}
+
+@test "hover items preserve quick info range and content format counts"() {
+    let parse = ParseResult { node_count: 6, statement_count: 2, declaration_count: 2, expression_count: 3, error_count: 0, eof: true };
+    let r = hover_items(parse, 1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r.status != HOVER_OK { panic(20); };
+    if r.hover_count != 1 { panic(21); };
+    if r.quick_info_count != 2 { panic(22); };
+    if r.documentation_count != 1 { panic(23); };
+    if r.range_count != 1 { panic(24); };
+    if r.content_format_count != HOVER_CONTENT_FORMAT_COUNT { panic(25); };
+}
+
+@test "hover verbosity capability controls increase flag"() {
+    let parse = ParseResult { node_count: 5, statement_count: 1, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = hover_items(parse, 1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r.can_increase_verbosity != 1 { panic(30); };
+    let r2 = hover_items(parse, 1, true, true, false, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r2.can_increase_verbosity != 0 { panic(31); };
+    let r3 = hover_items(parse, 1, true, true, true, 1, HOVER_DEFAULT_MAX_LENGTH);
+    if r3.can_increase_verbosity != 0 { panic(32); };
+}
+
+@test "hover truncation follows maximum length"() {
+    let parse = ParseResult { node_count: 10, statement_count: 2, declaration_count: 4, expression_count: 3, error_count: 0, eof: true };
+    let r = hover_items(parse, 1, true, true, true, 0, 40);
+    if r.truncated_count != 1 { panic(40); };
+    if r.can_increase_verbosity != 0 { panic(41); };
+}
+
+@test "hover invalid source and position"() {
+    let empty = parse_tokens("", 0);
+    let r = hover_items(empty, 0, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r.status != HOVER_NO_SOURCE { panic(50); };
+    let parse = ParseResult { node_count: 2, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r2 = hover_items(parse, -1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r2.status != HOVER_NO_POSITION { panic(51); };
+}

@@ -1,0 +1,222 @@
+@import "../members/project/src/session.sla"
+@import "sa_std/string.sa"
+
+@test "empty session is empty"() {
+    let state = empty_session();
+    if session_is_empty(state) != true { panic(1); };
+}
+
+@test "non-empty session is not empty"() {
+    let state = SessionState {
+        snapshot_id: 1,
+        project_count: 0,
+        open_file_count: 0,
+        overlay_count: 0,
+        tsconfig_found: false,
+        tsconfig_parse_ok: false,
+        tsconfig_file_count: 0,
+        tsconfig_ref_count: 0,
+        total_nodes: 0,
+        total_statements: 0,
+        total_declarations: 0,
+        total_errors: 0,
+    };
+    if session_is_empty(state) != false { panic(2); };
+}
+
+@test "session open project reads tsconfig"() {
+    let state = empty_session();
+    let updated = session_open_project(state, STR_PTR("/tmp/tsconfig.json"), STR_LEN("/tmp/tsconfig.json"));
+    if updated.tsconfig_found != true { panic(10); };
+    if updated.tsconfig_parse_ok != true { panic(11); };
+    if updated.project_count != 1 { panic(12); };
+    if updated.snapshot_id != 1 { panic(13); };
+}
+
+@test "session open project not found"() {
+    let state = empty_session();
+    let updated = session_open_project(state, STR_PTR("/tmp/nope.json"), STR_LEN("/tmp/nope.json"));
+    if updated.tsconfig_found != false { panic(20); };
+    if updated.project_count != 1 { panic(21); };
+}
+
+@test "session parse file tracks nodes"() {
+    let state = empty_session();
+    let text = "let x = 42;";
+    let updated = session_parse_file(state, STR_PTR(text), STR_LEN(text));
+    if updated.open_file_count != 1 { panic(30); };
+    if updated.snapshot_id != 1 { panic(31); };
+    if updated.total_nodes < 1 { panic(32); };
+}
+
+@test "session parse multiple files"() {
+    let state = empty_session();
+    let t1 = "let a = 1;";
+    let t2 = "let b = 2;";
+    let s1 = session_parse_file(state, STR_PTR(t1), STR_LEN(t1));
+    let s2 = session_parse_file(s1, STR_PTR(t2), STR_LEN(t2));
+    if s2.open_file_count != 2 { panic(40); };
+    if s2.total_declarations != 2 { panic(41); };
+}
+
+@test "session has errors check"() {
+    let state = empty_session();
+    if session_has_errors(state) != false { panic(50); };
+}
+
+@test "session parse file from missing path returns state"() {
+    let state = empty_session();
+    let updated = session_parse_file_from_path(state, STR_PTR("/tmp/definitely_missing.sla"), STR_LEN("/tmp/definitely_missing.sla"));
+    if updated.snapshot_id != state.snapshot_id { panic(60); };
+    if updated.open_file_count != state.open_file_count { panic(61); };
+}
+
+@test "session parse file from empty path returns state"() {
+    let state = empty_session();
+    let updated = session_parse_file_from_path(state, STR_PTR(""), 0);
+    if updated.snapshot_id != state.snapshot_id { panic(70); };
+    if updated.total_errors != state.total_errors { panic(71); };
+}
+
+@test "session parses real compiler fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/exportDestructuring.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(80); };
+    if updated.open_file_count != 1 { panic(81); };
+    if updated.total_nodes < 1 { panic(82); };
+    if updated.total_errors != 0 { panic(89); };
+}
+
+@test "session parses using fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/usingDeclarationsHoistedExportOrder.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(83); };
+    if updated.open_file_count != 1 { panic(84); };
+    if updated.total_declarations < 1 { panic(85); };
+}
+
+@test "session parses await fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/awaitObjectLiteral.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(86); };
+    if updated.open_file_count != 1 { panic(87); };
+    if updated.total_nodes < 1 { panic(88); };
+    if updated.total_errors != 0 { panic(90); };
+}
+
+@test "session parses destructuring iterator fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/exportDestructuringIterator.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(91); };
+    if updated.open_file_count != 1 { panic(92); };
+    if updated.total_nodes < 1 { panic(93); };
+    if updated.total_errors != 0 { panic(94); };
+}
+
+@test "session parses catch rest fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/catchClauseRestProperties.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(95); };
+    if updated.open_file_count != 1 { panic(96); };
+    if updated.total_nodes < 1 { panic(97); };
+    if updated.total_errors != 0 { panic(98); };
+}
+
+@test "session parses async destructuring fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/asyncDestructuringArgumentsProperty.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(99); };
+    if updated.open_file_count != 1 { panic(100); };
+    if updated.total_nodes < 1 { panic(101); };
+    if updated.total_errors != 0 { panic(102); };
+}
+
+@test "session parses conditional contextual return fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/conditionalContextualReturnSubstitutionCache.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(103); };
+    if updated.open_file_count != 1 { panic(104); };
+    if updated.total_nodes < 1 { panic(105); };
+    if updated.total_errors != 0 { panic(106); };
+}
+
+@test "session parses generic arrow fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/genericArrowFunctionInEsmExtensionFile.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(107); };
+    if updated.open_file_count != 1 { panic(108); };
+    if updated.total_nodes < 1 { panic(109); };
+    if updated.total_errors != 0 { panic(110); };
+}
+
+@test "session parses isolated declaration arrow fixture from disk"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/isolatedDeclarationsArrowFunctionDefaultParameter.ts";
+    let updated = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if updated.snapshot_id != 1 { panic(111); };
+    if updated.open_file_count != 1 { panic(112); };
+    if updated.total_nodes < 1 { panic(113); };
+    if updated.total_errors != 0 { panic(114); };
+}
+
+@test "session has errors after parse failure"() {
+    let state = empty_session();
+    let failed = SessionState {
+        snapshot_id: state.snapshot_id,
+        project_count: state.project_count,
+        open_file_count: state.open_file_count,
+        overlay_count: state.overlay_count,
+        tsconfig_found: state.tsconfig_found,
+        tsconfig_parse_ok: state.tsconfig_parse_ok,
+        tsconfig_file_count: state.tsconfig_file_count,
+        tsconfig_ref_count: state.tsconfig_ref_count,
+        total_nodes: state.total_nodes,
+        total_statements: state.total_statements,
+        total_declarations: state.total_declarations,
+        total_errors: 1,
+    };
+    if session_has_errors(failed) != true { panic(72); };
+}
+
+@test "session multifile splits filename directives"() {
+    let t = "// @filename: a.ts\nconst a = 1;\n// @filename: b.ts\nconst b = 2;\n";
+    let r = session_parse_multifile(empty_session(), STR_PTR(t), STR_LEN(t));
+    // two parseable .ts units, no errors
+    if r.total_errors != 0 { panic(80); };
+    if r.open_file_count != 2 { panic(81); };
+}
+
+@test "session multifile skips non-ts units"() {
+    let t = "// @filename: pkg.json\n{ \"name\": \"x\" }\n// @filename: a.ts\nconst a = 1;\n";
+    let r = session_parse_multifile(empty_session(), STR_PTR(t), STR_LEN(t));
+    // only the .ts unit is parsed; the .json block is skipped
+    if r.total_errors != 0 { panic(82); };
+    if r.open_file_count != 1 { panic(83); };
+}
+
+@test "session multifile no directive parses whole text"() {
+    let t = "const a = 1; const b = 2;";
+    let r = session_parse_multifile(empty_session(), STR_PTR(t), STR_LEN(t));
+    if r.total_errors != 0 { panic(84); };
+    if r.open_file_count != 1 { panic(85); };
+}
+
+@test "session multifile parses real upstream fixture clean"() {
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/declarationEmitNoCrashOnCrossFileNode.ts";
+    let r = session_parse_multifile_from_path(empty_session(), STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(86); };
+}
+
+@test "session multifile parses subpath reexport fixture clean"() {
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/incrementalConcurrentSafeAliasFollowing.ts";
+    let r = session_parse_multifile_from_path(empty_session(), STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(87); };
+}

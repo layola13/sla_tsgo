@@ -1,0 +1,296 @@
+@import "../members/execute/src/cli.sla"
+@import "sa_std/string.sa"
+
+@test "cli command returns success"() {
+    let code = execute_command(COMMAND_CLI);
+    if code != 0 { panic(1); };
+}
+
+@test "build command returns success"() {
+    let code = execute_command(COMMAND_BUILD);
+    if code != 0 { panic(2); };
+}
+
+@test "lsp command returns success"() {
+    let code = execute_command(COMMAND_LSP);
+    if code != 0 { panic(3); };
+}
+
+@test "api command returns success"() {
+    let code = execute_command(COMMAND_API);
+    if code != 0 { panic(4); };
+}
+
+@test "unknown command returns failure"() {
+    let code = execute_command(99);
+    if code != 1 { panic(5); };
+}
+
+@test "parse lsp flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--lsp"), STR_LEN("--lsp"));
+    if args.command_tag != COMMAND_LSP { panic(10); };
+}
+
+@test "parse api flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--api"), STR_LEN("--api"));
+    if args.command_tag != COMMAND_API { panic(11); };
+}
+
+@test "parse build flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--build"), STR_LEN("--build"));
+    if args.command_tag != COMMAND_BUILD { panic(12); };
+}
+
+@test "parse -b flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("-b"), STR_LEN("-b"));
+    if args.command_tag != COMMAND_BUILD { panic(13); };
+}
+
+@test "parse watch flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--watch"), STR_LEN("--watch"));
+    if args.watch != true { panic(14); };
+}
+
+@test "parse incremental flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--incremental"), STR_LEN("--incremental"));
+    if args.incremental != true { panic(15); };
+}
+
+@test "parse project path"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("tsconfig.json"), STR_LEN("tsconfig.json"));
+    if args.project_path_len != STR_LEN("tsconfig.json") { panic(16); };
+}
+
+@test "parse combined flags"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--build"), STR_LEN("--build"));
+    let args2 = parse_arg_with_len(args, STR_PTR("--watch"), STR_LEN("--watch"));
+    if args2.command_tag != COMMAND_BUILD { panic(20); };
+    if args2.watch != true { panic(21); };
+}
+
+@test "parse declaration flag"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--declaration"), STR_LEN("--declaration"));
+    if args.declaration != true { panic(22); };
+}
+
+@test "compile source returns result"() {
+    let text = "let x = 42;";
+    let r = compile_source(STR_PTR(text), STR_LEN(text));
+    if r.exit_code != 0 { panic(30); };
+    if r.files_parsed != 1 { panic(31); };
+    if r.total_declarations != 1 { panic(32); };
+}
+
+@test "compile source with function"() {
+    let text = "function foo() { return 1; }";
+    let r = compile_source(STR_PTR(text), STR_LEN(text));
+    if r.exit_code != 0 { panic(40); };
+    if r.total_declarations != 1 { panic(41); };
+}
+
+@test "compile project from missing path fails"() {
+    let r = compile_project(STR_PTR("/definitely/missing/tsconfig.json"), STR_LEN("/definitely/missing/tsconfig.json"));
+    if r.exit_code != 1 { panic(42); };
+    if r.files_parsed != 0 { panic(43); };
+}
+
+@test "compile full parses and emits"() {
+    let text = "let x = 42;";
+    let r = compile_full(STR_PTR(text), STR_LEN(text));
+    if r.exit_code != 0 { panic(44); };
+    if r.files_parsed != 1 { panic(45); };
+}
+
+@test "compile full with declaration options"() {
+    let text = "let x = 42;";
+    let opts = default_compiler_options();
+    let decl_opts = CompilerOptions { target: opts.target, module_system: opts.module_system, strict: opts.strict, out_dir: opts.out_dir, out_dir_len: opts.out_dir_len, declaration: true, source_map: opts.source_map, skip_lib_check: opts.skip_lib_check, no_emit: opts.no_emit, no_implicit_any: opts.no_implicit_any, strict_null_checks: opts.strict_null_checks, allow_js: opts.allow_js, composite: opts.composite, incremental: opts.incremental, remove_comments: opts.remove_comments, preserve_const_enums: opts.preserve_const_enums, isolated_modules: opts.isolated_modules, error_count: opts.error_count };
+    let r = compile_full_with_options(STR_PTR(text), STR_LEN(text), decl_opts);
+    if r.exit_code != 0 { panic(46); };
+    if r.total_declarations != 1 { panic(47); };
+}
+
+@test "dispatch sample parse counts nodes"() {
+    let r = dispatch_sample_parse();
+    if r.node_count < 1 { panic(46); };
+    if r.statement_count < 1 { panic(47); };
+}
+
+@test "execute with args help"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--help"), STR_LEN("--help"));
+    let r = execute_with_args(args);
+    if r.exit_code != 0 { panic(50); };
+}
+
+@test "execute with args version"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--version"), STR_LEN("--version"));
+    let r = execute_with_args(args);
+    if r.exit_code != 0 { panic(51); };
+}
+
+@test "execute with args lsp"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--lsp"), STR_LEN("--lsp"));
+    let r = execute_with_args(args);
+    if r.exit_code != 0 { panic(52); };
+}
+
+@test "dispatch lsp initialize"() {
+    let r = dispatch_lsp_method(LSP_INITIALIZE);
+    if r.status_tag != DISPATCH_OK { panic(60); };
+    if r.handler_tag != 1 { panic(61); };
+}
+
+@test "dispatch lsp didOpen"() {
+    let r = dispatch_lsp_method(LSP_DID_OPEN);
+    if r.status_tag != DISPATCH_OK { panic(62); };
+    if r.handler_tag != 2 { panic(63); };
+}
+
+@test "dispatch lsp completion"() {
+    let r = dispatch_lsp_method(LSP_COMPLETION);
+    if r.status_tag != DISPATCH_OK { panic(64); };
+    if r.handler_tag != 3 { panic(65); };
+    let resolved = dispatch_lsp_method(LSP_COMPLETION_RESOLVE);
+    if resolved.status_tag != DISPATCH_OK { panic(240); };
+    if resolved.handler_tag != 38 { panic(241); };
+}
+
+@test "dispatch lsp diagnostics"() {
+    let r = dispatch_lsp_method(LSP_DIAGNOSTICS);
+    if r.status_tag != DISPATCH_OK { panic(66); };
+    if r.handler_tag != 4 { panic(67); };
+}
+
+@test "dispatch lsp document highlight"() {
+    let r = dispatch_lsp_method(LSP_DOCUMENT_HIGHLIGHT);
+    if r.status_tag != DISPATCH_OK { panic(168); };
+    if r.handler_tag != 8 { panic(169); };
+    let multi = dispatch_lsp_method(LSP_MULTI_DOCUMENT_HIGHLIGHT);
+    if multi.status_tag != DISPATCH_OK { panic(242); };
+    if multi.handler_tag != 39 { panic(243); };
+}
+
+@test "dispatch lsp formatting"() {
+    let r = dispatch_lsp_method(LSP_FORMATTING);
+    if r.status_tag != DISPATCH_OK { panic(170); };
+    if r.handler_tag != 5 { panic(171); };
+}
+
+@test "dispatch lsp code action"() {
+    let r = dispatch_lsp_method(LSP_CODE_ACTION);
+    if r.status_tag != DISPATCH_OK { panic(172); };
+    if r.handler_tag != 9 { panic(173); };
+}
+
+@test "dispatch lsp prepare call hierarchy"() {
+    let r = dispatch_lsp_method(LSP_PREPARE_CALL_HIERARCHY);
+    if r.status_tag != DISPATCH_OK { panic(178); };
+    if r.handler_tag != 12 { panic(179); };
+}
+
+@test "dispatch lsp call hierarchy incoming"() {
+    let r = dispatch_lsp_method(LSP_CALL_HIERARCHY_INCOMING);
+    if r.status_tag != DISPATCH_OK { panic(180); };
+    if r.handler_tag != 13 { panic(181); };
+}
+
+@test "dispatch lsp call hierarchy outgoing"() {
+    let r = dispatch_lsp_method(LSP_CALL_HIERARCHY_OUTGOING);
+    if r.status_tag != DISPATCH_OK { panic(182); };
+    if r.handler_tag != 14 { panic(183); };
+}
+
+@test "dispatch lsp unknown"() {
+    let r = dispatch_lsp_method(99);
+    if r.status_tag != DISPATCH_NOT_FOUND { panic(68); };
+}
+
+@test "dispatch api completions"() {
+    let r = dispatch_api_method(API_GET_COMPLETIONS);
+    if r.status_tag != DISPATCH_OK { panic(70); };
+    if r.handler_tag != 1 { panic(71); };
+}
+
+@test "dispatch api diagnostics"() {
+    let r = dispatch_api_method(API_GET_DIAGNOSTICS);
+    if r.status_tag != DISPATCH_OK { panic(72); };
+    if r.handler_tag != 2 { panic(73); };
+}
+
+@test "dispatch api navigation"() {
+    let r = dispatch_api_method(API_GET_REFERENCES);
+    if r.status_tag != DISPATCH_OK { panic(74); };
+    if r.handler_tag != 3 { panic(75); };
+}
+
+@test "dispatch api document highlights"() {
+    let r = dispatch_api_method(API_GET_DOCUMENT_HIGHLIGHTS);
+    if r.status_tag != DISPATCH_OK { panic(174); };
+    if r.handler_tag != 8 { panic(175); };
+}
+
+@test "dispatch api code fixes"() {
+    let r = dispatch_api_method(API_GET_CODEFIXES);
+    if r.status_tag != DISPATCH_OK { panic(176); };
+    if r.handler_tag != 9 { panic(177); };
+}
+
+@test "dispatch api refactor"() {
+    let r = dispatch_api_method(API_RENAME);
+    if r.status_tag != DISPATCH_OK { panic(76); };
+    if r.handler_tag != 4 { panic(77); };
+}
+
+@test "dispatch api format"() {
+    let r = dispatch_api_method(API_FORMAT_DOCUMENT);
+    if r.status_tag != DISPATCH_OK { panic(78); };
+    if r.handler_tag != 5 { panic(79); };
+}
+
+@test "dispatch api file"() {
+    let r = dispatch_api_method(API_OPEN_FILE);
+    if r.status_tag != DISPATCH_OK { panic(80); };
+    if r.handler_tag != 6 { panic(81); };
+}
+
+@test "dispatch api project"() {
+    let r = dispatch_api_method(API_GET_PROJECT_INFO);
+    if r.status_tag != DISPATCH_OK { panic(82); };
+    if r.handler_tag != 7 { panic(83); };
+}
+
+@test "dispatch api unknown"() {
+    let r = dispatch_api_method(99);
+    if r.status_tag != DISPATCH_NOT_FOUND { panic(84); };
+}
+
+@test "execute dispatch lsp"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--lsp"), STR_LEN("--lsp"));
+    let r = execute_dispatch(args);
+    if r.exit_code != 0 { panic(90); };
+}
+
+@test "execute dispatch api"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--api"), STR_LEN("--api"));
+    let r = execute_dispatch(args);
+    if r.exit_code != 0 { panic(91); };
+}
+
+@test "execute dispatch help"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--help"), STR_LEN("--help"));
+    let r = execute_dispatch(args);
+    if r.exit_code != 0 { panic(92); };
+}
+
+@test "execute dispatch version"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--version"), STR_LEN("--version"));
+    let r = execute_dispatch(args);
+    if r.exit_code != 0 { panic(93); };
+}
+
+@test "execute with declaration options"() {
+    let args = parse_arg_with_len(cli_args_default(), STR_PTR("--declaration"), STR_LEN("--declaration"));
+    let r = execute_dispatch(args);
+    if args.declaration != true { panic(94); };
+    if r.exit_code != 0 { panic(95); };
+}

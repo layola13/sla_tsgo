@@ -1,0 +1,94 @@
+@import "../members/astnav/src/astnav.sla"
+@import "sa_std/string.sa"
+
+@test "astnav token at source start"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_get_token_at_position(parse, 0);
+    if r.found != true { panic(1); };
+    if r.token_kind != KindSourceFile { panic(2); };
+}
+
+@test "astnav token at declaration"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_get_token_at_position(parse, 1);
+    if r.found != true { panic(10); };
+    if r.token_kind != KindIdentifier { panic(11); };
+}
+
+@test "astnav negative position"() {
+    let parse = parse_tokens("", 0);
+    let r = astnav_get_token_at_position(parse, -1);
+    if r.found != false { panic(20); };
+}
+
+@test "astnav touching property name"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_get_touching_property_name(parse, 1);
+    if r.found != true { panic(30); };
+}
+
+@test "astnav touching token"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_get_touching_token(parse, 1);
+    if r.found != true { panic(40); };
+}
+
+@test "astnav find next token"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_find_next_token(parse, 1, 10);
+    if r.found != true { panic(50); };
+}
+
+@test "astnav find preceding token"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_find_preceding_token(parse, 1);
+    if r.found != false { panic(60); };
+    let r2 = astnav_find_preceding_token(parse, 2);
+    if r2.found != true { panic(61); };
+}
+
+@test "astnav token pos of node"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let p1 = astnav_get_token_pos_of_node(parse, false);
+    let p2 = astnav_get_token_pos_of_node(parse, true);
+    if p1 != parse.node_count { panic(70); };
+    if p2 < p1 { panic(71); };
+}
+
+@test "astnav token navigation constructors"() {
+    let nf = token_nav_not_found(7);
+    let ok = token_nav_found(KindIdentifier, 3, 2);
+    if nf.found != false { panic(80); };
+    if nf.position != 7 { panic(81); };
+    if ok.found != true { panic(82); };
+    if ok.token_kind != KindIdentifier { panic(83); };
+    if ok.enclosing_node_count != 2 { panic(84); };
+}
+
+@test "astnav token navigation fallbacks"() {
+    let empty = parse_tokens("", 0);
+    let r1 = astnav_get_token_at_position(empty, 1);
+    let r2 = astnav_get_touching_token(empty, -1);
+    let r3 = astnav_find_next_token(empty, 1, 0);
+    let r4 = astnav_find_preceding_token(empty, 1);
+    let r5 = astnav_get_touching_property_name(empty, 1);
+    if r1.found != false { panic(85); };
+    if r2.found != false { panic(86); };
+    if r3.found != false { panic(87); };
+    if r4.found != false { panic(88); };
+    if r5.found != false { panic(89); };
+}
+
+@test "astnav touching property name sourcefile fallback"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = astnav_get_touching_property_name(parse, 0);
+    if r.found != false { panic(90); };
+}

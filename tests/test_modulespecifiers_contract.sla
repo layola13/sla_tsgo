@@ -1,0 +1,1677 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+@test "node modules specifier"() {
+    let r = module_specifier_for_path(10, true, false);
+    if r.result_kind != SPECIFIER_NODE_MODULES { panic(1); };
+    if r.is_relative != false { panic(2); };
+    if module_specifier_is_external(r) != true { panic(3); };
+}
+
+@test "relative specifier"() {
+    let r = module_specifier_for_path(10, false, true);
+    if r.result_kind != SPECIFIER_RELATIVE { panic(10); };
+    if r.preference != IMPORT_PREF_RELATIVE { panic(11); };
+    if r.is_relative != true { panic(12); };
+}
+
+@test "project relative specifier"() {
+    let r = module_specifier_for_path(10, false, false);
+    if r.result_kind != SPECIFIER_PATHS { panic(20); };
+    if r.preference != IMPORT_PREF_PROJECT_RELATIVE { panic(21); };
+}
+
+@test "allowed endings esm nodenext allows ts first"() {
+    let summary = module_specifier_allowed_endings_summary(ENDING_MINIMAL, true, true, true);
+    if summary.count != 2 { panic(22); };
+    if summary.first != ENDING_TS { panic(23); };
+    if summary.second != ENDING_JS { panic(24); };
+    if summary.prefers_ts_extension != true { panic(25); };
+    if summary.esm_nodenext_forced != true { panic(26); };
+    if summary.allow_importing_ts_extension != true { panic(27); };
+}
+
+@test "allowed endings esm nodenext without ts uses js only"() {
+    let summary = module_specifier_allowed_endings_summary(ENDING_TS, false, true, true);
+    if summary.count != 1 { panic(28); };
+    if summary.first != ENDING_JS { panic(29); };
+    if summary.prefers_ts_extension != false { panic(3000); };
+    if summary.esm_nodenext_forced != true { panic(3001); };
+}
+
+@test "allowed endings js preference places js before ts"() {
+    let summary = module_specifier_allowed_endings_summary(ENDING_JS, true, false, true);
+    if summary.count != 4 { panic(3002); };
+    if summary.first != ENDING_JS { panic(3003); };
+    if summary.second != ENDING_TS { panic(3004); };
+    if summary.third != ENDING_MINIMAL { panic(3005); };
+    if summary.fourth != ENDING_INDEX { panic(3006); };
+    if summary.prefers_ts_extension != false { panic(3007); };
+}
+
+@test "allowed endings ts preference places ts before js"() {
+    let summary = module_specifier_allowed_endings_summary(ENDING_TS, true, false, false);
+    if summary.count != 4 { panic(3008); };
+    if summary.first != ENDING_TS { panic(3009); };
+    if summary.second != ENDING_MINIMAL { panic(3010); };
+    if summary.third != ENDING_JS { panic(3011); };
+    if summary.fourth != ENDING_INDEX { panic(3012); };
+    if summary.prefers_ts_extension != true { panic(3013); };
+}
+
+@test "allowed endings index preference allows ts before js"() {
+    let summary = module_specifier_allowed_endings_summary(ENDING_INDEX, true, false, false);
+    if summary.count != 4 { panic(3014); };
+    if summary.first != ENDING_INDEX { panic(3015); };
+    if summary.second != ENDING_MINIMAL { panic(3016); };
+    if summary.third != ENDING_TS { panic(3017); };
+    if summary.fourth != ENDING_JS { panic(3018); };
+    if summary.prefers_ts_extension != true { panic(3019); };
+}
+
+@test "allowed endings minimal without ts keeps js last"() {
+    let summary = module_specifier_allowed_endings_summary(ENDING_MINIMAL, false, false, false);
+    if summary.count != 3 { panic(3020); };
+    if summary.first != ENDING_MINIMAL { panic(3021); };
+    if summary.second != ENDING_INDEX { panic(3022); };
+    if summary.third != ENDING_JS { panic(3023); };
+    if summary.prefers_ts_extension != false { panic(3024); };
+}
+
+@test "allowed endings prefers ts helper matches go ts only edge"() {
+    if module_specifier_allowed_endings_prefers_ts(1, ENDING_TS, 0, 0, 0) != false { panic(3025); };
+    if module_specifier_allowed_endings_prefers_ts(2, ENDING_TS, ENDING_JS, 0, 0) != true { panic(3026); };
+    if module_specifier_allowed_endings_prefers_ts(2, ENDING_JS, ENDING_TS, 0, 0) != false { panic(3027); };
+}
+
+@test "ending preference old import js wins before inference"() {
+    let old = "pkg/index.js";
+    let imp = "./foo.ts";
+    let empty = "";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_MINIMAL, true, false, false, false, STR_PTR(old), STR_LEN(old), 1, STR_PTR(imp), STR_LEN(imp), STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_JS { panic(3028); };
+    if summary.source != ENDING_SELECTION_SOURCE_OLD_IMPORT_JS { panic(3029); };
+    if summary.old_import_js_extension != true { panic(3030); };
+    if summary.used_infer_preference != false { panic(3031); };
+}
+
+@test "ending preference old import index wins before preference"() {
+    let old = "pkg/index";
+    let empty = "";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_JS, true, false, false, false, STR_PTR(old), STR_LEN(old), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_INDEX { panic(3032); };
+    if summary.source != ENDING_SELECTION_SOURCE_OLD_IMPORT_INDEX { panic(3033); };
+    if summary.old_import_index != true { panic(3034); };
+}
+
+@test "ending preference esm nodenext without ts forces js"() {
+    let empty = "";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_AUTO, false, true, false, true, STR_PTR(empty), 0, 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_JS { panic(3035); };
+    if summary.source != ENDING_SELECTION_SOURCE_REQUIRED_JS { panic(3036); };
+    if summary.used_infer_preference != false { panic(3037); };
+}
+
+@test "ending preference explicit js with ts allowed prefers ts unless source uses js"() {
+    let empty = "";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_JS, true, false, false, false, STR_PTR(empty), 0, 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_TS { panic(3038); };
+    if summary.source != ENDING_SELECTION_SOURCE_REQUIRED_TS { panic(3039); };
+    if summary.inferred_ending != ENDING_MINIMAL { panic(3040); };
+    if summary.used_infer_preference != true { panic(3041); };
+}
+
+@test "ending preference explicit js keeps js when source uses js"() {
+    let empty = "";
+    let imp = "./foo.js";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_JS, true, false, false, false, STR_PTR(empty), 0, 1, STR_PTR(imp), STR_LEN(imp), STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_JS { panic(3042); };
+    if summary.source != ENDING_SELECTION_SOURCE_REQUIRED_JS { panic(3043); };
+    if summary.inferred_ending != ENDING_JS { panic(3044); };
+    if summary.saw_js_extension != true { panic(3045); };
+}
+
+@test "ending preference explicit index bypasses import inference"() {
+    let empty = "";
+    let imp = "./foo.ts";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_INDEX, true, false, false, false, STR_PTR(empty), 0, 1, STR_PTR(imp), STR_LEN(imp), STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_INDEX { panic(3046); };
+    if summary.source != ENDING_SELECTION_SOURCE_EXPLICIT_INDEX { panic(3047); };
+    if summary.used_infer_preference != false { panic(3048); };
+}
+
+@test "ending preference without ts permission maps existing ts import to js"() {
+    let empty = "";
+    let imp = "./foo.ts";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_NONE, false, false, false, false, STR_PTR(empty), 0, 1, STR_PTR(imp), STR_LEN(imp), STR_PTR(empty), 0, STR_PTR(empty), 0);
+    if summary.ending != ENDING_JS { panic(3049); };
+    if summary.source != ENDING_SELECTION_SOURCE_NO_TS_IMPORT_EXTENSIONS { panic(3050); };
+    if summary.inferred_ending != ENDING_TS { panic(3051); };
+    if summary.saw_ts_extension != true { panic(3052); };
+}
+
+@test "ending preference cjs nodenext skips relative import inference"() {
+    let empty = "";
+    let first = "./foo.ts";
+    let second = "./bar.mjs";
+    let summary = module_specifier_ending_preference_summary(ENDING_PREF_AUTO, true, false, true, true, STR_PTR(empty), 0, 2, STR_PTR(first), STR_LEN(first), STR_PTR(second), STR_LEN(second), STR_PTR(empty), 0);
+    if summary.ending != ENDING_MINIMAL { panic(3053); };
+    if summary.source != ENDING_SELECTION_SOURCE_INFERRED { panic(3054); };
+    if summary.skipped_cjs_nodenext_count != 2 { panic(3055); };
+    if summary.skipped_unsupported_count != 0 { panic(3056); };
+    if summary.uses_extensions_on_imports != false { panic(3057); };
+}
+
+@test "module preferences old relative import overrides user non relative"() {
+    let old = "./foo";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_NON_RELATIVE, STR_PTR(old), STR_LEN(old), 0);
+    if summary.relative_preference != IMPORT_PREF_RELATIVE { panic(3058); };
+    if summary.source != MODULE_PREF_SOURCE_OLD_IMPORT_RELATIVE { panic(3059); };
+    if summary.uses_old_import != true { panic(3060); };
+    if summary.old_import_external_relative != true { panic(3061); };
+}
+
+@test "module preferences old rooted import is relative"() {
+    let old = "/repo/src/foo";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_NON_RELATIVE, STR_PTR(old), STR_LEN(old), 2);
+    if summary.relative_preference != IMPORT_PREF_RELATIVE { panic(3062); };
+    if summary.source != MODULE_PREF_SOURCE_OLD_IMPORT_RELATIVE { panic(3063); };
+    if summary.old_import_rooted_disk_path != true { panic(3064); };
+    if summary.exclude_regex_count != 2 { panic(3065); };
+    if summary.has_excludes != true { panic(3066); };
+}
+
+@test "module preferences old bare import overrides user relative"() {
+    let old = "pkg";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_RELATIVE, STR_PTR(old), STR_LEN(old), 0);
+    if summary.relative_preference != IMPORT_PREF_NON_RELATIVE { panic(3067); };
+    if summary.source != MODULE_PREF_SOURCE_OLD_IMPORT_NON_RELATIVE { panic(3068); };
+    if summary.old_import_external_relative != false { panic(3069); };
+}
+
+@test "module preferences drive relative old import is non relative"() {
+    let old = "c:d";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_RELATIVE, STR_PTR(old), STR_LEN(old), 0);
+    if module_specifier_rooted_disk_path(STR_PTR(old), STR_LEN(old)) != false { panic(3070); };
+    if summary.relative_preference != IMPORT_PREF_NON_RELATIVE { panic(3071); };
+    if summary.old_import_rooted_disk_path != false { panic(3072); };
+}
+
+@test "module preferences user relative without old import"() {
+    let empty = "";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_RELATIVE, STR_PTR(empty), 0, 0);
+    if summary.relative_preference != IMPORT_PREF_RELATIVE { panic(3073); };
+    if summary.source != MODULE_PREF_SOURCE_USER_RELATIVE { panic(3074); };
+    if summary.uses_old_import != false { panic(3075); };
+}
+
+@test "module preferences user project relative maps external non relative"() {
+    let empty = "";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_PROJECT_RELATIVE, STR_PTR(empty), 0, 3);
+    if summary.relative_preference != IMPORT_PREF_EXTERNAL_NON_RELATIVE { panic(3076); };
+    if summary.source != MODULE_PREF_SOURCE_USER_PROJECT_RELATIVE { panic(3077); };
+    if summary.exclude_regex_count != 3 { panic(3078); };
+    if summary.has_excludes != true { panic(3079); };
+}
+
+@test "module preferences default and urls are shortest non rooted"() {
+    let empty = "";
+    let url = "file:///repo/foo";
+    let summary = module_specifier_preferences_summary(IMPORT_PREF_NONE, STR_PTR(empty), 0, 0);
+    if summary.relative_preference != IMPORT_PREF_SHORTEST { panic(3080); };
+    if summary.source != MODULE_PREF_SOURCE_DEFAULT_SHORTEST { panic(3081); };
+    if module_specifier_rooted_disk_path(STR_PTR(url), STR_LEN(url)) != false { panic(3082); };
+    if module_specifier_external_module_name_is_relative(STR_PTR(url), STR_LEN(url)) != false { panic(3083); };
+}
+
+@test "module file enumeration puts project reference redirect first"() {
+    let imported = "/repo/src/file.ts";
+    let reference = "/repo/out/file.d.ts";
+    let redirect = "/repo/redirect/file.ts";
+    let empty = "";
+    let summary = module_specifier_file_name_enumeration_summary(STR_PTR(imported), STR_LEN(imported), STR_PTR(reference), STR_LEN(reference), STR_PTR(redirect), STR_LEN(redirect), STR_PTR(empty), 0, false, STR_PTR(empty), 0, false, false);
+    if summary.result_count != 3 { panic(3084); };
+    if summary.target_count != 3 { panic(3085); };
+    if summary.first_len != STR_LEN(reference) { panic(3086); };
+    if summary.first_is_redirect != true { panic(3087); };
+    if summary.second_len != STR_LEN(imported) { panic(3088); };
+    if summary.third_len != STR_LEN(redirect) { panic(3089); };
+}
+
+@test "module file enumeration keeps ignored path when all targets ignored"() {
+    let imported = "/repo/node_modules/.pnpm/pkg/index.d.ts";
+    let empty = "";
+    let summary = module_specifier_file_name_enumeration_summary(STR_PTR(imported), STR_LEN(imported), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, false, STR_PTR(empty), 0, false, false);
+    if summary.result_count != 1 { panic(3090); };
+    if summary.ignored_target_count != 1 { panic(3091); };
+    if summary.should_filter_ignored_paths != false { panic(3092); };
+    if summary.filtered_ignored_count != 0 { panic(3093); };
+    if summary.first_is_node_modules != true { panic(3094); };
+}
+
+@test "module file enumeration filters ignored realpath when alternative exists"() {
+    let ignored = "/repo/node_modules/.pnpm/pkg/index.d.ts";
+    let clean = "/repo/node_modules/pkg/index.d.ts";
+    let empty = "";
+    let summary = module_specifier_file_name_enumeration_summary(STR_PTR(ignored), STR_LEN(ignored), STR_PTR(empty), 0, STR_PTR(clean), STR_LEN(clean), STR_PTR(empty), 0, false, STR_PTR(empty), 0, false, false);
+    if summary.result_count != 1 { panic(3095); };
+    if summary.target_count != 2 { panic(3096); };
+    if summary.should_filter_ignored_paths != true { panic(3097); };
+    if summary.filtered_ignored_count != 1 { panic(3098); };
+    if summary.first_len != STR_LEN(clean) { panic(3099); };
+}
+
+@test "module file enumeration prefer symlinks orders symlink before real path"() {
+    let imported = "/real/pkg/file.ts";
+    let symlink = "/repo/node_modules/pkg/file.ts";
+    let empty = "";
+    let summary = module_specifier_file_name_enumeration_summary(STR_PTR(imported), STR_LEN(imported), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, true, STR_PTR(symlink), STR_LEN(symlink), true, false);
+    if summary.result_count != 2 { panic(3100); };
+    if summary.symlink_count != 1 { panic(3101); };
+    if summary.real_count != 1 { panic(3102); };
+    if summary.first_len != STR_LEN(symlink) { panic(3103); };
+    if summary.first_is_symlink != true { panic(3104); };
+    if summary.first_is_node_modules != true { panic(3105); };
+    if summary.second_len != STR_LEN(imported) { panic(3106); };
+}
+
+@test "module file enumeration symlink alternative filters ignored realpath under preference"() {
+    let imported = "/repo/node_modules/.pnpm/pkg/index.d.ts";
+    let symlink = "/repo/node_modules/pkg/index.d.ts";
+    let empty = "";
+    let summary = module_specifier_file_name_enumeration_summary(STR_PTR(imported), STR_LEN(imported), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, true, STR_PTR(symlink), STR_LEN(symlink), true, true);
+    if summary.result_count != 1 { panic(3107); };
+    if summary.first_is_symlink != true { panic(3108); };
+    if summary.first_is_redirect != true { panic(3109); };
+    if summary.should_filter_ignored_paths != true { panic(3110); };
+    if summary.filtered_ignored_count != 1 { panic(3111); };
+}
+
+@test "non js declaration real filename maps d json ts"() {
+    let file = "/repo/foo.d.json.ts";
+    let summary = module_specifier_non_js_declaration_real_file_name_summary(STR_PTR(file), STR_LEN(file));
+    if summary.matched != true { panic(3112); };
+    if summary.reject_reason != NON_JS_DECL_REAL_REJECT_NONE { panic(3113); };
+    if summary.real_file_len != STR_LEN("/repo/foo.json") { panic(3114); };
+    if summary.d_marker_index != STR_LEN("/repo/foo") { panic(3115); };
+    if summary.mapped_extension_len != STR_LEN(".json") { panic(3116); };
+}
+
+@test "non js declaration real filename maps module d css ts"() {
+    let file = "button.module.d.css.ts";
+    let summary = module_specifier_non_js_declaration_real_file_name_summary(STR_PTR(file), STR_LEN(file));
+    if summary.matched != true { panic(3117); };
+    if summary.real_file_len != STR_LEN("button.module.css") { panic(3118); };
+    if summary.base_name_start != 0 { panic(3119); };
+    if summary.mapped_extension_len != STR_LEN(".css") { panic(3120); };
+}
+
+@test "non js declaration real filename rejects standard d ts"() {
+    let file = "/repo/foo.d.ts";
+    let summary = module_specifier_non_js_declaration_real_file_name_summary(STR_PTR(file), STR_LEN(file));
+    if summary.matched != false { panic(3121); };
+    if summary.reject_reason != NON_JS_DECL_REAL_REJECT_STANDARD_DTS { panic(3122); };
+    if summary.standard_dts != true { panic(3123); };
+    if summary.has_d_marker != true { panic(3124); };
+}
+
+@test "non js declaration real filename rejects no marker and non ts"() {
+    let normal = "/repo/foo.ts";
+    let non_ts = "/repo/foo.d.json.js";
+    let no_marker = module_specifier_non_js_declaration_real_file_name_summary(STR_PTR(normal), STR_LEN(normal));
+    let wrong_ext = module_specifier_non_js_declaration_real_file_name_summary(STR_PTR(non_ts), STR_LEN(non_ts));
+    if no_marker.reject_reason != NON_JS_DECL_REAL_REJECT_NO_D_MARKER { panic(3125); };
+    if no_marker.has_ts_extension != true { panic(3126); };
+    if wrong_ext.reject_reason != NON_JS_DECL_REAL_REJECT_NOT_TS { panic(3127); };
+    if wrong_ext.has_ts_extension != false { panic(3128); };
+}
+
+@test "root dirs relative summary records matching root relative path"() {
+    let path = "/repo/gen/src/file.ts";
+    let root = "/repo/gen";
+    let empty = "";
+    let summary = module_specifier_root_dirs_relative_summary(STR_PTR(path), STR_LEN(path), 1, STR_PTR(root), STR_LEN(root), STR_PTR(empty), 0, STR_PTR(empty), 0, true);
+    if summary.result_count != 1 { panic(3129); };
+    if summary.selected_index != 0 { panic(3130); };
+    if summary.first_relative_len != STR_LEN("src/file.ts") { panic(3131); };
+    if summary.same_volume_count != 1 { panic(3132); };
+}
+
+@test "root dirs relative summary skips parent relative same volume"() {
+    let path = "/repo/gen/src/file.ts";
+    let outside = "/repo/other";
+    let matching = "/repo/gen";
+    let empty = "";
+    let summary = module_specifier_root_dirs_relative_summary(STR_PTR(path), STR_LEN(path), 2, STR_PTR(outside), STR_LEN(outside), STR_PTR(matching), STR_LEN(matching), STR_PTR(empty), 0, true);
+    if summary.result_count != 1 { panic(3133); };
+    if summary.selected_index != 1 { panic(3134); };
+    if summary.skipped_parent_relative_count != 1 { panic(3135); };
+    if summary.second_relative_len != STR_LEN("src/file.ts") { panic(3136); };
+}
+
+@test "root dirs relative summary skips cross volume root"() {
+    let path = "C:/repo/gen/file.ts";
+    let cross = "D:/repo/gen";
+    let matching = "C:/repo/gen";
+    let empty = "";
+    let summary = module_specifier_root_dirs_relative_summary(STR_PTR(path), STR_LEN(path), 2, STR_PTR(cross), STR_LEN(cross), STR_PTR(matching), STR_LEN(matching), STR_PTR(empty), 0, false);
+    if summary.result_count != 1 { panic(3137); };
+    if summary.skipped_cross_volume_count != 1 { panic(3138); };
+    if summary.same_volume_count != 1 { panic(3139); };
+    if summary.second_relative_len != STR_LEN("file.ts") { panic(3140); };
+}
+
+@test "root dirs relative summary respects case sensitivity"() {
+    let path = "/Repo/Gen/file.ts";
+    let root = "/repo/gen";
+    let empty = "";
+    let sensitive = module_specifier_root_dirs_relative_summary(STR_PTR(path), STR_LEN(path), 1, STR_PTR(root), STR_LEN(root), STR_PTR(empty), 0, STR_PTR(empty), 0, true);
+    let insensitive = module_specifier_root_dirs_relative_summary(STR_PTR(path), STR_LEN(path), 1, STR_PTR(root), STR_LEN(root), STR_PTR(empty), 0, STR_PTR(empty), 0, false);
+    if sensitive.result_count != 0 { panic(3141); };
+    if sensitive.skipped_parent_relative_count != 1 { panic(3142); };
+    if insensitive.result_count != 1 { panic(3143); };
+    if insensitive.first_relative_len != STR_LEN("file.ts") { panic(3144); };
+}
+
+@test "module specifier constructors and external check"() {
+    let a = module_specifier_result(SPECIFIER_NODE_MODULES, IMPORT_PREF_NON_RELATIVE, ENDING_AUTO, false, 9);
+    let b = module_specifier_result(SPECIFIER_AMBIENT, IMPORT_PREF_SHORTEST, ENDING_INDEX, true, 4);
+    let c = module_specifier_result(SPECIFIER_PATHS, IMPORT_PREF_PROJECT_RELATIVE, ENDING_MINIMAL, false, 5);
+    if a.result_kind != SPECIFIER_NODE_MODULES { panic(30); };
+    if a.preference != IMPORT_PREF_NON_RELATIVE { panic(31); };
+    if a.ending != ENDING_AUTO { panic(32); };
+    if a.is_relative != false { panic(33); };
+    if a.specifier_len != 9 { panic(34); };
+    if module_specifier_is_external(a) != true { panic(35); };
+    if module_specifier_is_external(b) != true { panic(36); };
+    if module_specifier_is_external(c) != false { panic(37); };
+}
+
+@test "module specifier non relative preference ranks relative later"() {
+    let rel = "./local";
+    let bare = "pkg";
+    let a = module_specifier_candidate(STR_PTR(rel), STR_LEN(rel), SPECIFIER_RELATIVE);
+    let b = module_specifier_candidate(STR_PTR(bare), STR_LEN(bare), SPECIFIER_NODE_MODULES);
+    let c = module_specifier_compare_for_ranking(a, b, IMPORT_PREF_NON_RELATIVE, 0);
+    if c <= 0 { panic(40); };
+}
+
+@test "module specifier node core preference"() {
+    let nodefs = "node:fs";
+    let fs = "fs";
+    let a = module_specifier_candidate(STR_PTR(nodefs), STR_LEN(nodefs), SPECIFIER_AMBIENT);
+    let b = module_specifier_candidate(STR_PTR(fs), STR_LEN(fs), SPECIFIER_AMBIENT);
+    let prefer_node = module_specifier_compare_for_ranking(a, b, IMPORT_PREF_SHORTEST, 1);
+    let prefer_bare = module_specifier_compare_for_ranking(a, b, IMPORT_PREF_SHORTEST, 2);
+    if prefer_node >= 0 { panic(50); };
+    if prefer_bare <= 0 { panic(51); };
+}
+
+@test "module specifier barrel reexport ranks later"() {
+    let barrel_spec = "..";
+    let direct_spec = "../Foo";
+    let barrel_file = "/repo/src/index.ts";
+    let direct_file = "/repo/src/Foo.ts";
+    let importing = "/repo/src/consumer.ts";
+    let a = module_specifier_candidate_full(STR_PTR(barrel_spec), STR_LEN(barrel_spec), SPECIFIER_RELATIVE, 0, true, STR_PTR(barrel_file), STR_LEN(barrel_file), STR_PTR(importing), STR_LEN(importing));
+    let b = module_specifier_candidate_full(STR_PTR(direct_spec), STR_LEN(direct_spec), SPECIFIER_RELATIVE, 0, true, STR_PTR(direct_file), STR_LEN(direct_file), STR_PTR(importing), STR_LEN(importing));
+    if module_specifier_possibly_reexports_importing_file(a) != true { panic(60); };
+    if module_specifier_possibly_reexports_importing_file(b) != false { panic(61); };
+    let c = module_specifier_compare_for_ranking(a, b, IMPORT_PREF_RELATIVE, 0);
+    if c <= 0 { panic(62); };
+}
+
+@test "module specifier directory separator count"() {
+    let shallow = "pkg/foo";
+    let deep = "pkg/foo/bar";
+    let a = module_specifier_candidate(STR_PTR(shallow), STR_LEN(shallow), SPECIFIER_NODE_MODULES);
+    let b = module_specifier_candidate(STR_PTR(deep), STR_LEN(deep), SPECIFIER_NODE_MODULES);
+    let c = module_specifier_compare_for_ranking(a, b, IMPORT_PREF_SHORTEST, 0);
+    if c >= 0 { panic(70); };
+}
+
+@test "module specifier dot slash sorting tie break"() {
+    let dot = "./foo";
+    let parent = "../foo";
+    let a = module_specifier_candidate(STR_PTR(dot), STR_LEN(dot), SPECIFIER_RELATIVE);
+    let b = module_specifier_candidate(STR_PTR(parent), STR_LEN(parent), SPECIFIER_RELATIVE);
+    let c = module_specifier_compare_for_sorting(a, b, IMPORT_PREF_RELATIVE, 0);
+    if c >= 0 { panic(80); };
+}
+
+@test "module specifier import kind sorting tie break"() {
+    if module_specifier_compare_import_kind(1, 2) >= 0 { panic(90); };
+    if module_specifier_compare_import_kind(2, 1) <= 0 { panic(91); };
+    if module_specifier_compare_import_kind(2, 2) != 0 { panic(92); };
+}
+
+@test "module specifier fix sort compares fix kind first"() {
+    let rel = "./local";
+    let bare = "pkg";
+    let a = module_specifier_candidate(STR_PTR(rel), STR_LEN(rel), SPECIFIER_RELATIVE);
+    let b = module_specifier_candidate(STR_PTR(bare), STR_LEN(bare), SPECIFIER_NODE_MODULES);
+    let summary = module_specifier_fix_sort_summary(AUTO_IMPORT_FIX_ADD_TO_EXISTING, AUTO_IMPORT_FIX_ADD_NEW, a, b, IMPORT_PREF_NON_RELATIVE, 0);
+    if summary.comparison >= 0 { panic(93); };
+    if summary.best != 1 { panic(94); };
+    if summary.fix_kind_comparison >= 0 { panic(95); };
+    if summary.module_comparison != 0 { panic(96); };
+    if summary.used_module_specifier_sort != false { panic(97); };
+}
+
+@test "module specifier fix sort falls through to non relative preference"() {
+    let rel = "./local";
+    let bare = "pkg";
+    let a = module_specifier_candidate(STR_PTR(rel), STR_LEN(rel), SPECIFIER_RELATIVE);
+    let b = module_specifier_candidate(STR_PTR(bare), STR_LEN(bare), SPECIFIER_NODE_MODULES);
+    let summary = module_specifier_fix_sort_summary(AUTO_IMPORT_FIX_ADD_NEW, AUTO_IMPORT_FIX_ADD_NEW, a, b, IMPORT_PREF_NON_RELATIVE, 0);
+    if summary.comparison <= 0 { panic(98); };
+    if summary.best != 2 { panic(99); };
+    if summary.fix_kind_comparison != 0 { panic(1000); };
+    if summary.module_comparison <= 0 { panic(1001); };
+    if summary.used_module_specifier_sort != true { panic(1002); };
+}
+
+@test "module specifier fix sort lexical tie break"() {
+    let later = "pkg/b";
+    let earlier = "pkg/a";
+    let a = module_specifier_candidate(STR_PTR(later), STR_LEN(later), SPECIFIER_NODE_MODULES);
+    let b = module_specifier_candidate(STR_PTR(earlier), STR_LEN(earlier), SPECIFIER_NODE_MODULES);
+    let summary = module_specifier_fix_sort_summary(AUTO_IMPORT_FIX_ADD_NEW, AUTO_IMPORT_FIX_ADD_NEW, a, b, IMPORT_PREF_SHORTEST, 0);
+    if summary.comparison <= 0 { panic(1003); };
+    if summary.best != 2 { panic(1004); };
+    if summary.used_module_specifier_sort != true { panic(1005); };
+}
+
+@test "module specifier fix sort import kind final tie break"() {
+    let spec = "pkg";
+    let a = module_specifier_candidate_full(STR_PTR(spec), STR_LEN(spec), SPECIFIER_NODE_MODULES, 2, false, STR_PTR(spec), STR_LEN(spec), STR_PTR(spec), STR_LEN(spec));
+    let b = module_specifier_candidate_full(STR_PTR(spec), STR_LEN(spec), SPECIFIER_NODE_MODULES, 1, false, STR_PTR(spec), STR_LEN(spec), STR_PTR(spec), STR_LEN(spec));
+    let summary = module_specifier_fix_sort_summary(AUTO_IMPORT_FIX_ADD_NEW, AUTO_IMPORT_FIX_ADD_NEW, a, b, IMPORT_PREF_SHORTEST, 0);
+    if summary.comparison <= 0 { panic(1006); };
+    if summary.best != 2 { panic(1007); };
+    if summary.module_comparison <= 0 { panic(1008); };
+}
+
+@test "node module path parts basic package"() {
+    let path = "/repo/node_modules/pkg/sub/file.ts";
+    let parts = module_specifier_get_node_module_path_parts(STR_PTR(path), STR_LEN(path));
+    if parts.present != true { panic(100); };
+    if parts.top_level_node_modules_index != 5 { panic(101); };
+    if parts.top_level_package_name_index != 19 { panic(102); };
+    if parts.package_root_index != 22 { panic(103); };
+    if parts.file_name_index != 27 { panic(104); };
+}
+
+@test "node module path parts scoped package"() {
+    let path = "/repo/node_modules/@scope/pkg/lib/index.d.ts";
+    let parts = module_specifier_get_node_module_path_parts(STR_PTR(path), STR_LEN(path));
+    let pkg = module_specifier_package_name_from_directory(STR_PTR(path), STR_LEN(path));
+    if parts.present != true { panic(110); };
+    if parts.top_level_package_name_index != 19 { panic(111); };
+    if parts.package_root_index != 29 { panic(112); };
+    if pkg.present != true { panic(113); };
+    if pkg.len != 10 { panic(114); };
+}
+
+@test "node module package name rejects hidden package"() {
+    let path = "/repo/node_modules/.cache/pkg/index.d.ts";
+    let pkg = module_specifier_package_name_from_directory(STR_PTR(path), STR_LEN(path));
+    if pkg.present != false { panic(120); };
+}
+
+@test "module specifier path scanner helpers"() {
+    let rel = "./pkg/foo/bar";
+    let bare = "pkg/foo";
+    let ignored = "/repo/node_modules/.cache/pkg/index.d.ts";
+    let clean = "/repo/node_modules/pkg/index.d.ts";
+    if module_specifier_count_path_components(STR_PTR(rel), STR_LEN(rel)) != 2 { panic(190); };
+    if module_specifier_path_is_relative(STR_PTR(rel), STR_LEN(rel)) != true { panic(191); };
+    if module_specifier_path_is_bare(STR_PTR(bare), STR_LEN(bare)) != true { panic(192); };
+    if module_specifier_ensure_non_module_name_len(STR_PTR(bare), STR_LEN(bare)) != STR_LEN(bare) + 2 { panic(193); };
+    if module_specifier_contains_node_modules(STR_PTR(clean), STR_LEN(clean)) != true { panic(194); };
+    if module_specifier_contains_ignored_path(STR_PTR(ignored), STR_LEN(ignored)) != true { panic(195); };
+    if module_specifier_contains_ignored_path(STR_PTR(clean), STR_LEN(clean)) != false { panic(196); };
+}
+
+@test "package imports key validation"() {
+    let plain = "pkg";
+    let hash = "#";
+    let slash = "#/";
+    let slash_child = "#/x";
+    let pattern = "#dep/*";
+    if module_specifier_imports_key_is_valid(STR_PTR(plain), STR_LEN(plain), true) != false { panic(240); };
+    if module_specifier_imports_key_is_valid(STR_PTR(hash), STR_LEN(hash), true) != false { panic(241); };
+    if module_specifier_imports_key_is_valid(STR_PTR(slash), STR_LEN(slash), true) != false { panic(242); };
+    if module_specifier_imports_key_is_valid(STR_PTR(slash_child), STR_LEN(slash_child), false) != false { panic(243); };
+    if module_specifier_imports_key_is_valid(STR_PTR(slash_child), STR_LEN(slash_child), true) != true { panic(244); };
+    if module_specifier_imports_key_is_valid(STR_PTR(pattern), STR_LEN(pattern), false) != true { panic(245); };
+}
+
+@test "imports entry disabled before package lookup"() {
+    let key = "#dep";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(false, true, true, true, true, true, 1, STR_PTR(key), STR_LEN(key), STR_LEN("#dep"), STR_PTR(empty), 0, 0, STR_PTR(empty), 0, 0);
+    if summary.matched != false { panic(5320); };
+    if summary.empty_reason != IMPORTS_ENTRY_EMPTY_RESOLVE_DISABLED { panic(5321); };
+    if summary.visited_count != 0 { panic(5322); };
+    if summary.prefer_ts_extension != true { panic(5323); };
+}
+
+@test "imports entry requires nearest package json"() {
+    let key = "#dep";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(true, false, true, true, true, false, 1, STR_PTR(key), STR_LEN(key), STR_LEN("#dep"), STR_PTR(empty), 0, 0, STR_PTR(empty), 0, 0);
+    if summary.matched != false { panic(5330); };
+    if summary.empty_reason != IMPORTS_ENTRY_EMPTY_NO_ANCESTOR_PACKAGE_JSON { panic(5331); };
+    if summary.visited_count != 0 { panic(5332); };
+}
+
+@test "imports entry requires package json info"() {
+    let key = "#dep";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(true, true, false, true, true, false, 1, STR_PTR(key), STR_LEN(key), STR_LEN("#dep"), STR_PTR(empty), 0, 0, STR_PTR(empty), 0, 0);
+    if summary.matched != false { panic(5333); };
+    if summary.empty_reason != IMPORTS_ENTRY_EMPTY_NO_PACKAGE_JSON_INFO { panic(5334); };
+    if summary.visited_count != 0 { panic(5335); };
+}
+
+@test "imports entry imports value must be object"() {
+    let key = "#dep";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(true, true, true, false, true, false, 1, STR_PTR(key), STR_LEN(key), STR_LEN("#dep"), STR_PTR(empty), 0, 0, STR_PTR(empty), 0, 0);
+    if summary.matched != false { panic(5340); };
+    if summary.empty_reason != IMPORTS_ENTRY_EMPTY_IMPORTS_NOT_OBJECT { panic(5341); };
+    if summary.visited_count != 0 { panic(5342); };
+}
+
+@test "imports entry skips invalid keys and selects valid exact"() {
+    let invalid = "pkg";
+    let valid = "#dep";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(true, true, true, true, true, false, 2, STR_PTR(invalid), STR_LEN(invalid), STR_LEN("ignored"), STR_PTR(valid), STR_LEN(valid), STR_LEN("#dep"), STR_PTR(empty), 0, 0);
+    if summary.matched != true { panic(5350); };
+    if summary.source != IMPORTS_ENTRY_SOURCE_ENTRY { panic(5351); };
+    if summary.selected_index != 1 { panic(5352); };
+    if summary.selected_mode != MATCHING_MODE_EXACT { panic(5353); };
+    if summary.skipped_invalid_count != 1 { panic(5354); };
+    if summary.visited_count != 1 { panic(5355); };
+    if summary.invalid_mixed_keys != true { panic(5356); };
+}
+
+@test "imports entry slash key is gated before later pattern"() {
+    let slash_key = "#/internal";
+    let pattern = "#dep/*";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(true, true, true, true, false, false, 2, STR_PTR(slash_key), STR_LEN(slash_key), STR_LEN("#/internal"), STR_PTR(pattern), STR_LEN(pattern), STR_LEN("#dep/foo"), STR_PTR(empty), 0, 0);
+    if summary.matched != true { panic(5360); };
+    if summary.selected_index != 1 { panic(5361); };
+    if summary.selected_mode != MATCHING_MODE_PATTERN { panic(5362); };
+    if summary.skipped_invalid_count != 1 { panic(5363); };
+    if summary.slash_imports_enabled != false { panic(5364); };
+    if summary.object_is_imports != true { panic(5365); };
+}
+
+@test "imports entry empty valid result continues to directory"() {
+    let first = "#dep";
+    let second = "#dir/";
+    let third = "#late";
+    let summary = module_specifier_imports_entry_summary(true, true, true, true, true, true, 3, STR_PTR(first), STR_LEN(first), 0, STR_PTR(second), STR_LEN(second), STR_LEN("#dir/foo"), STR_PTR(third), STR_LEN(third), STR_LEN("#late"));
+    if summary.matched != true { panic(5370); };
+    if summary.selected_index != 1 { panic(5371); };
+    if summary.selected_mode != MATCHING_MODE_DIRECTORY { panic(5372); };
+    if summary.visited_count != 2 { panic(5373); };
+    if summary.stopped_early != true { panic(5374); };
+    if summary.result_len != STR_LEN("#dir/foo") { panic(5375); };
+    if summary.prefer_ts_extension != true { panic(5376); };
+}
+
+@test "imports entry no valid match remains empty"() {
+    let condition = "default";
+    let empty = "";
+    let summary = module_specifier_imports_entry_summary(true, true, true, true, true, false, 1, STR_PTR(condition), STR_LEN(condition), STR_LEN("ignored"), STR_PTR(empty), 0, 0, STR_PTR(empty), 0, 0);
+    if summary.matched != false { panic(5380); };
+    if summary.empty_reason != IMPORTS_ENTRY_EMPTY_NO_MATCHING_ENTRY { panic(5381); };
+    if summary.skipped_invalid_count != 1 { panic(5382); };
+    if summary.condition_object != true { panic(5383); };
+    if summary.object_is_imports != false { panic(5384); };
+}
+
+@test "exports subpath key matching modes"() {
+    let exact_key = "./feature";
+    let exact_spec = "./feature";
+    let dir_key = "./utils/";
+    let dir_spec = "./utils/math/add";
+    let pattern_key = "./feature/*";
+    let pattern_spec = "./feature/a/b";
+    let exact = module_specifier_subpath_key_match(STR_PTR(exact_spec), STR_LEN(exact_spec), STR_PTR(exact_key), STR_LEN(exact_key));
+    if exact.matched != true { panic(250); };
+    if exact.mode != MATCHING_MODE_EXACT { panic(251); };
+    if module_specifier_subpath_key_mode(STR_PTR(dir_spec), STR_LEN(dir_spec), STR_PTR(dir_key), STR_LEN(dir_key)) != MATCHING_MODE_DIRECTORY { panic(252); };
+    let dir = module_specifier_subpath_key_match(STR_PTR(dir_spec), STR_LEN(dir_spec), STR_PTR(dir_key), STR_LEN(dir_key));
+    if dir.matched != true { panic(253); };
+    if dir.star_len != STR_LEN("math/add") { panic(254); };
+    let pattern = module_specifier_subpath_key_match(STR_PTR(pattern_spec), STR_LEN(pattern_spec), STR_PTR(pattern_key), STR_LEN(pattern_key));
+    if pattern.matched != true { panic(255); };
+    if pattern.mode != MATCHING_MODE_PATTERN { panic(256); };
+    if pattern.star_start != 10 { panic(257); };
+    if pattern.star_len != STR_LEN("a/b") { panic(258); };
+}
+
+@test "exports subpath key mismatch"() {
+    let spec = "./feature/a/b";
+    let exact_key = "./other";
+    let pattern_key = "./feature/*.js";
+    if module_specifier_subpath_key_matches(STR_PTR(spec), STR_LEN(spec), STR_PTR(exact_key), STR_LEN(exact_key)) != false { panic(260); };
+    if module_specifier_subpath_key_mode(STR_PTR(spec), STR_LEN(spec), STR_PTR(pattern_key), STR_LEN(pattern_key)) != -1 { panic(261); };
+}
+
+@test "paths pattern result length"() {
+    let candidate = "dist/foo/index";
+    let pattern = "dist/*";
+    let key = "@app/*";
+    let pathmatch = module_specifier_paths_pattern_match(STR_PTR(candidate), STR_LEN(candidate), STR_PTR(pattern), STR_LEN(pattern));
+    if pathmatch.matched != true { panic(270); };
+    if pathmatch.mode != MATCHING_MODE_PATTERN { panic(271); };
+    if pathmatch.star_len != STR_LEN("foo/index") { panic(272); };
+    if module_specifier_paths_key_result_len(STR_PTR(candidate), STR_LEN(candidate), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key)) != STR_LEN("@app/foo/index") { panic(273); };
+    if module_specifier_paths_key_result_len(STR_PTR("dist/foo"), STR_LEN("dist/foo"), STR_PTR("dist/foo"), STR_LEN("dist/foo"), STR_PTR("@app/foo"), STR_LEN("@app/foo")) != STR_LEN("@app/foo") { panic(274); };
+}
+
+@test "paths candidates pattern follows allowed ending order"() {
+    let relative = "dist/foo.d.ts";
+    let pattern = "dist/*";
+    let key = "@app/*";
+    let first = "dist/foo";
+    let second = "dist/foo.js";
+    let empty = "";
+    let summary = module_specifier_paths_candidates_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key), 2, STR_PTR(first), STR_LEN(first), ENDING_MINIMAL, true, STR_PTR(second), STR_LEN(second), ENDING_JS, true, STR_PTR(empty), 0, ENDING_INDEX, true);
+    if summary.matched != true { panic(275); };
+    if summary.selected_index != 0 { panic(276); };
+    if summary.selected_ending != ENDING_MINIMAL { panic(277); };
+    if summary.result_len != STR_LEN("@app/foo") { panic(278); };
+    if summary.matched_star_len != STR_LEN("foo") { panic(279); };
+}
+
+@test "paths candidates reject relative star and continue"() {
+    let relative = "dist/pkg/foo";
+    let pattern = "dist/*";
+    let key = "@app/*";
+    let bad = "dist/../foo";
+    let good = "dist/pkg/foo";
+    let empty = "";
+    let summary = module_specifier_paths_candidates_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key), 2, STR_PTR(bad), STR_LEN(bad), ENDING_MINIMAL, true, STR_PTR(good), STR_LEN(good), ENDING_JS, true, STR_PTR(empty), 0, ENDING_INDEX, true);
+    if summary.matched != true { panic(3280); };
+    if summary.rejected_relative_star != true { panic(3281); };
+    if summary.selected_index != 1 { panic(3282); };
+    if summary.result_len != STR_LEN("@app/pkg/foo") { panic(3283); };
+}
+
+@test "paths candidates pattern extension appends filename fallback"() {
+    let relative = "dist/haha.d.ts";
+    let pattern = "dist/*.d.ts";
+    let key = "@app/*";
+    let first = "dist/haha";
+    let second = "dist/haha.js";
+    let empty = "";
+    let summary = module_specifier_paths_candidates_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key), 2, STR_PTR(first), STR_LEN(first), ENDING_MINIMAL, true, STR_PTR(second), STR_LEN(second), ENDING_JS, true, STR_PTR(empty), 0, ENDING_INDEX, true);
+    if summary.matched != true { panic(3290); };
+    if summary.appended_filename_candidate != true { panic(3291); };
+    if summary.used_filename_candidate != true { panic(3292); };
+    if summary.selected_index != 2 { panic(3293); };
+    if summary.result_len != STR_LEN("@app/haha") { panic(3294); };
+}
+
+@test "paths candidates pattern extension keeps earlier candidate before filename"() {
+    let relative = "dist/wow.js.js";
+    let pattern = "dist/*.js";
+    let key = "@app/*";
+    let first = "dist/wow.js";
+    let second = "dist/wow.js.js";
+    let empty = "";
+    let summary = module_specifier_paths_candidates_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key), 2, STR_PTR(first), STR_LEN(first), ENDING_MINIMAL, true, STR_PTR(second), STR_LEN(second), ENDING_JS, true, STR_PTR(empty), 0, ENDING_INDEX, true);
+    if summary.matched != true { panic(3300); };
+    if summary.appended_filename_candidate != true { panic(3301); };
+    if summary.used_filename_candidate != false { panic(3302); };
+    if summary.selected_index != 0 { panic(3303); };
+    if summary.result_len != STR_LEN("@app/wow") { panic(3304); };
+}
+
+@test "paths candidates non pattern non minimal exact does not validate"() {
+    let pattern = "dist/foo.js";
+    let key = "@app/foo";
+    let empty = "";
+    let candidate = "dist/foo.js";
+    let summary = module_specifier_paths_candidates_summary(STR_PTR(candidate), STR_LEN(candidate), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key), 1, STR_PTR(candidate), STR_LEN(candidate), ENDING_JS, false, STR_PTR(empty), 0, ENDING_MINIMAL, true, STR_PTR(empty), 0, ENDING_INDEX, true);
+    if summary.matched != true { panic(3310); };
+    if summary.selected_ending != ENDING_JS { panic(3311); };
+    if summary.result_len != STR_LEN(key) { panic(3312); };
+    if summary.minimal_exact_rejected != false { panic(3313); };
+}
+
+@test "paths candidates non pattern minimal exact requires validate"() {
+    let pattern = "dist/foo";
+    let key = "@app/foo";
+    let empty = "";
+    let candidate = "dist/foo";
+    let summary = module_specifier_paths_candidates_summary(STR_PTR(candidate), STR_LEN(candidate), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(key), STR_LEN(key), 1, STR_PTR(candidate), STR_LEN(candidate), ENDING_MINIMAL, false, STR_PTR(empty), 0, ENDING_JS, true, STR_PTR(empty), 0, ENDING_INDEX, true);
+    if summary.matched != false { panic(3320); };
+    if summary.minimal_exact_rejected != true { panic(3321); };
+    if summary.selected_index != -1 { panic(3322); };
+}
+
+@test "target path summary exact"() {
+    let target = "/pkg/src/index.js";
+    let package_name = "pkg";
+    let summary = module_specifier_target_path_summary(STR_PTR(target), STR_LEN(target), STR_PTR(target), STR_LEN(target), STR_PTR(package_name), STR_LEN(package_name), MATCHING_MODE_EXACT);
+    if summary.matched != true { panic(280); };
+    if summary.mode != MATCHING_MODE_EXACT { panic(281); };
+    if summary.output_len != STR_LEN(package_name) { panic(282); };
+    if summary.replacement_len != 0 { panic(283); };
+    if summary.needs_separator != false { panic(284); };
+}
+
+@test "target path summary directory fragment"() {
+    let target = "/pkg/src/utils/math/add.js";
+    let target_dir = "/pkg/src/utils/";
+    let package_prefix = "pkg/utils/";
+    let summary = module_specifier_target_path_summary(STR_PTR(target), STR_LEN(target), STR_PTR(target_dir), STR_LEN(target_dir), STR_PTR(package_prefix), STR_LEN(package_prefix), MATCHING_MODE_DIRECTORY);
+    if summary.matched != true { panic(290); };
+    if summary.mode != MATCHING_MODE_DIRECTORY { panic(291); };
+    if summary.replacement_len != STR_LEN("math/add.js") { panic(292); };
+    if summary.output_len != STR_LEN("pkg/utils/math/add.js") { panic(293); };
+    if summary.needs_separator != false { panic(294); };
+    let package_no_slash = "pkg/utils";
+    let joined = module_specifier_target_path_summary(STR_PTR(target), STR_LEN(target), STR_PTR(target_dir), STR_LEN(target_dir), STR_PTR(package_no_slash), STR_LEN(package_no_slash), MATCHING_MODE_DIRECTORY);
+    if joined.needs_separator != true { panic(295); };
+    if joined.output_len != STR_LEN("pkg/utils/math/add.js") { panic(296); };
+}
+
+@test "target path summary pattern replacement"() {
+    let target = "/pkg/src/feature/a/b.js";
+    let target_pattern = "/pkg/src/feature/*.js";
+    let package_pattern = "pkg/feature/*";
+    let summary = module_specifier_target_path_summary(STR_PTR(target), STR_LEN(target), STR_PTR(target_pattern), STR_LEN(target_pattern), STR_PTR(package_pattern), STR_LEN(package_pattern), MATCHING_MODE_PATTERN);
+    if summary.matched != true { panic(300); };
+    if summary.mode != MATCHING_MODE_PATTERN { panic(301); };
+    if summary.replacement_len != STR_LEN("a/b") { panic(302); };
+    if summary.output_len != STR_LEN("pkg/feature/a/b") { panic(303); };
+    if summary.target_star_index != STR_LEN("/pkg/src/feature/") { panic(304); };
+    if summary.package_star_index != STR_LEN("pkg/feature/") { panic(305); };
+}
+
+@test "target resolution exact prefers js extension match"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let empty = "";
+    let pattern = "/pkg/src/foo.js";
+    let package_name = "pkg/foo";
+    let summary = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_name), STR_LEN(package_name), MATCHING_MODE_EXACT, false, false, true);
+    if summary.matched != true { panic(306); };
+    if summary.match_source != TARGET_RESOLUTION_SOURCE_JS_EXTENSION { panic(307); };
+    if summary.output_len != STR_LEN(package_name) { panic(308); };
+    if summary.tried_js_extension != true { panic(309); };
+    if summary.tried_ts_source != false { panic(3100); };
+}
+
+@test "target resolution directory prefer ts extension checks source first"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let empty = "";
+    let pattern = "/pkg/src/";
+    let package_prefix = "pkg/src";
+    let summary = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_prefix), STR_LEN(package_prefix), MATCHING_MODE_DIRECTORY, false, true, true);
+    if summary.matched != true { panic(3110); };
+    if summary.match_source != TARGET_RESOLUTION_SOURCE_TS_SOURCE { panic(3111); };
+    if summary.output_len != STR_LEN("pkg/src/foo.ts") { panic(3112); };
+    if summary.tried_ts_source != true { panic(3113); };
+    if summary.tried_js_extension != false { panic(3114); };
+}
+
+@test "target resolution directory without ts preference checks js extension first"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let empty = "";
+    let pattern = "/pkg/src/";
+    let package_prefix = "pkg/src";
+    let summary = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_prefix), STR_LEN(package_prefix), MATCHING_MODE_DIRECTORY, false, false, true);
+    if summary.matched != true { panic(3120); };
+    if summary.match_source != TARGET_RESOLUTION_SOURCE_JS_EXTENSION { panic(3121); };
+    if summary.output_len != STR_LEN("pkg/src/foo.js") { panic(3122); };
+    if summary.tried_ts_source != false { panic(3123); };
+    if summary.tried_js_extension != true { panic(3124); };
+}
+
+@test "target resolution imports pattern uses output before declaration"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let output = "/pkg/dist/foo.js";
+    let declaration = "/pkg/types/foo.d.ts";
+    let pattern = "/pkg/dist/*.js";
+    let package_pattern = "#build/*";
+    let summary = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(output), STR_LEN(output), STR_PTR(declaration), STR_LEN(declaration), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_pattern), STR_LEN(package_pattern), MATCHING_MODE_PATTERN, true, true, true);
+    if summary.matched != true { panic(3130); };
+    if summary.match_source != TARGET_RESOLUTION_SOURCE_IMPORTS_OUTPUT { panic(3131); };
+    if summary.output_len != STR_LEN("#build/foo") { panic(3132); };
+    if summary.replacement_len != STR_LEN("foo") { panic(3133); };
+    if summary.tried_imports_output != true { panic(3134); };
+    if summary.tried_imports_declaration != false { panic(3135); };
+}
+
+@test "target resolution exact declaration keeps package name"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let output = "/pkg/dist/foo.js";
+    let declaration = "/pkg/types/foo.d.ts";
+    let pattern = "/pkg/types/foo.d.ts";
+    let package_name = "#internal/foo";
+    let summary = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(output), STR_LEN(output), STR_PTR(declaration), STR_LEN(declaration), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_name), STR_LEN(package_name), MATCHING_MODE_EXACT, true, true, true);
+    if summary.matched != true { panic(3136); };
+    if summary.match_source != TARGET_RESOLUTION_SOURCE_IMPORTS_DECLARATION { panic(3137); };
+    if summary.output_len != STR_LEN(package_name) { panic(3138); };
+    if summary.changed_declaration_extension != false { panic(3139); };
+}
+
+@test "target resolution imports declaration maps declaration extension"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let output = "/pkg/dist/foo.js";
+    let declaration = "/pkg/types/foo.d.ts";
+    let pattern = "/pkg/types/";
+    let package_prefix = "#internal";
+    let summary = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(output), STR_LEN(output), STR_PTR(declaration), STR_LEN(declaration), STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_prefix), STR_LEN(package_prefix), MATCHING_MODE_DIRECTORY, true, true, true);
+    if summary.matched != true { panic(3140); };
+    if summary.match_source != TARGET_RESOLUTION_SOURCE_IMPORTS_DECLARATION { panic(3141); };
+    if summary.output_len != STR_LEN("#internal/foo.js") { panic(3142); };
+    if summary.replacement_len != STR_LEN("foo.d.ts") { panic(3143); };
+    if summary.changed_declaration_extension != true { panic(3144); };
+    if summary.tried_imports_output != true { panic(3145); };
+    if summary.tried_imports_declaration != true { panic(3146); };
+}
+
+@test "exports traversal array stops at first non empty result"() {
+    let summary = module_specifier_exports_array_traversal_summary(3, 0, STR_LEN("pkg/sub"), STR_LEN("pkg/other"));
+    if summary.matched != true { panic(3150); };
+    if summary.match_source != TARGET_TRAVERSAL_SOURCE_ARRAY_ELEMENT { panic(3151); };
+    if summary.selected_index != 1 { panic(3152); };
+    if summary.visited_count != 2 { panic(3153); };
+    if summary.skipped_count != 1 { panic(3154); };
+    if summary.result_len != STR_LEN("pkg/sub") { panic(3155); };
+    if summary.stopped_early != true { panic(3156); };
+}
+
+@test "exports traversal array all empty visits available entries"() {
+    let summary = module_specifier_exports_array_traversal_summary(2, 0, 0, STR_LEN("unused"));
+    if summary.matched != false { panic(3160); };
+    if summary.selected_index != -1 { panic(3161); };
+    if summary.visited_count != 2 { panic(3162); };
+    if summary.skipped_count != 2 { panic(3163); };
+    if summary.stopped_early != false { panic(3164); };
+}
+
+@test "exports traversal object skips unmatched before default"() {
+    let browser = "browser";
+    let def = "default";
+    let empty = "";
+    let summary = module_specifier_exports_object_traversal_summary(2, STR_PTR(browser), STR_LEN(browser), STR_LEN("browser-result"), false, STR_PTR(def), STR_LEN(def), STR_LEN("pkg/default"), false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    if summary.matched != true { panic(3170); };
+    if summary.match_source != TARGET_TRAVERSAL_SOURCE_CONDITION_DEFAULT { panic(3171); };
+    if summary.selected_index != 1 { panic(3172); };
+    if summary.skipped_count != 1 { panic(3173); };
+    if summary.condition_matched_count != 1 { panic(3174); };
+    if summary.result_len != STR_LEN("pkg/default") { panic(3175); };
+}
+
+@test "exports traversal object direct condition wins in order"() {
+    let import_key = "import";
+    let def = "default";
+    let empty = "";
+    let condition = "import";
+    let summary = module_specifier_exports_object_traversal_summary(2, STR_PTR(import_key), STR_LEN(import_key), STR_LEN("pkg/import"), false, STR_PTR(def), STR_LEN(def), STR_LEN("pkg/default"), false, STR_PTR(empty), 0, 0, false, STR_PTR(condition), STR_LEN(condition), false);
+    if summary.matched != true { panic(3180); };
+    if summary.match_source != TARGET_TRAVERSAL_SOURCE_CONDITION_DIRECT { panic(3181); };
+    if summary.selected_index != 0 { panic(3182); };
+    if summary.visited_count != 1 { panic(3183); };
+    if summary.stopped_early != true { panic(3184); };
+}
+
+@test "exports traversal object empty matching condition continues"() {
+    let import_key = "import";
+    let def = "default";
+    let empty = "";
+    let condition = "import";
+    let summary = module_specifier_exports_object_traversal_summary(2, STR_PTR(import_key), STR_LEN(import_key), 0, false, STR_PTR(def), STR_LEN(def), STR_LEN("pkg/default"), false, STR_PTR(empty), 0, 0, false, STR_PTR(condition), STR_LEN(condition), false);
+    if summary.matched != true { panic(3190); };
+    if summary.match_source != TARGET_TRAVERSAL_SOURCE_CONDITION_DEFAULT { panic(3191); };
+    if summary.condition_matched_count != 2 { panic(3192); };
+    if summary.selected_index != 1 { panic(3193); };
+    if summary.skipped_count != 0 { panic(3194); };
+}
+
+@test "exports traversal object versioned types requires types condition"() {
+    let versioned = "types@>=5.0";
+    let empty = "";
+    let no_types = module_specifier_exports_object_traversal_summary(1, STR_PTR(versioned), STR_LEN(versioned), STR_LEN("pkg/types"), true, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    if no_types.matched != false { panic(3200); };
+    if no_types.skipped_count != 1 { panic(3201); };
+    let with_types = module_specifier_exports_object_traversal_summary(1, STR_PTR(versioned), STR_LEN(versioned), STR_LEN("pkg/types"), true, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, true);
+    if with_types.matched != true { panic(3202); };
+    if with_types.match_source != TARGET_TRAVERSAL_SOURCE_CONDITION_VERSIONED_TYPES { panic(3203); };
+    if with_types.result_len != STR_LEN("pkg/types") { panic(3204); };
+}
+
+@test "exports imports value primitive and null are invisible"() {
+    let empty = "";
+    let string_target = module_specifier_target_resolution_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, MATCHING_MODE_EXACT, false, false, false);
+    let array_traversal = module_specifier_exports_array_traversal_summary(0, 0, 0, 0);
+    let object_traversal = module_specifier_exports_object_traversal_summary(0, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    let missing = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_NOT_PRESENT, MATCHING_MODE_EXACT, false, false, string_target, array_traversal, object_traversal);
+    if missing.matched != false { panic(5390); };
+    if missing.primitive_invisible != false { panic(5391); };
+    let null_value = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_NULL, MATCHING_MODE_EXACT, false, false, string_target, array_traversal, object_traversal);
+    if null_value.matched != false { panic(5392); };
+    if null_value.primitive_invisible != false { panic(5393); };
+    let number_value = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_NUMBER, MATCHING_MODE_EXACT, false, false, string_target, array_traversal, object_traversal);
+    if number_value.matched != false { panic(5394); };
+    if number_value.primitive_invisible != true { panic(5395); };
+}
+
+@test "exports imports value string uses target resolution hit"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let empty = "";
+    let pattern = "/pkg/src/foo.js";
+    let package_name = "pkg/foo";
+    let string_target = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_name), STR_LEN(package_name), MATCHING_MODE_EXACT, false, false, true);
+    let array_traversal = module_specifier_exports_array_traversal_summary(0, 0, 0, 0);
+    let object_traversal = module_specifier_exports_object_traversal_summary(0, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    let summary = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_STRING, MATCHING_MODE_EXACT, false, false, string_target, array_traversal, object_traversal);
+    if summary.matched != true { panic(5400); };
+    if summary.source != EXPORTS_OR_IMPORTS_VALUE_SOURCE_STRING_TARGET { panic(5401); };
+    if summary.result_len != STR_LEN(package_name) { panic(5402); };
+    if summary.target_match_source != TARGET_RESOLUTION_SOURCE_JS_EXTENSION { panic(5403); };
+    if summary.selected_index != -1 { panic(5404); };
+}
+
+@test "exports imports value string miss remains empty"() {
+    let target = "/pkg/src/foo.ts";
+    let swapped = "/pkg/src/foo.js";
+    let empty = "";
+    let pattern = "/pkg/src/bar.js";
+    let package_name = "pkg/foo";
+    let string_target = module_specifier_target_resolution_summary(STR_PTR(target), STR_LEN(target), STR_PTR(swapped), STR_LEN(swapped), STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(pattern), STR_LEN(pattern), STR_PTR(package_name), STR_LEN(package_name), MATCHING_MODE_EXACT, true, true, true);
+    let array_traversal = module_specifier_exports_array_traversal_summary(0, 0, 0, 0);
+    let object_traversal = module_specifier_exports_object_traversal_summary(0, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    let summary = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_STRING, MATCHING_MODE_EXACT, true, true, string_target, array_traversal, object_traversal);
+    if summary.matched != false { panic(5410); };
+    if summary.source != EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE { panic(5411); };
+    if summary.target_match_source != TARGET_RESOLUTION_SOURCE_NONE { panic(5412); };
+    if summary.is_imports != true { panic(5413); };
+    if summary.prefer_ts_extension != true { panic(5414); };
+}
+
+@test "exports imports value array uses recursive first hit"() {
+    let empty = "";
+    let string_target = module_specifier_target_resolution_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, MATCHING_MODE_EXACT, false, false, false);
+    let array_traversal = module_specifier_exports_array_traversal_summary(3, 0, STR_LEN("pkg/sub"), STR_LEN("pkg/late"));
+    let object_traversal = module_specifier_exports_object_traversal_summary(0, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    let summary = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_ARRAY, MATCHING_MODE_DIRECTORY, false, false, string_target, array_traversal, object_traversal);
+    if summary.matched != true { panic(5420); };
+    if summary.source != EXPORTS_OR_IMPORTS_VALUE_SOURCE_ARRAY { panic(5421); };
+    if summary.selected_index != 1 { panic(5422); };
+    if summary.visited_count != 2 { panic(5423); };
+    if summary.skipped_count != 1 { panic(5424); };
+    if summary.result_len != STR_LEN("pkg/sub") { panic(5425); };
+}
+
+@test "exports imports value object uses matching condition"() {
+    let browser = "browser";
+    let def = "default";
+    let empty = "";
+    let string_target = module_specifier_target_resolution_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, MATCHING_MODE_EXACT, false, false, false);
+    let array_traversal = module_specifier_exports_array_traversal_summary(0, 0, 0, 0);
+    let object_traversal = module_specifier_exports_object_traversal_summary(2, STR_PTR(browser), STR_LEN(browser), STR_LEN("ignored"), false, STR_PTR(def), STR_LEN(def), STR_LEN("pkg/default"), false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    let summary = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_OBJECT, MATCHING_MODE_EXACT, false, false, string_target, array_traversal, object_traversal);
+    if summary.matched != true { panic(5430); };
+    if summary.source != EXPORTS_OR_IMPORTS_VALUE_SOURCE_OBJECT { panic(5431); };
+    if summary.traversal_match_source != TARGET_TRAVERSAL_SOURCE_CONDITION_DEFAULT { panic(5432); };
+    if summary.selected_index != 1 { panic(5433); };
+    if summary.skipped_count != 1 { panic(5434); };
+}
+
+@test "exports imports value object no match preserves traversal counts"() {
+    let browser = "browser";
+    let types = "types@>=5.0";
+    let empty = "";
+    let string_target = module_specifier_target_resolution_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, STR_PTR(empty), 0, MATCHING_MODE_EXACT, false, false, false);
+    let array_traversal = module_specifier_exports_array_traversal_summary(0, 0, 0, 0);
+    let object_traversal = module_specifier_exports_object_traversal_summary(2, STR_PTR(browser), STR_LEN(browser), STR_LEN("ignored"), false, STR_PTR(types), STR_LEN(types), STR_LEN("ignored-types"), false, STR_PTR(empty), 0, 0, false, STR_PTR(empty), 0, false);
+    let summary = module_specifier_exports_or_imports_value_summary(JSON_VALUE_TYPE_OBJECT, MATCHING_MODE_EXACT, false, false, string_target, array_traversal, object_traversal);
+    if summary.matched != false { panic(5440); };
+    if summary.source != EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE { panic(5441); };
+    if summary.visited_count != 2 { panic(5442); };
+    if summary.skipped_count != 2 { panic(5443); };
+    if summary.condition_matched_count != 0 { panic(5444); };
+}
+
+@test "exports entry subpath map selects first matching subpath"() {
+    let first_key = "./miss";
+    let second_key = "./feature/*";
+    let empty = "";
+    let summary = module_specifier_exports_entry_summary(2, STR_PTR(first_key), STR_LEN(first_key), 0, STR_PTR(second_key), STR_LEN(second_key), STR_LEN("pkg/feature/foo"), STR_PTR(empty), 0, 0, 0);
+    if summary.matched != true { panic(5270); };
+    if summary.source != EXPORTS_ENTRY_SOURCE_SUBPATH { panic(5271); };
+    if summary.selected_index != 1 { panic(5272); };
+    if summary.selected_mode != MATCHING_MODE_PATTERN { panic(5273); };
+    if summary.visited_subpath_count != 2 { panic(5274); };
+    if summary.is_subpaths != true { panic(5275); };
+    if summary.result_len != STR_LEN("pkg/feature/foo") { panic(5276); };
+}
+
+@test "exports entry subpath map falls back to root exact after misses"() {
+    let first_key = "./miss";
+    let second_key = "./dir/";
+    let empty = "";
+    let summary = module_specifier_exports_entry_summary(2, STR_PTR(first_key), STR_LEN(first_key), 0, STR_PTR(second_key), STR_LEN(second_key), 0, STR_PTR(empty), 0, 0, STR_LEN("pkg"));
+    if summary.matched != true { panic(5280); };
+    if summary.source != EXPORTS_ENTRY_SOURCE_ROOT_EXACT { panic(5281); };
+    if summary.fallback_root_exact != true { panic(5282); };
+    if summary.visited_subpath_count != 2 { panic(5283); };
+    if summary.selected_mode != MATCHING_MODE_EXACT { panic(5284); };
+}
+
+@test "exports entry condition object uses root exact fallback"() {
+    let import_key = "import";
+    let default_key = "default";
+    let empty = "";
+    let summary = module_specifier_exports_entry_summary(2, STR_PTR(import_key), STR_LEN(import_key), STR_LEN("ignored/import"), STR_PTR(default_key), STR_LEN(default_key), STR_LEN("ignored/default"), STR_PTR(empty), 0, 0, STR_LEN("pkg/root"));
+    if summary.matched != true { panic(5290); };
+    if summary.source != EXPORTS_ENTRY_SOURCE_ROOT_EXACT { panic(5291); };
+    if summary.condition_object != true { panic(5292); };
+    if summary.is_subpaths != false { panic(5293); };
+    if summary.visited_subpath_count != 0 { panic(5294); };
+    if summary.result_len != STR_LEN("pkg/root") { panic(5295); };
+}
+
+@test "exports entry mixed invalid keys use root exact fallback"() {
+    let dot_key = "./feature";
+    let condition = "import";
+    let empty = "";
+    let summary = module_specifier_exports_entry_summary(2, STR_PTR(dot_key), STR_LEN(dot_key), STR_LEN("ignored/subpath"), STR_PTR(condition), STR_LEN(condition), STR_LEN("ignored/import"), STR_PTR(empty), 0, 0, STR_LEN("pkg/root"));
+    if summary.matched != true { panic(5300); };
+    if summary.source != EXPORTS_ENTRY_SOURCE_ROOT_EXACT { panic(5301); };
+    if summary.invalid_mixed_keys != true { panic(5302); };
+    if summary.is_subpaths != false { panic(5303); };
+    if summary.visited_subpath_count != 0 { panic(5304); };
+}
+
+@test "exports entry no root hit remains unmatched"() {
+    let import_key = "import";
+    let empty = "";
+    let summary = module_specifier_exports_entry_summary(1, STR_PTR(import_key), STR_LEN(import_key), 0, STR_PTR(empty), 0, 0, STR_PTR(empty), 0, 0, 0);
+    if summary.matched != false { panic(5310); };
+    if summary.source != EXPORTS_ENTRY_SOURCE_NONE { panic(5311); };
+    if summary.fallback_root_exact != true { panic(5312); };
+    if summary.condition_object != true { panic(5313); };
+}
+
+@test "package json directory summary no package index selects package root"() {
+    let path = "/repo/node_modules/pkg/index.d.ts";
+    let root = "/repo/node_modules/pkg";
+    let summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), true, false, false, false, 0, false, 0, false, 0, 0, 0, false, false, false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_NO_PACKAGE_JSON_INDEX { panic(3210); };
+    if summary.package_root_selected != true { panic(3211); };
+    if summary.package_root_len != STR_LEN(root) { panic(3212); };
+    if summary.module_file_len != STR_LEN(path) { panic(3213); };
+}
+
+@test "package json directory summary exports hit is verbatim"() {
+    let path = "/repo/node_modules/pkg/src/foo.d.ts";
+    let root = "/repo/node_modules/pkg";
+    let from_exports = "pkg/foo";
+    let summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, true, true, STR_LEN(from_exports), false, 0, false, 0, 0, 0, false, false, false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_EXPORTS_VERBATIM { panic(3220); };
+    if summary.verbatim_from_exports != true { panic(3221); };
+    if summary.module_file_len != STR_LEN(from_exports) { panic(3222); };
+    if summary.blocked_by_exports != false { panic(3223); };
+}
+
+@test "package json directory summary exports miss blocks node module name"() {
+    let path = "/repo/node_modules/pkg/src/private.d.ts";
+    let root = "/repo/node_modules/pkg";
+    let summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, true, true, 0, false, 0, false, 0, 0, 0, false, false, false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_EXPORTS_BLOCKED { panic(3230); };
+    if summary.blocked_by_exports != true { panic(3231); };
+    if summary.verbatim_from_exports != false { panic(3232); };
+}
+
+@test "package json directory summary types versions mapping rewrites module file"() {
+    let path = "/repo/node_modules/pkg/src/foo.d.ts";
+    let root = "/repo/node_modules/pkg";
+    let mapped = "ts5/foo.d.ts";
+    let summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, false, false, 0, true, STR_LEN(mapped), false, 0, 0, 0, false, false, false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_MAPPED { panic(3240); };
+    if summary.used_types_versions != true { panic(3241); };
+    if summary.module_file_len != STR_LEN(root) + 1 + STR_LEN(mapped) { panic(3242); };
+    if summary.maybe_blocked_by_types_versions != false { panic(3243); };
+}
+
+@test "package json directory summary types versions can block main"() {
+    let path = "/repo/node_modules/pkg/index.d.ts";
+    let root = "/repo/node_modules/pkg";
+    let summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, false, false, 0, true, 0, true, 0, STR_LEN("index.d.ts"), STR_LEN("index.js"), true, false, false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_BLOCKED_MAIN { panic(3250); };
+    if summary.maybe_blocked_by_types_versions != true { panic(3251); };
+    if summary.package_root_selected != false { panic(3252); };
+    if summary.main_field_source != PKG_MAIN_SOURCE_TYPES { panic(3253); };
+}
+
+@test "package json directory summary typings takes priority over types and main"() {
+    let path = "/repo/node_modules/pkg/typings.d.ts";
+    let root = "/repo/node_modules/pkg";
+    let summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, false, false, 0, false, 0, false, STR_LEN("typings.d.ts"), STR_LEN("types.d.ts"), STR_LEN("main.js"), true, false, false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_MAIN_ENTRY { panic(3260); };
+    if summary.main_field_source != PKG_MAIN_SOURCE_TYPINGS { panic(3261); };
+    if summary.package_root_selected != true { panic(3262); };
+}
+
+@test "package json directory summary type module disables deprecated directory main"() {
+    let path = "/repo/node_modules/pkg/lib/index.js";
+    let root = "/repo/node_modules/pkg";
+    let cjs_summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, false, false, 0, false, 0, false, 0, 0, STR_LEN("lib"), false, true, false);
+    if cjs_summary.source != PKG_DIR_ATTEMPT_SOURCE_DEPRECATED_DIRECTORY_MAIN_INDEX { panic(3270); };
+    if cjs_summary.deprecated_directory_main != true { panic(3271); };
+    let esm_summary = module_specifier_package_json_directory_summary(STR_LEN(path), STR_LEN(root), false, true, false, false, 0, false, 0, false, 0, 0, STR_LEN("lib"), false, true, true);
+    if esm_summary.source != PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK { panic(3272); };
+    if esm_summary.deprecated_directory_main != false { panic(3273); };
+    if esm_summary.package_root_selected != false { panic(3274); };
+}
+
+@test "node module directory loop blocked exports stops immediately"() {
+    let blocked = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_EXPORTS_BLOCKED, STR_LEN("pkg/private.d.ts"), 0, true, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let later_root = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_MAIN_ENTRY, STR_LEN("pkg/index.d.ts"), STR_LEN("pkg"), false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, true, false);
+    let empty = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, 0, 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let loop = module_specifier_node_module_directory_loop_summary(blocked, later_root, empty, 3, STR_LEN("pkg/private"));
+    if loop.source != NODE_MODULE_DIR_LOOP_SOURCE_BLOCKED_EXPORTS { panic(5220); };
+    if loop.attempt_count != 1 { panic(5221); };
+    if loop.blocked_by_exports != true { panic(5222); };
+    if loop.result_len != 0 { panic(5223); };
+}
+
+@test "node module directory loop verbatim exports returns module file"() {
+    let verbatim = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_EXPORTS_VERBATIM, STR_LEN("pkg/public"), 0, false, true, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let empty = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, 0, 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let loop = module_specifier_node_module_directory_loop_summary(verbatim, empty, empty, 3, STR_LEN("pkg/public"));
+    if loop.source != NODE_MODULE_DIR_LOOP_SOURCE_VERBATIM_EXPORTS { panic(5230); };
+    if loop.verbatim_from_exports != true { panic(5231); };
+    if loop.attempt_count != 1 { panic(5232); };
+    if loop.result_len != STR_LEN("pkg/public") { panic(5233); };
+}
+
+@test "node module directory loop second package root wins"() {
+    let first = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, STR_LEN("pkg/lib/index.d.ts"), 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let second = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_MAIN_ENTRY, STR_LEN("pkg/lib/index.d.ts"), STR_LEN("pkg/lib"), false, false, false, false, PKG_MAIN_SOURCE_MAIN, true, false);
+    let empty = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, 0, 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let loop = module_specifier_node_module_directory_loop_summary(first, second, empty, 3, STR_LEN("pkg/lib"));
+    if loop.source != NODE_MODULE_DIR_LOOP_SOURCE_PACKAGE_ROOT { panic(5240); };
+    if loop.attempt_count != 2 { panic(5241); };
+    if loop.package_root_selected != true { panic(5242); };
+    if loop.result_len != STR_LEN("pkg/lib") { panic(5243); };
+    if loop.remembered_module_file_len != STR_LEN("pkg/lib/index.d.ts") { panic(5244); };
+}
+
+@test "node module directory loop processed ending uses first module file"() {
+    let first = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, STR_LEN("pkg/lib/file.d.ts"), 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let second = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_MAPPED, STR_LEN("pkg/ts5/file.d.ts"), 0, false, false, false, true, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let third = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, STR_LEN("pkg/file.d.ts"), 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let loop = module_specifier_node_module_directory_loop_summary(first, second, third, 3, STR_LEN("pkg/lib/file"));
+    if loop.source != NODE_MODULE_DIR_LOOP_SOURCE_PROCESSED_ENDING { panic(5250); };
+    if loop.processed_ending_fallback != true { panic(5251); };
+    if loop.attempt_count != 3 { panic(5252); };
+    if loop.result_len != STR_LEN("pkg/lib/file") { panic(5253); };
+    if loop.remembered_module_file_len != STR_LEN("pkg/lib/file.d.ts") { panic(5254); };
+}
+
+@test "node module directory loop later blocked keeps first module file"() {
+    let first = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, STR_LEN("pkg/lib/private.d.ts"), 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let blocked = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_EXPORTS_BLOCKED, STR_LEN("pkg/private.d.ts"), 0, true, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let empty = module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, 0, 0, false, false, false, false, PKG_MAIN_SOURCE_DEFAULT_INDEX, false, false);
+    let loop = module_specifier_node_module_directory_loop_summary(first, blocked, empty, 3, STR_LEN("pkg/lib/private"));
+    if loop.source != NODE_MODULE_DIR_LOOP_SOURCE_BLOCKED_EXPORTS { panic(5260); };
+    if loop.attempt_count != 2 { panic(5261); };
+    if loop.blocked_by_exports != true { panic(5262); };
+    if loop.remembered_module_file_len != STR_LEN("pkg/lib/private.d.ts") { panic(5263); };
+}
+
+@test "local specifier choice prefers non relative"() {
+    let relative = "../lib/foo";
+    let non_relative = "lib/foo";
+    let choice = module_specifier_choose_local_specifier(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), IMPORT_PREF_NON_RELATIVE, false, false);
+    if choice.choice != LOCAL_CHOICE_NON_RELATIVE { panic(200); };
+    if choice.result_kind != SPECIFIER_PATHS { panic(201); };
+    if choice.chosen_len != STR_LEN(non_relative) { panic(202); };
+    if choice.relative_component_count != 2 { panic(203); };
+    if choice.non_relative_component_count != 1 { panic(204); };
+}
+
+@test "local specifier choice keeps shorter relative"() {
+    let relative = "./foo";
+    let non_relative = "base/foo/bar";
+    let choice = module_specifier_choose_local_specifier(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), IMPORT_PREF_SHORTEST, false, false);
+    if choice.choice != LOCAL_CHOICE_RELATIVE { panic(210); };
+    if choice.result_kind != SPECIFIER_RELATIVE { panic(211); };
+    if choice.chosen_len != STR_LEN(relative) { panic(212); };
+    if choice.relative_component_count != 0 { panic(213); };
+    if choice.non_relative_component_count != 2 { panic(214); };
+}
+
+@test "local options summary paths only without paths returns empty"() {
+    let empty = "";
+    let relative = "./foo";
+    let summary = module_specifier_local_options_summary(false, false, IMPORT_PREF_SHORTEST, true, 0, STR_PTR(empty), 0, STR_PTR(relative), STR_LEN(relative), true, STR_PTR(empty), 0, STR_PTR(empty), 0, false, false);
+    if summary.result_kind != SPECIFIER_NONE { panic(5000); };
+    if summary.source != LOCAL_OPTION_SOURCE_EMPTY { panic(5001); };
+    if summary.empty_reason != LOCAL_OPTION_EMPTY_PATHS_ONLY_NO_PATHS { panic(5002); };
+    if summary.used_fallback_relative != true { panic(5003); };
+    if summary.skipped_package_json_imports != true { panic(5004); };
+}
+
+@test "local options summary root dirs candidate wins fallback relative"() {
+    let empty = "";
+    let root_relative = "./shared/foo";
+    let fallback_relative = "../fallback/foo";
+    let summary = module_specifier_local_options_summary(false, false, IMPORT_PREF_SHORTEST, false, 1, STR_PTR(root_relative), STR_LEN(root_relative), STR_PTR(fallback_relative), STR_LEN(fallback_relative), true, STR_PTR(empty), 0, STR_PTR(empty), 0, false, false);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(5010); };
+    if summary.source != LOCAL_OPTION_SOURCE_RELATIVE { panic(5011); };
+    if summary.chosen_len != STR_LEN(root_relative) { panic(5012); };
+    if summary.root_dirs_attempted != true { panic(5013); };
+    if summary.used_root_dirs_relative != true { panic(5014); };
+    if summary.used_fallback_relative != false { panic(5015); };
+}
+
+@test "local options summary relative preference with paths only returns empty"() {
+    let empty = "";
+    let relative = "./foo";
+    let paths = "@app/foo";
+    let summary = module_specifier_local_options_summary(true, false, IMPORT_PREF_RELATIVE, true, 0, STR_PTR(empty), 0, STR_PTR(relative), STR_LEN(relative), true, STR_PTR(empty), 0, STR_PTR(paths), STR_LEN(paths), false, false);
+    if summary.result_kind != SPECIFIER_NONE { panic(5020); };
+    if summary.empty_reason != LOCAL_OPTION_EMPTY_PATHS_ONLY_RELATIVE_PREF { panic(5021); };
+    if summary.considered_paths != false { panic(5022); };
+    if summary.skipped_package_json_imports != true { panic(5023); };
+}
+
+@test "local options summary package json imports beats paths"() {
+    let empty = "";
+    let relative = "../pkg/foo";
+    let imports = "#pkg/foo";
+    let paths = "@app/foo";
+    let summary = module_specifier_local_options_summary(true, true, IMPORT_PREF_NON_RELATIVE, false, 0, STR_PTR(empty), 0, STR_PTR(relative), STR_LEN(relative), true, STR_PTR(imports), STR_LEN(imports), STR_PTR(paths), STR_LEN(paths), false, false);
+    if summary.result_kind != SPECIFIER_PATHS { panic(5030); };
+    if summary.source != LOCAL_OPTION_SOURCE_PACKAGE_JSON_IMPORTS { panic(5031); };
+    if summary.chosen_len != STR_LEN(imports) { panic(5032); };
+    if summary.considered_package_json_imports != true { panic(5033); };
+    if summary.considered_paths != false { panic(5034); };
+}
+
+@test "local options summary paths only skips package json imports"() {
+    let empty = "";
+    let relative = "../pkg/foo";
+    let imports = "#pkg/foo";
+    let paths = "@app/foo";
+    let summary = module_specifier_local_options_summary(true, true, IMPORT_PREF_NON_RELATIVE, true, 0, STR_PTR(empty), 0, STR_PTR(relative), STR_LEN(relative), true, STR_PTR(imports), STR_LEN(imports), STR_PTR(paths), STR_LEN(paths), false, false);
+    if summary.result_kind != SPECIFIER_PATHS { panic(5040); };
+    if summary.source != LOCAL_OPTION_SOURCE_PATHS { panic(5041); };
+    if summary.chosen_len != STR_LEN(paths) { panic(5042); };
+    if summary.considered_package_json_imports != false { panic(5043); };
+    if summary.skipped_package_json_imports != true { panic(5044); };
+    if summary.considered_paths != true { panic(5045); };
+}
+
+@test "local options summary paths only base url different volume returns empty"() {
+    let empty = "";
+    let relative = "../pkg/foo";
+    let paths = "@app/foo";
+    let summary = module_specifier_local_options_summary(true, true, IMPORT_PREF_SHORTEST, true, 0, STR_PTR(empty), 0, STR_PTR(relative), STR_LEN(relative), false, STR_PTR(empty), 0, STR_PTR(paths), STR_LEN(paths), false, false);
+    if summary.result_kind != SPECIFIER_NONE { panic(5050); };
+    if summary.source != LOCAL_OPTION_SOURCE_EMPTY { panic(5051); };
+    if summary.empty_reason != LOCAL_OPTION_EMPTY_PATHS_ONLY_BASE_URL { panic(5052); };
+    if summary.base_url_in_same_volume != false { panic(5053); };
+}
+
+@test "external non relative boundary falls back for relative candidate"() {
+    let relative = "../pkg/foo";
+    let non_relative = "./pkg/foo";
+    let summary = module_specifier_external_non_relative_boundary_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), LOCAL_OPTION_SOURCE_PATHS, false, false, true, false, false);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(5060); };
+    if summary.source != LOCAL_OPTION_SOURCE_RELATIVE { panic(5061); };
+    if summary.chose_non_relative != false { panic(5062); };
+    if summary.checked_project_boundary != false { panic(5063); };
+}
+
+@test "external non relative boundary exclusion wins before boundary"() {
+    let relative = "../pkg/foo";
+    let non_relative = "@pkg/foo";
+    let summary = module_specifier_external_non_relative_boundary_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), LOCAL_OPTION_SOURCE_PATHS, false, true, true, false, false);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(5070); };
+    if summary.chose_non_relative != false { panic(5071); };
+    if summary.checked_project_boundary != false { panic(5072); };
+}
+
+@test "external non relative boundary chooses non relative across project"() {
+    let relative = "../lib/foo";
+    let non_relative = "@lib/foo";
+    let summary = module_specifier_external_non_relative_boundary_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), LOCAL_OPTION_SOURCE_PATHS, false, false, true, false, true);
+    if summary.result_kind != SPECIFIER_PATHS { panic(5080); };
+    if summary.source != LOCAL_OPTION_SOURCE_PATHS { panic(5081); };
+    if summary.chosen_len != STR_LEN(non_relative) { panic(5082); };
+    if summary.crossed_project_boundary != true { panic(5083); };
+    if summary.checked_package_boundary != false { panic(5084); };
+}
+
+@test "external non relative boundary chooses package json imports across package"() {
+    let relative = "../pkg-b/foo";
+    let non_relative = "#pkg-b/foo";
+    let summary = module_specifier_external_non_relative_boundary_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), LOCAL_OPTION_SOURCE_PACKAGE_JSON_IMPORTS, false, false, true, true, false);
+    if summary.result_kind != SPECIFIER_PATHS { panic(5090); };
+    if summary.source != LOCAL_OPTION_SOURCE_PACKAGE_JSON_IMPORTS { panic(5091); };
+    if summary.chose_non_relative != true { panic(5092); };
+    if summary.crossed_project_boundary != false { panic(5093); };
+    if summary.crossed_package_boundary != true { panic(5094); };
+}
+
+@test "external non relative boundary keeps relative inside same package"() {
+    let relative = "./foo";
+    let non_relative = "@app/foo";
+    let summary = module_specifier_external_non_relative_boundary_summary(STR_PTR(relative), STR_LEN(relative), STR_PTR(non_relative), STR_LEN(non_relative), LOCAL_OPTION_SOURCE_PATHS, false, false, true, true, true);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(5100); };
+    if summary.source != LOCAL_OPTION_SOURCE_RELATIVE { panic(5101); };
+    if summary.checked_project_boundary != true { panic(5102); };
+    if summary.checked_package_boundary != true { panic(5103); };
+    if summary.crossed_package_boundary != false { panic(5104); };
+}
+
+@test "node module specifier info trims package root"() {
+    let path = "/repo/node_modules/pkg/index.d.ts";
+    let source = "/repo/src";
+    let info = module_specifier_try_node_module_specifier(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), ENDING_MINIMAL, false);
+    if info.present != true { panic(220); };
+    if info.specifier_len != 3 { panic(221); };
+    if info.package_name_len != 3 { panic(222); };
+    if info.is_package_root != true { panic(223); };
+    if info.ending_action != ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX { panic(224); };
+}
+
+@test "node module specifier info rejects inaccessible root"() {
+    let path = "/repo/node_modules/pkg/index.d.ts";
+    let source = "/other/src";
+    let info = module_specifier_try_node_module_specifier(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), ENDING_MINIMAL, false);
+    if info.present != false { panic(230); };
+}
+
+@test "node module specifier package name only unmangles types package"() {
+    let path = "/repo/node_modules/@types/foo/index.d.ts";
+    let source = "/repo/src";
+    let empty = "";
+    let info = module_specifier_try_node_module_specifier_summary(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), STR_PTR(empty), 0, ENDING_MINIMAL, true, false, false);
+    if info.present != true { panic(5110); };
+    if info.types_package != true { panic(5111); };
+    if info.raw_specifier_len != STR_LEN("@types/foo") { panic(5112); };
+    if info.specifier_len != STR_LEN("foo") { panic(5113); };
+    if info.package_name_len != STR_LEN("foo") { panic(5114); };
+}
+
+@test "node module specifier unmangles scoped types package length"() {
+    let path = "/repo/node_modules/@types/scope__pkg/index.d.ts";
+    let source = "/repo/src";
+    let empty = "";
+    let info = module_specifier_try_node_module_specifier_summary(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), STR_PTR(empty), 0, ENDING_MINIMAL, true, false, false);
+    if info.present != true { panic(5120); };
+    if info.types_package != true { panic(5121); };
+    if info.unmangled_scoped_package != true { panic(5122); };
+    if info.raw_specifier_len != STR_LEN("@types/scope__pkg") { panic(5123); };
+    if info.specifier_len != STR_LEN("@scope/pkg") { panic(5124); };
+    if info.package_name_len != STR_LEN("@scope/pkg") { panic(5125); };
+}
+
+@test "node module specifier rejects global typings cache prefix"() {
+    let path = "/repo/node_modules/pkg/index.d.ts";
+    let source = "/repo/src";
+    let global = "/repo/.cache/types";
+    let info = module_specifier_try_node_module_specifier_summary(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), STR_PTR(global), STR_LEN(global), ENDING_MINIMAL, false, false, false);
+    if info.present != false { panic(5130); };
+    if info.source_accessible != true { panic(5131); };
+    if info.blocked_by_global_typings_cache != true { panic(5132); };
+}
+
+@test "node module specifier rejects redirect non package root"() {
+    let path = "/repo/node_modules/pkg/lib/file.d.ts";
+    let source = "/repo/src";
+    let empty = "";
+    let info = module_specifier_try_node_module_specifier_summary(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), STR_PTR(empty), 0, ENDING_MINIMAL, false, true, false);
+    if info.present != false { panic(5140); };
+    if info.blocked_by_redirect != true { panic(5141); };
+    if info.raw_specifier_len != STR_LEN("pkg/lib/file") { panic(5142); };
+}
+
+@test "node module specifier accepts redirect package root"() {
+    let path = "/repo/node_modules/pkg/lib/file.d.ts";
+    let source = "/repo/src";
+    let empty = "";
+    let info = module_specifier_try_node_module_specifier_summary(STR_PTR(path), STR_LEN(path), STR_PTR(source), STR_LEN(source), STR_PTR(empty), 0, ENDING_MINIMAL, false, true, true);
+    if info.present != true { panic(5150); };
+    if info.blocked_by_redirect != false { panic(5151); };
+    if info.is_package_root != true { panic(5152); };
+}
+
+@test "entrypoint ending dts minimal trims index"() {
+    let spec = "pkg/index.d.ts";
+    let r = module_specifier_process_entrypoint_ending(STR_PTR(spec), STR_LEN(spec), ENTRYPOINT_ENDING_CHANGEABLE, ENDING_MINIMAL);
+    if r.action != ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX { panic(130); };
+    if r.output_len != 3 { panic(131); };
+    if r.trim_index != true { panic(132); };
+}
+
+@test "entrypoint ending dts index keeps basename"() {
+    let spec = "pkg/index.d.ts";
+    let r = module_specifier_process_entrypoint_ending(STR_PTR(spec), STR_LEN(spec), ENTRYPOINT_ENDING_CHANGEABLE, ENDING_INDEX);
+    if r.action != ENTRYPOINT_ACTION_DROP_EXTENSION { panic(140); };
+    if r.output_len != 9 { panic(141); };
+    if r.trim_index != false { panic(142); };
+}
+
+@test "entrypoint ending dmts minimal maps to mjs"() {
+    let spec = "pkg/foo.d.mts";
+    let r = module_specifier_process_entrypoint_ending(STR_PTR(spec), STR_LEN(spec), ENTRYPOINT_ENDING_CHANGEABLE, ENDING_MINIMAL);
+    if r.action != ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION { panic(150); };
+    if r.mapped_js_extension_len != 4 { panic(151); };
+    if r.output_len != STR_LEN("pkg/foo.mjs") { panic(152); };
+}
+
+@test "entrypoint ending ts js preference maps extension"() {
+    let spec = "pkg/foo.ts";
+    let r = module_specifier_process_entrypoint_ending(STR_PTR(spec), STR_LEN(spec), ENTRYPOINT_ENDING_CHANGEABLE, ENDING_JS);
+    if r.action != ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION { panic(160); };
+    if r.output_len != STR_LEN("pkg/foo.js") { panic(161); };
+}
+
+@test "entrypoint ending js minimal trims index"() {
+    let spec = "pkg/index.js";
+    let r = module_specifier_process_entrypoint_ending(STR_PTR(spec), STR_LEN(spec), ENTRYPOINT_ENDING_CHANGEABLE, ENDING_MINIMAL);
+    if r.action != ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX { panic(170); };
+    if r.output_len != 3 { panic(171); };
+}
+
+@test "entrypoint fixed keeps specifier"() {
+    let r = module_specifier_process_entrypoint_ending(STR_PTR("pkg/index.js"), STR_LEN("pkg/index.js"), ENTRYPOINT_ENDING_FIXED, ENDING_MINIMAL);
+    if r.action != ENTRYPOINT_ACTION_KEEP { panic(180); };
+    if r.output_len != 12 { panic(181); };
+}
+
+@test "generation summary reuses existing import"() {
+    let existing = "pkg";
+    let empty = "";
+    let summary = module_specifier_compute_single_path_summary(STR_PTR(existing), STR_LEN(existing), IMPORT_PREF_SHORTEST, false, false, false, 0, STR_PTR(empty), 0, false);
+    if summary.result_kind != SPECIFIER_NONE { panic(310); };
+    if summary.selected_len != STR_LEN(existing) { panic(311); };
+    if summary.candidate_count != 1 { panic(312); };
+    if summary.reused_existing != true { panic(313); };
+}
+
+@test "generation summary ignores relative existing for non relative preference"() {
+    let existing = "./foo";
+    let local = "@app/foo";
+    let summary = module_specifier_compute_single_path_summary(STR_PTR(existing), STR_LEN(existing), IMPORT_PREF_NON_RELATIVE, false, false, false, 0, STR_PTR(local), STR_LEN(local), false);
+    if summary.result_kind != SPECIFIER_PATHS { panic(320); };
+    if summary.selected_len != STR_LEN(local) { panic(321); };
+    if summary.paths_count != 1 { panic(322); };
+    if summary.ignored_existing_relative != true { panic(323); };
+    if summary.reused_existing != false { panic(324); };
+}
+
+@test "generation summary redirect bare node module stops early"() {
+    let empty = "";
+    let local = "@app/foo";
+    let summary = module_specifier_compute_single_path_summary(STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, true, true, true, STR_LEN("pkg"), STR_PTR(local), STR_LEN(local), false);
+    if summary.result_kind != SPECIFIER_NODE_MODULES { panic(330); };
+    if summary.selected_len != STR_LEN("pkg") { panic(331); };
+    if summary.candidate_count != 1 { panic(332); };
+    if summary.node_modules_count != 1 { panic(333); };
+    if summary.stopped_at_redirect_bare != true { panic(334); };
+}
+
+@test "generation summary paths bucket beats node modules"() {
+    let empty = "";
+    let local = "@app/foo";
+    let summary = module_specifier_compute_single_path_summary(STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, true, true, STR_LEN("pkg"), STR_PTR(local), STR_LEN(local), false);
+    if summary.result_kind != SPECIFIER_PATHS { panic(340); };
+    if summary.selected_len != STR_LEN(local) { panic(341); };
+    if summary.candidate_count != 2 { panic(342); };
+    if summary.paths_count != 1 { panic(343); };
+    if summary.node_modules_count != 1 { panic(344); };
+}
+
+@test "generation summary base url node modules local is relative bucket"() {
+    let empty = "";
+    let local = "base/node_modules/pkg/foo";
+    let summary = module_specifier_compute_single_path_summary(STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, false, false, 0, STR_PTR(local), STR_LEN(local), false);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(350); };
+    if summary.selected_len != STR_LEN(local) { panic(351); };
+    if summary.relative_count != 1 { panic(352); };
+    if summary.paths_count != 0 { panic(353); };
+}
+
+@test "generation summary withholds non portable relative"() {
+    let empty = "";
+    let local = "../pkg/foo";
+    let summary = module_specifier_compute_single_path_summary(STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, false, true, 0, STR_PTR(local), STR_LEN(local), false);
+    if summary.result_kind != SPECIFIER_NONE { panic(360); };
+    if summary.candidate_count != 0 { panic(361); };
+    if summary.relative_count != 0 { panic(362); };
+}
+
+@test "local bucket redirect goes to redirect paths"() {
+    let local = "@redirect/pkg";
+    let bucket = module_specifier_local_bucket_summary(STR_PTR(local), STR_LEN(local), true, false, false, false);
+    if bucket.admitted != true { panic(5160); };
+    if bucket.result_kind != SPECIFIER_REDIRECT { panic(5161); };
+    if bucket.is_redirect != true { panic(5162); };
+    if bucket.candidate_len != STR_LEN(local) { panic(5163); };
+}
+
+@test "local bucket bare paths candidate is paths"() {
+    let local = "@app/pkg";
+    let bucket = module_specifier_local_bucket_summary(STR_PTR(local), STR_LEN(local), false, false, false, false);
+    if bucket.admitted != true { panic(5170); };
+    if bucket.result_kind != SPECIFIER_PATHS { panic(5171); };
+    if bucket.is_bare != true { panic(5172); };
+    if bucket.demoted_node_modules_bare != false { panic(5173); };
+}
+
+@test "local bucket baseurl node modules bare is demoted relative"() {
+    let local = "base/node_modules/pkg/foo";
+    let bucket = module_specifier_local_bucket_summary(STR_PTR(local), STR_LEN(local), false, false, false, false);
+    if bucket.admitted != true { panic(5180); };
+    if bucket.result_kind != SPECIFIER_RELATIVE { panic(5181); };
+    if bucket.is_bare != true { panic(5182); };
+    if bucket.demoted_node_modules_bare != true { panic(5183); };
+}
+
+@test "local bucket withholds sibling relative when imported file has node modules path"() {
+    let local = "../real/pkg";
+    let bucket = module_specifier_local_bucket_summary(STR_PTR(local), STR_LEN(local), false, false, true, false);
+    if bucket.admitted != false { panic(5190); };
+    if bucket.result_kind != SPECIFIER_NONE { panic(5191); };
+    if bucket.withheld_non_portable_relative != true { panic(5192); };
+}
+
+@test "local bucket auto import admits otherwise withheld relative"() {
+    let local = "../real/pkg";
+    let bucket = module_specifier_local_bucket_summary(STR_PTR(local), STR_LEN(local), false, false, true, true);
+    if bucket.admitted != true { panic(5200); };
+    if bucket.result_kind != SPECIFIER_RELATIVE { panic(5201); };
+    if bucket.withheld_non_portable_relative != false { panic(5202); };
+}
+
+@test "local bucket node modules path admits relative despite global node modules flag"() {
+    let local = "../node_modules/pkg";
+    let bucket = module_specifier_local_bucket_summary(STR_PTR(local), STR_LEN(local), false, true, true, false);
+    if bucket.admitted != true { panic(5210); };
+    if bucket.result_kind != SPECIFIER_RELATIVE { panic(5211); };
+    if bucket.withheld_non_portable_relative != false { panic(5212); };
+}
+
+@test "generation summary two paths reuses later existing import"() {
+    let rel_existing = "./foo";
+    let bare_existing = "pkg/foo";
+    let empty = "";
+    let summary = module_specifier_compute_two_path_summary(STR_PTR(rel_existing), STR_LEN(rel_existing), STR_PTR(bare_existing), STR_LEN(bare_existing), IMPORT_PREF_NON_RELATIVE, false, false, 0, STR_PTR(empty), 0, false, false, 0, STR_PTR(empty), 0, false);
+    if summary.result_kind != SPECIFIER_NONE { panic(370); };
+    if summary.selected_len != STR_LEN(bare_existing) { panic(371); };
+    if summary.candidate_count != 1 { panic(372); };
+    if summary.reused_existing != true { panic(373); };
+    if summary.ignored_existing_relative != true { panic(374); };
+}
+
+@test "generation summary two paths uses global node modules relative rule"() {
+    let empty = "";
+    let real_local = "../real/pkg";
+    let nm_local = "../node_modules/pkg";
+    let summary = module_specifier_compute_two_path_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, false, 0, STR_PTR(real_local), STR_LEN(real_local), false, true, 0, STR_PTR(nm_local), STR_LEN(nm_local), false);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(380); };
+    if summary.selected_len != STR_LEN(nm_local) { panic(381); };
+    if summary.relative_count != 1 { panic(382); };
+    if summary.candidate_count != 1 { panic(383); };
+}
+
+@test "generation summary two paths paths bucket beats earlier node module"() {
+    let empty = "";
+    let no_local = "";
+    let path_local = "@app/foo";
+    let summary = module_specifier_compute_two_path_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, true, STR_LEN("pkg/foo"), STR_PTR(no_local), 0, false, false, 0, STR_PTR(path_local), STR_LEN(path_local), false);
+    if summary.result_kind != SPECIFIER_PATHS { panic(390); };
+    if summary.selected_len != STR_LEN(path_local) { panic(391); };
+    if summary.paths_count != 1 { panic(392); };
+    if summary.node_modules_count != 1 { panic(393); };
+    if summary.candidate_count != 2 { panic(394); };
+}
+
+@test "generation summary two paths keeps first relative candidate length"() {
+    let empty = "";
+    let first = "../a";
+    let second = "../longer/name";
+    let summary = module_specifier_compute_two_path_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, false, 0, STR_PTR(first), STR_LEN(first), false, false, 0, STR_PTR(second), STR_LEN(second), false);
+    if summary.result_kind != SPECIFIER_RELATIVE { panic(400); };
+    if summary.selected_len != STR_LEN(first) { panic(401); };
+    if summary.relative_count != 2 { panic(402); };
+    if summary.candidate_count != 2 { panic(403); };
+}
+
+@test "generation summary two paths redirect bare stop returns node modules"() {
+    let empty = "";
+    let path_local = "@app/foo";
+    let redirect_local = "@redirect/foo";
+    let summary = module_specifier_compute_two_path_summary(STR_PTR(empty), 0, STR_PTR(empty), 0, IMPORT_PREF_SHORTEST, false, false, 0, STR_PTR(path_local), STR_LEN(path_local), true, true, STR_LEN("pkg"), STR_PTR(redirect_local), STR_LEN(redirect_local), false);
+    if summary.result_kind != SPECIFIER_NODE_MODULES { panic(410); };
+    if summary.selected_len != STR_LEN("pkg") { panic(411); };
+    if summary.node_modules_count != 1 { panic(412); };
+    if summary.candidate_count != 1 { panic(413); };
+    if summary.stopped_at_redirect_bare != true { panic(414); };
+}

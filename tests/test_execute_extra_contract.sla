@@ -1,0 +1,153 @@
+@import "../members/execute/src/cli.sla"
+@import "sa_std/string.sa"
+
+@test "compile project from missing path fails"() {
+    let r = compile_project(STR_PTR("/definitely/missing/tsconfig.json"), STR_LEN("/definitely/missing/tsconfig.json"));
+    if r.exit_code != 1 { panic(42); };
+    if r.files_parsed != 0 { panic(43); };
+}
+
+@test "compile full parses and emits"() {
+    let text = "let x = 42;";
+    let r = compile_full(STR_PTR(text), STR_LEN(text));
+    if r.exit_code != 0 { panic(44); };
+    if r.files_parsed != 1 { panic(45); };
+}
+
+@test "dispatch sample parse counts nodes"() {
+    let r = dispatch_sample_parse();
+    if r.node_count < 1 { panic(46); };
+    if r.statement_count < 1 { panic(47); };
+}
+
+@test "dispatch lsp workspace symbol"() {
+    let r = dispatch_lsp_method(LSP_WORKSPACE_SYMBOL);
+    if r.status_tag != DISPATCH_OK { panic(48); };
+    if r.handler_tag != 15 { panic(49); };
+}
+
+@test "dispatch lsp workspace symbol resolve"() {
+    let r = dispatch_lsp_method(LSP_WORKSPACE_SYMBOL_RESOLVE);
+    if r.status_tag != DISPATCH_OK { panic(50); };
+    if r.handler_tag != 16 { panic(51); };
+}
+
+@test "dispatch lsp selection range"() {
+    let r = dispatch_lsp_method(LSP_SELECTION_RANGE);
+    if r.status_tag != DISPATCH_OK { panic(52); };
+    if r.handler_tag != 17 { panic(53); };
+}
+
+@test "dispatch lsp linked editing range"() {
+    let r = dispatch_lsp_method(LSP_LINKED_EDITING_RANGE);
+    if r.status_tag != DISPATCH_OK { panic(54); };
+    if r.handler_tag != 18 { panic(55); };
+}
+
+@test "dispatch lsp folding range"() {
+    let r = dispatch_lsp_method(LSP_FOLDING_RANGE);
+    if r.status_tag != DISPATCH_OK { panic(56); };
+    if r.handler_tag != 19 { panic(57); };
+}
+
+@test "dispatch lsp code lens"() {
+    let r = dispatch_lsp_method(LSP_CODE_LENS);
+    if r.status_tag != DISPATCH_OK { panic(58); };
+    if r.handler_tag != 20 { panic(59); };
+}
+
+@test "dispatch lsp code lens resolve"() {
+    let r = dispatch_lsp_method(LSP_CODE_LENS_RESOLVE);
+    if r.status_tag != DISPATCH_OK { panic(60); };
+    if r.handler_tag != 21 { panic(61); };
+}
+
+@test "dispatch lsp inlay hint"() {
+    let r = dispatch_lsp_method(LSP_INLAY_HINT);
+    if r.status_tag != DISPATCH_OK { panic(62); };
+    if r.handler_tag != 22 { panic(63); };
+}
+
+@test "dispatch lsp semantic tokens full"() {
+    let r = dispatch_lsp_method(LSP_SEMANTIC_TOKENS_FULL);
+    if r.status_tag != DISPATCH_OK { panic(64); };
+    if r.handler_tag != 23 { panic(65); };
+}
+
+@test "dispatch lsp semantic tokens range"() {
+    let r = dispatch_lsp_method(LSP_SEMANTIC_TOKENS_RANGE);
+    if r.status_tag != DISPATCH_OK { panic(66); };
+    if r.handler_tag != 24 { panic(67); };
+}
+
+@test "dispatch lsp rename"() {
+    let r = dispatch_lsp_method(LSP_RENAME);
+    if r.status_tag != DISPATCH_OK { panic(68); };
+    if r.handler_tag != 25 { panic(69); };
+}
+
+@test "dispatch lsp prepare rename"() {
+    let r = dispatch_lsp_method(LSP_PREPARE_RENAME);
+    if r.status_tag != DISPATCH_OK { panic(70); };
+    if r.handler_tag != 26 { panic(71); };
+}
+
+@test "dispatch lsp workspace will rename files"() {
+    let r = dispatch_lsp_method(LSP_WORKSPACE_WILL_RENAME_FILES);
+    if r.status_tag != DISPATCH_OK { panic(72); };
+    if r.handler_tag != 27 { panic(73); };
+}
+
+@test "dispatch lsp definition family"() {
+    let d = dispatch_lsp_method(LSP_DEFINITION);
+    if d.status_tag != DISPATCH_OK { panic(74); };
+    if d.handler_tag != 28 { panic(75); };
+    let t = dispatch_lsp_method(LSP_TYPE_DEFINITION);
+    if t.status_tag != DISPATCH_OK { panic(76); };
+    if t.handler_tag != 29 { panic(77); };
+    let s = dispatch_lsp_method(LSP_SOURCE_DEFINITION);
+    if s.status_tag != DISPATCH_OK { panic(78); };
+    if s.handler_tag != 30 { panic(79); };
+    let i = dispatch_lsp_method(LSP_IMPLEMENTATION);
+    if i.status_tag != DISPATCH_OK { panic(80); };
+    if i.handler_tag != 31 { panic(81); };
+}
+
+@test "dispatch lsp signature help"() {
+    let r = dispatch_lsp_method(LSP_SIGNATURE_HELP);
+    if r.status_tag != DISPATCH_OK { panic(82); };
+    if r.handler_tag != 32 { panic(83); };
+}
+
+@test "dispatch lsp hover"() {
+    let r = dispatch_lsp_method(LSP_HOVER);
+    if r.status_tag != DISPATCH_OK { panic(84); };
+    if r.handler_tag != 33 { panic(85); };
+}
+
+@test "dispatch lsp vs on auto insert"() {
+    let r = dispatch_lsp_method(LSP_VS_ON_AUTO_INSERT);
+    if r.status_tag != DISPATCH_OK { panic(86); };
+    if r.handler_tag != 34 { panic(87); };
+}
+
+@test "dispatch lsp references"() {
+    let r = dispatch_lsp_method(LSP_REFERENCES);
+    if r.status_tag != DISPATCH_OK { panic(88); };
+    if r.handler_tag != 35 { panic(89); };
+    let vs = dispatch_lsp_method(LSP_VS_REFERENCES);
+    if vs.status_tag != DISPATCH_OK { panic(94); };
+    if vs.handler_tag != 40 { panic(95); };
+}
+
+@test "dispatch lsp range formatting"() {
+    let r = dispatch_lsp_method(LSP_RANGE_FORMATTING);
+    if r.status_tag != DISPATCH_OK { panic(90); };
+    if r.handler_tag != 36 { panic(91); };
+}
+
+@test "dispatch lsp on type formatting"() {
+    let r = dispatch_lsp_method(LSP_ON_TYPE_FORMATTING);
+    if r.status_tag != DISPATCH_OK { panic(92); };
+    if r.handler_tag != 37 { panic(93); };
+}

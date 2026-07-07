@@ -1,0 +1,64 @@
+// Language service utility settings and helpers. Ported from tsgo/internal/ls/lsutil.
+
+const INDENT_STYLE_NONE: int = 0;
+const INDENT_STYLE_BLOCK: int = 1;
+const INDENT_STYLE_SMART: int = 2;
+
+const SEMICOLON_IGNORE: int = 0;
+const SEMICOLON_INSERT: int = 1;
+const SEMICOLON_REMOVE: int = 2;
+
+struct FormatCodeSettings {
+    base_indent_size: int,
+    indent_size: int,
+    tab_size: int,
+    convert_tabs_to_spaces: bool,
+    indent_style: int,
+    semicolons: int,
+    trim_trailing_whitespace: bool,
+}
+
+struct UserPreferences {
+    include_package_json_auto_imports: bool,
+    include_completions_for_module_exports: bool,
+    quote_preference: int,
+    import_module_specifier_preference: int,
+}
+
+fn lsutil_default_format_settings() -> FormatCodeSettings {
+    return FormatCodeSettings {
+        base_indent_size: 0,
+        indent_size: 4,
+        tab_size: 4,
+        convert_tabs_to_spaces: true,
+        indent_style: INDENT_STYLE_SMART,
+        semicolons: SEMICOLON_IGNORE,
+        trim_trailing_whitespace: true,
+    };
+}
+
+fn lsutil_format_from_lsp(tab_size: int, insert_spaces: bool) -> FormatCodeSettings {
+    let base = lsutil_default_format_settings();
+    return FormatCodeSettings {
+        base_indent_size: base.base_indent_size,
+        indent_size: tab_size,
+        tab_size: tab_size,
+        convert_tabs_to_spaces: insert_spaces,
+        indent_style: base.indent_style,
+        semicolons: base.semicolons,
+        trim_trailing_whitespace: base.trim_trailing_whitespace,
+    };
+}
+
+fn lsutil_default_user_preferences() -> UserPreferences {
+    return UserPreferences {
+        include_package_json_auto_imports: true,
+        include_completions_for_module_exports: true,
+        quote_preference: 0,
+        import_module_specifier_preference: 0,
+    };
+}
+
+fn lsutil_should_insert_semicolon(settings: FormatCodeSettings) -> bool {
+    return settings.semicolons == SEMICOLON_INSERT;
+}

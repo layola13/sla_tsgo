@@ -1,0 +1,44 @@
+@import "../members/cli/src/main.sla"
+
+@test "default entry dispatches cli mode"() {
+    let mode = report_mode(COMMAND_CLI);
+    if mode != MODE_COMPILE { panic(1); };
+}
+
+@test "lsp flag dispatches lsp mode"() {
+    let mode = report_mode(COMMAND_LSP);
+    if mode != MODE_LSP { panic(2); };
+}
+
+@test "api flag dispatches api mode"() {
+    let mode = report_mode(COMMAND_API);
+    if mode != MODE_API { panic(3); };
+}
+
+@test "build aliases dispatch build mode"() {
+    let mode = report_mode(COMMAND_BUILD);
+    if mode != MODE_BUILD { panic(4); };
+}
+
+@test "startup report exposes command tag"() {
+    let report = startup_report(COMMAND_API);
+    if report.command_tag != COMMAND_API { panic(8); };
+    if report.summary_tag != 400 { panic(9); };
+}
+
+@test "startup report shows compiler subsystems ready"() {
+    let report = startup_report(COMMAND_CLI);
+    if report.ready_subsystems != 3 { panic(5); };
+    if report.api_transport_tag != 1 { panic(6); };
+    if report.lsp_transport_tag != 10 { panic(7); };
+}
+
+@test "main entry returns success"() {
+    let code = main();
+    if code != 0 { panic(10); };
+}
+
+@test "report command returns decoded command"() {
+    if report_command(COMMAND_BUILD) != COMMAND_BUILD { panic(11); };
+    if report_command(COMMAND_API) != COMMAND_API { panic(12); };
+}

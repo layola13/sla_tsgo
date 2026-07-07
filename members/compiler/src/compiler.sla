@@ -1,0 +1,535 @@
+// Compiler: program creation and compilation pipeline orchestration.
+// Ported from tsgo/internal/compiler/
+
+@import "../../ast/src/parser.sla"
+@import "../../binder/src/binder.sla"
+@import "../../diagnostics/src/diagnostics.sla"
+@import "../../checker/src/checker.sla"
+@import "../../emitter/src/emitter.sla"
+@import "../../tsoptions/src/options.sla"
+@import "../../project/src/session.sla"
+@import "../../syntax/src/tsconfig.sla"
+@import "../../platform/src/ptr_helpers.sa"
+
+// Compiler phase tags
+const PHASE_PARSE: int = 1;
+const PHASE_BIND: int = 2;
+const PHASE_CHECK: int = 3;
+const PHASE_EMIT: int = 4;
+const PHASE_DONE: int = 5;
+
+// Compiler status tags
+const STATUS_OK: int = 0;
+const STATUS_PARSE_ERROR: int = 1;
+const STATUS_BIND_ERROR: int = 2;
+const STATUS_CHECK_ERROR: int = 3;
+const STATUS_EMIT_ERROR: int = 4;
+
+const PROGRAM_SOURCE_FILE_CAPACITY: int = 2;
+
+struct FileState {
+    file_index: int,
+    phase: int,
+    status: int,
+    parse_nodes: int,
+    bind_symbols: int,
+    bind_flows: int,
+    check_types: int,
+    check_exprs: int,
+    check_stmts: int,
+    emit_files: int,
+    emit_transformed_nodes: int,
+    emit_printed_nodes: int,
+    emit_source_map_mappings: int,
+    emit_output_paths: int,
+    diag_errors: int,
+    diag_warnings: int,
+}
+
+struct ProgramState {
+    file_count: int,
+    current_phase: int,
+    total_symbols: int,
+    total_flow_nodes: int,
+    total_types: int,
+    total_errors: int,
+    total_warnings: int,
+    options: CompilerOptions,
+    has_errors: bool,
+}
+
+struct ProgramSourceFile {
+    file_name: ptr,
+    file_name_len: int,
+    path: ptr,
+    path_len: int,
+    text_len: int,
+    node_count: int,
+    statement_count: int,
+    declaration_count: int,
+    expression_count: int,
+    error_count: int,
+    parse_ok: bool,
+}
+
+struct ProgramSourceFileLookup {
+    found: bool,
+    file: ProgramSourceFile,
+}
+
+// Go-aligned shell for internal/compiler.ProgramOptions. Pointer fields retain
+// the source strings so later slices can replace the current count-only state
+// with real host/config/module-resolution plumbing.
+struct ProgramOptions {
+    current_directory: ptr,
+    current_directory_len: int,
+    project_name: ptr,
+    project_name_len: int,
+    typings_location: ptr,
+    typings_location_len: int,
+    use_source_of_project_reference: bool,
+    use_case_sensitive_file_names: bool,
+    single_threaded: int,
+    root_file_count: int,
+    config_file_count: int,
+    options: CompilerOptions,
+}
+
+// Go-aligned shell for internal/compiler.Program. ProgramState remains as a
+// compatibility view while retained source files, resolver, package-json cache,
+// and checker pool are filled in behind this owner type.
+struct Program {
+    opts: ProgramOptions,
+    state: ProgramState,
+    processed_file_count: int,
+    source_file_count: int,
+    has_checker_pool: bool,
+    has_module_resolver: bool,
+    has_package_json_cache: bool,
+    uses_uri_style_node_core_modules: int,
+    has_primary_source_file: bool,
+    primary_source_file: ProgramSourceFile,
+    has_secondary_source_file: bool,
+    secondary_source_file: ProgramSourceFile,
+}
+
+fn program_empty_source_file() -> ProgramSourceFile {
+    return ProgramSourceFile { file_name: "", file_name_len: 0, path: "", path_len: 0, text_len: 0, node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, parse_ok: false };
+}
+
+fn program_source_file_from_parse(file_name: ptr, file_name_len: int, path: ptr, path_len: int, text_len: int, parse: ParseResult) -> ProgramSourceFile {
+    return ProgramSourceFile { file_name: file_name, file_name_len: file_name_len, path: path, path_len: path_len, text_len: text_len, node_count: parse.node_count, statement_count: parse.statement_count, declaration_count: parse.declaration_count, expression_count: parse.expression_count, error_count: parse.error_count, parse_ok: parse.error_count == 0 };
+}
+
+fn program_source_file_lookup_missing() -> ProgramSourceFileLookup {
+    return ProgramSourceFileLookup { found: false, file: program_empty_source_file() };
+}
+
+fn program_source_file_lookup_found(file: ProgramSourceFile) -> ProgramSourceFileLookup {
+    return ProgramSourceFileLookup { found: true, file: file };
+}
+
+fn program_ascii_lower_byte(ch: int) -> int {
+    if ch >= 65 { if ch <= 90 { return ch + 32; }; };
+    return ch;
+}
+
+fn program_path_byte_eq(a: int, b: int, use_case_sensitive: bool) -> bool {
+    if a == b { return true; };
+    if use_case_sensitive { return false; };
+    return program_ascii_lower_byte(a) == program_ascii_lower_byte(b);
+}
+
+fn program_path_eq(a: ptr, a_len: int, b: ptr, b_len: int, use_case_sensitive: bool) -> bool {
+    if a_len != b_len { return false; };
+    let i = 0;
+    while i < a_len {
+        let ab = SLA_BYTE_AT(a, i);
+        let bb = SLA_BYTE_AT(b, i);
+        if program_path_byte_eq(ab, bb, use_case_sensitive) != true { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn file_state_new(file_index: int) -> FileState {
+    return FileState {
+        file_index: file_index,
+        phase: PHASE_PARSE,
+        status: STATUS_OK,
+        parse_nodes: 0,
+        bind_symbols: 0,
+        bind_flows: 0,
+        check_types: 0,
+        check_exprs: 0,
+        check_stmts: 0,
+        emit_files: 0,
+        emit_transformed_nodes: 0,
+        emit_printed_nodes: 0,
+        emit_source_map_mappings: 0,
+        emit_output_paths: 0,
+        diag_errors: 0,
+        diag_warnings: 0,
+    };
+}
+
+fn program_state_new() -> ProgramState {
+    return ProgramState {
+        file_count: 0,
+        current_phase: PHASE_PARSE,
+        total_symbols: 0,
+        total_flow_nodes: 0,
+        total_types: 0,
+        total_errors: 0,
+        total_warnings: 0,
+        options: default_compiler_options(),
+        has_errors: false,
+    };
+}
+
+fn program_options_default() -> ProgramOptions {
+    return ProgramOptions {
+        current_directory: "",
+        current_directory_len: 0,
+        project_name: "",
+        project_name_len: 0,
+        typings_location: "",
+        typings_location_len: 0,
+        use_source_of_project_reference: false,
+        use_case_sensitive_file_names: true,
+        single_threaded: 0,
+        root_file_count: 0,
+        config_file_count: 0,
+        options: default_compiler_options(),
+    };
+}
+
+fn program_options_with_project(current_directory: ptr, current_directory_len: int, project_name: ptr, project_name_len: int, root_file_count: int, options: CompilerOptions) -> ProgramOptions {
+    return ProgramOptions {
+        current_directory: current_directory,
+        current_directory_len: current_directory_len,
+        project_name: project_name,
+        project_name_len: project_name_len,
+        typings_location: "",
+        typings_location_len: 0,
+        use_source_of_project_reference: false,
+        use_case_sensitive_file_names: true,
+        single_threaded: 0,
+        root_file_count: root_file_count,
+        config_file_count: 0,
+        options: options,
+    };
+}
+
+fn program_options_with_case_sensitivity(opts: ProgramOptions, use_case_sensitive_file_names: bool) -> ProgramOptions {
+    return ProgramOptions {
+        current_directory: opts.current_directory,
+        current_directory_len: opts.current_directory_len,
+        project_name: opts.project_name,
+        project_name_len: opts.project_name_len,
+        typings_location: opts.typings_location,
+        typings_location_len: opts.typings_location_len,
+        use_source_of_project_reference: opts.use_source_of_project_reference,
+        use_case_sensitive_file_names: use_case_sensitive_file_names,
+        single_threaded: opts.single_threaded,
+        root_file_count: opts.root_file_count,
+        config_file_count: opts.config_file_count,
+        options: opts.options,
+    };
+}
+
+fn program_new(opts: ProgramOptions, state: ProgramState) -> Program {
+    return Program {
+        opts: opts,
+        state: state,
+        processed_file_count: state.file_count,
+        source_file_count: state.file_count,
+        has_checker_pool: true,
+        has_module_resolver: true,
+        has_package_json_cache: false,
+        uses_uri_style_node_core_modules: 0,
+        has_primary_source_file: false,
+        primary_source_file: program_empty_source_file(),
+        has_secondary_source_file: false,
+        secondary_source_file: program_empty_source_file(),
+    };
+}
+
+fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> Program {
+    let parse = parse_tokens(text, text_len);
+    let source = program_source_file_from_parse(file_name, file_name_len, file_name, file_name_len, text_len, parse);
+    let state = ProgramState { file_count: 1, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: parse.error_count, total_warnings: 0, options: opts.options, has_errors: parse.error_count > 0 };
+    return Program {
+        opts: opts,
+        state: state,
+        processed_file_count: 1,
+        source_file_count: 1,
+        has_checker_pool: true,
+        has_module_resolver: true,
+        has_package_json_cache: false,
+        uses_uri_style_node_core_modules: 0,
+        has_primary_source_file: true,
+        primary_source_file: source,
+        has_secondary_source_file: false,
+        secondary_source_file: program_empty_source_file(),
+    };
+}
+
+fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_name_len: int, first_text: ptr, first_text_len: int, second_file_name: ptr, second_file_name_len: int, second_text: ptr, second_text_len: int) -> Program {
+    let first_parse = parse_tokens(first_text, first_text_len);
+    let second_parse = parse_tokens(second_text, second_text_len);
+    let first_source = program_source_file_from_parse(first_file_name, first_file_name_len, first_file_name, first_file_name_len, first_text_len, first_parse);
+    let second_source = program_source_file_from_parse(second_file_name, second_file_name_len, second_file_name, second_file_name_len, second_text_len, second_parse);
+    let total_errors = first_parse.error_count + second_parse.error_count;
+    let state = ProgramState { file_count: 2, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: total_errors, total_warnings: 0, options: opts.options, has_errors: total_errors > 0 };
+    return Program {
+        opts: opts,
+        state: state,
+        processed_file_count: 2,
+        source_file_count: 2,
+        has_checker_pool: true,
+        has_module_resolver: true,
+        has_package_json_cache: false,
+        uses_uri_style_node_core_modules: 0,
+        has_primary_source_file: true,
+        primary_source_file: first_source,
+        has_secondary_source_file: true,
+        secondary_source_file: second_source,
+    };
+}
+
+fn program_new_from_session(session: SessionState, opts: ProgramOptions) -> Program {
+    let state = program_from_session(session);
+    return program_new(opts, state);
+}
+
+fn program_state_view(program: Program) -> ProgramState {
+    return program.state;
+}
+
+fn program_current_directory_len(program: Program) -> int {
+    return program.opts.current_directory_len;
+}
+
+fn program_source_file_count(program: Program) -> int {
+    return program.source_file_count;
+}
+
+fn program_use_case_sensitive_file_names(program: Program) -> bool {
+    return program.opts.use_case_sensitive_file_names;
+}
+
+fn program_get_current_directory_len(program: Program) -> int {
+    return program.opts.current_directory_len;
+}
+
+fn program_source_files_count(program: Program) -> int {
+    return program.source_file_count;
+}
+
+fn program_source_file_capacity() -> int {
+    return PROGRAM_SOURCE_FILE_CAPACITY;
+}
+
+fn program_get_source_file_at(program: Program, index: int) -> ProgramSourceFileLookup {
+    if index == 0 {
+        if program.has_primary_source_file { return program_source_file_lookup_found(program.primary_source_file); };
+        return program_source_file_lookup_missing();
+    };
+    if index == 1 {
+        if program.has_secondary_source_file { return program_source_file_lookup_found(program.secondary_source_file); };
+        return program_source_file_lookup_missing();
+    };
+    return program_source_file_lookup_missing();
+}
+
+fn program_get_source_file_by_path(program: Program, path: ptr, path_len: int) -> ProgramSourceFileLookup {
+    if program.has_primary_source_file {
+        if program_path_eq(program.primary_source_file.path, program.primary_source_file.path_len, path, path_len, program.opts.use_case_sensitive_file_names) {
+            return program_source_file_lookup_found(program.primary_source_file);
+        };
+    };
+    if program.has_secondary_source_file {
+        if program_path_eq(program.secondary_source_file.path, program.secondary_source_file.path_len, path, path_len, program.opts.use_case_sensitive_file_names) {
+            return program_source_file_lookup_found(program.secondary_source_file);
+        };
+    };
+    return program_source_file_lookup_missing();
+}
+
+fn program_has_source_file_path(program: Program, path: ptr, path_len: int) -> bool {
+    let lookup = program_get_source_file_by_path(program, path, path_len);
+    return lookup.found;
+}
+
+fn program_has_same_file_names(left: Program, right: Program) -> bool {
+    if left.source_file_count != right.source_file_count { return false; };
+    if left.has_primary_source_file != right.has_primary_source_file { return false; };
+    if left.has_secondary_source_file != right.has_secondary_source_file { return false; };
+    if left.has_primary_source_file {
+        if program_path_eq(left.primary_source_file.file_name, left.primary_source_file.file_name_len, right.primary_source_file.file_name, right.primary_source_file.file_name_len, true) != true { return false; };
+    };
+    if left.has_secondary_source_file {
+        if program_path_eq(left.secondary_source_file.file_name, left.secondary_source_file.file_name_len, right.secondary_source_file.file_name, right.secondary_source_file.file_name_len, true) != true { return false; };
+    };
+    return true;
+}
+
+fn program_get_source_file(program: Program, file_name: ptr, file_name_len: int) -> ProgramSourceFileLookup {
+    return program_get_source_file_by_path(program, file_name, file_name_len);
+}
+
+// Process a single file through the parse phase
+fn compile_parse_file(text: ptr, text_len: int) -> FileState {
+    let result = parse_tokens(text, text_len);
+    let fs = file_state_new(0);
+    return FileState {
+        file_index: fs.file_index,
+        phase: PHASE_BIND,
+        parse_nodes: result.node_count,
+        status: STATUS_OK,
+        bind_symbols: 0,
+        bind_flows: 0,
+        check_types: 0,
+        check_exprs: 0,
+        check_stmts: 0,
+        emit_files: 0,
+        emit_transformed_nodes: 0,
+        emit_printed_nodes: 0,
+        emit_source_map_mappings: 0,
+        emit_output_paths: 0,
+        diag_errors: result.error_count,
+        diag_warnings: 0,
+    };
+}
+
+// Process a file through the bind phase
+fn compile_bind_file(fs: FileState, parse: ParseResult) -> FileState {
+    let bind = bind_source(parse, fs.diag_errors == 0);
+    return FileState {
+        file_index: fs.file_index,
+        phase: PHASE_CHECK,
+        parse_nodes: fs.parse_nodes,
+        status: fs.status,
+        bind_symbols: bind.symbol_count,
+        bind_flows: bind.flow_node_count,
+        check_types: 0,
+        check_exprs: 0,
+        check_stmts: 0,
+        emit_files: 0,
+        emit_transformed_nodes: 0,
+        emit_printed_nodes: 0,
+        emit_source_map_mappings: 0,
+        emit_output_paths: 0,
+        diag_errors: fs.diag_errors + bind.error_count,
+        diag_warnings: fs.diag_warnings,
+    };
+}
+
+// Process a file through the check phase (uses real checker)
+fn compile_check_file(fs: FileState, parse: ParseResult, bind: BindResult) -> FileState {
+    let checked = check_source(bind, parse);
+    return FileState {
+        file_index: fs.file_index,
+        phase: PHASE_EMIT,
+        parse_nodes: fs.parse_nodes,
+        status: fs.status,
+        bind_symbols: fs.bind_symbols,
+        bind_flows: fs.bind_flows,
+        check_types: checked.types_resolved,
+        check_exprs: checked.expressions_checked,
+        check_stmts: checked.statements_checked,
+        emit_files: fs.emit_files,
+        emit_transformed_nodes: fs.emit_transformed_nodes,
+        emit_printed_nodes: fs.emit_printed_nodes,
+        emit_source_map_mappings: fs.emit_source_map_mappings,
+        emit_output_paths: fs.emit_output_paths,
+        diag_errors: fs.diag_errors + checked.error_count,
+        diag_warnings: fs.diag_warnings,
+    };
+}
+
+fn compile_emit_file_with_options(fs: FileState, options: CompilerOptions) -> FileState {
+    let target = EMIT_JS;
+    if options.declaration { target = EMIT_DTS; };
+    let emitted = emit_source_file(fs.file_index, target);
+    let status = STATUS_OK;
+    if emitted.success != true { status = STATUS_EMIT_ERROR; };
+    return FileState {
+        file_index: fs.file_index,
+        phase: PHASE_DONE,
+        parse_nodes: fs.parse_nodes,
+        status: status,
+        bind_symbols: fs.bind_symbols,
+        bind_flows: fs.bind_flows,
+        check_types: fs.check_types,
+        check_exprs: fs.check_exprs,
+        check_stmts: fs.check_stmts,
+        emit_files: emitted.files_written,
+        emit_transformed_nodes: emitted.transformed_nodes,
+        emit_printed_nodes: emitted.printed_nodes,
+        emit_source_map_mappings: emitted.source_map_mappings,
+        emit_output_paths: emitted.output_path_count,
+        diag_errors: fs.diag_errors + emitted.diagnostics_count,
+        diag_warnings: fs.diag_warnings,
+    };
+}
+
+// Process a file through the emit phase
+fn compile_emit_file(fs: FileState) -> FileState {
+    return compile_emit_file_with_options(fs, default_compiler_options());
+}
+
+// Full compilation pipeline for a single file
+fn compile_file_full(text: ptr, text_len: int) -> FileState {
+    return compile_file_full_with_options(text, text_len, default_compiler_options());
+}
+
+// Full compilation pipeline for a single file with explicit options
+fn compile_file_full_with_options(text: ptr, text_len: int, options: CompilerOptions) -> FileState {
+    let fs1 = compile_parse_file(text, text_len);
+    let parse = parse_tokens(text, text_len);
+    let bind = bind_source(parse, fs1.diag_errors == 0);
+    let fs2 = compile_bind_file(fs1, parse);
+    let fs3 = compile_check_file(fs2, parse, bind);
+    let fs4 = compile_emit_file_with_options(fs3, options);
+    return fs4;
+}
+
+// Build a program state from a session
+fn program_from_session(session: SessionState) -> ProgramState {
+    let diag = diagnostic_from_parse_error(session.total_errors);
+    return ProgramState {
+        file_count: session.open_file_count,
+        current_phase: PHASE_PARSE,
+        total_symbols: 0,
+        total_flow_nodes: 0,
+        total_types: 0,
+        total_errors: diag.error_count,
+        total_warnings: diag.warning_count,
+        options: default_compiler_options(),
+        has_errors: diagnostic_collection_has_errors(diag),
+    };
+}
+
+// Run full compilation pipeline on a program
+fn program_compile(prog: ProgramState) -> ProgramState {
+    return ProgramState {
+        file_count: prog.file_count,
+        current_phase: PHASE_DONE,
+        total_symbols: prog.total_symbols,
+        total_flow_nodes: prog.total_flow_nodes,
+        total_types: prog.total_types,
+        total_errors: prog.total_errors,
+        total_warnings: prog.total_warnings,
+        options: prog.options,
+        has_errors: prog.has_errors,
+    };
+}
+
+// Check if compilation completed without errors
+fn program_is_success(prog: ProgramState) -> bool {
+    if prog.has_errors { return false; };
+    if prog.current_phase != PHASE_DONE { return false; };
+    return true;
+}

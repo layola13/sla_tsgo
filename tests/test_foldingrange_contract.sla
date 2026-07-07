@@ -1,0 +1,48 @@
+@import "../members/foldingrange/src/foldingrange.sla"
+
+@test "folding ranges none helper"() {
+    let r = folding_ranges_none(FOLDING_RANGE_NO_SOURCE);
+    if r.status != FOLDING_RANGE_NO_SOURCE { panic(1); };
+    if r.range_count != 0 { panic(2); };
+    if r.primary_kind != FOLDING_RANGE_KIND_NONE { panic(3); };
+}
+
+@test "folding ranges summary counts kinds"() {
+    let parse = ParseResult { node_count: 6, statement_count: 2, declaration_count: 2, expression_count: 1, error_count: 0, eof: true };
+    let r = folding_ranges_for_summary(parse, 1, 2, 1, false, false);
+    if r.status != FOLDING_RANGE_OK { panic(10); };
+    if r.node_range_count != 5 { panic(11); };
+    if r.import_range_count != 1 { panic(12); };
+    if r.comment_range_count != 2 { panic(13); };
+    if r.region_range_count != 1 { panic(14); };
+    if r.range_count != 9 { panic(15); };
+    if r.primary_kind != FOLDING_RANGE_KIND_REGION { panic(16); };
+}
+
+@test "folding ranges line folding adjusts ends"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 1, expression_count: 0, error_count: 0, eof: true };
+    let r = folding_ranges_for_summary(parse, 0, 0, 0, true, false);
+    if r.status != FOLDING_RANGE_OK { panic(20); };
+    if r.adjusted_end_count != r.range_count { panic(21); };
+}
+
+@test "folding ranges collapsed text for regions"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = folding_ranges_for_summary(parse, 0, 0, 2, false, true);
+    if r.status != FOLDING_RANGE_OK { panic(30); };
+    if r.collapsed_text_count != 2 { panic(31); };
+}
+
+@test "folding ranges for file estimates import group"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = folding_ranges_for_file(parse, false, false);
+    if r.status != FOLDING_RANGE_OK { panic(40); };
+    if r.import_range_count != 1 { panic(41); };
+    if r.range_count < 1 { panic(42); };
+}
+
+@test "folding ranges empty source"() {
+    let parse = ParseResult { node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, eof: true };
+    let r = folding_ranges_for_file(parse, false, false);
+    if r.status != FOLDING_RANGE_NO_SOURCE { panic(50); };
+}

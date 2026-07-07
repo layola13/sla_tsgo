@@ -1,0 +1,35 @@
+// Document highlight summaries. Ported from tsgo/internal/ls/documenthighlights.go.
+
+@import "../../ast/src/parser.sla"
+@import "../../astnav/src/astnav.sla"
+
+const HIGHLIGHT_READ: int = 1;
+const HIGHLIGHT_WRITE: int = 2;
+const HIGHLIGHT_TEXT: int = 3;
+
+struct DocumentHighlightResult {
+    status: int,
+    highlight_count: int,
+    highlight_kind: int,
+    file_count: int,
+}
+
+fn document_highlights_none(status: int) -> DocumentHighlightResult {
+    return DocumentHighlightResult { status: status, highlight_count: 0, highlight_kind: HIGHLIGHT_TEXT, file_count: 0 };
+}
+
+fn document_highlights_for_position(parse: ParseResult, position: int) -> DocumentHighlightResult {
+    let token = astnav_get_touching_property_name(parse, position);
+    if token.found != true { return document_highlights_none(1); };
+    let count = parse.declaration_count;
+    if count <= 0 { count = 1; };
+    return DocumentHighlightResult { status: 0, highlight_count: count, highlight_kind: HIGHLIGHT_READ, file_count: 1 };
+}
+
+fn document_highlights_multi_file(parse: ParseResult, position: int, file_count: int) -> DocumentHighlightResult {
+    let base = document_highlights_for_position(parse, position);
+    if base.status != 0 { return base; };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    return DocumentHighlightResult { status: 0, highlight_count: base.highlight_count * files, highlight_kind: base.highlight_kind, file_count: files };
+}

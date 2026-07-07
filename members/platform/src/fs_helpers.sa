@@ -1,0 +1,81 @@
+@import "sa_std/fs.sa"
+@import "sa_std/fs.sai"
+
+// Single-output wrappers for multi-output FS macros.
+
+// Open file for reading, returns file handle (panics on error)
+[MACRO] SLA_FS_OPEN_READ %out_file, %path, %path_len
+    __sla_for_slot = stack_alloc 8
+    __sla_for_tmp = call @sa_std_fs_open_read(&%path, %path_len, &__sla_for_slot)
+    %out_file = load __sla_for_slot+0 as u64
+    !__sla_for_tmp
+[END_MACRO]
+
+// Read file to string buffer, returns buffer handle
+[MACRO] SLA_FS_READ_TO_STRING %out_buffer, %path, %path_len, %max_bytes
+    __sla_rts_slot = stack_alloc 8
+    __sla_rts_tmp = call @sa_std_fs_read_to_string(&%path, %path_len, %max_bytes, &__sla_rts_slot)
+    %out_buffer = load __sla_rts_slot+0 as u64
+    !__sla_rts_tmp
+[END_MACRO]
+
+// Read file to buffer handle
+[MACRO] SLA_FS_READ_FILE %out_buffer, %path, %path_len, %max_bytes
+    __sla_rf_slot = stack_alloc 8
+    __sla_rf_tmp = call @sa_std_fs_read_file(&%path, %path_len, %max_bytes, &__sla_rf_slot)
+    %out_buffer = load __sla_rf_slot+0 as u64
+    !__sla_rf_tmp
+[END_MACRO]
+
+// Get buffer data pointer
+[MACRO] SLA_FS_BUFFER_DATA %out_ptr, %buffer
+    %out_ptr = call @sa_fs_read_buffer_data(%buffer)
+[END_MACRO]
+
+// Get buffer length
+[MACRO] SLA_FS_BUFFER_LEN %out_len, %buffer
+    %out_len = call @sa_fs_read_buffer_len(%buffer)
+[END_MACRO]
+
+// Free buffer
+[MACRO] SLA_FS_BUFFER_FREE %buffer
+    __sla_bf_tmp = call @sa_fs_read_buffer_free(^%buffer)
+    !__sla_bf_tmp
+[END_MACRO]
+
+// Close handle
+[MACRO] SLA_FS_CLOSE %status, %handle
+    %status = call @sa_std_close(%handle)
+[END_MACRO]
+
+// Check if path exists
+[MACRO] SLA_FS_EXISTS %out_flag, %path, %path_len
+    __sla_ex_slot = stack_alloc 1
+    __sla_ex_tmp = call @sa_std_fs_try_exists(&%path, %path_len, &__sla_ex_slot)
+    %out_flag = load __sla_ex_slot+0 as u8
+    !__sla_ex_tmp
+[END_MACRO]
+
+// Get metadata handle
+[MACRO] SLA_FS_METADATA %out_metadata, %path, %path_len
+    __sla_md_slot = stack_alloc 8
+    __sla_md_tmp = call @sa_std_fs_metadata(&%path, %path_len, &__sla_md_slot)
+    %out_metadata = load __sla_md_slot+0 as u64
+    !__sla_md_tmp
+[END_MACRO]
+
+// Check if metadata is file
+[MACRO] SLA_FS_IS_FILE %out_flag, %metadata
+    %out_flag = call @sa_fs_metadata_is_file(%metadata)
+[END_MACRO]
+
+// Check if metadata is directory
+[MACRO] SLA_FS_IS_DIR %out_flag, %metadata
+    %out_flag = call @sa_fs_metadata_is_directory(%metadata)
+[END_MACRO]
+
+// Free metadata
+[MACRO] SLA_FS_METADATA_FREE %metadata
+    __sla_mf_tmp = call @sa_fs_metadata_free(%metadata)
+    !__sla_mf_tmp
+[END_MACRO]

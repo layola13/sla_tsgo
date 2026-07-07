@@ -1,0 +1,1596 @@
+// TypeScript parser with proper statement/expression parsing.
+
+@import "kinds.sla"
+@import "scanner.sla"
+@import "sa_std/string.sa"
+
+struct ParseResult {
+    node_count: int,
+    statement_count: int,
+    declaration_count: int,
+    expression_count: int,
+    error_count: int,
+    eof: bool,
+}
+
+struct Parser {
+    scanner: ScannerState,
+    current_kind: int,
+    nodes: int,
+    stmts: int,
+    decls: int,
+    exprs: int,
+    errors: int,
+    jsx: int,
+}
+
+// Base constructor: jsx defaults to 0 (.ts mode — angle-bracket casts allowed).
+fn mkp(s: ScannerState, ck: int, n: int, st: int, d: int, e: int, er: int) -> Parser {
+    return Parser { scanner: s, current_kind: ck, nodes: n, stmts: st, decls: d, exprs: e, errors: er, jsx: 0 };
+}
+
+// jsx-aware constructor: preserves the jsx flag while updating counters/scanner.
+fn mkpj(s: ScannerState, ck: int, n: int, st: int, d: int, e: int, er: int, jsx: int) -> Parser {
+    return Parser { scanner: s, current_kind: ck, nodes: n, stmts: st, decls: d, exprs: e, errors: er, jsx: jsx };
+}
+
+fn advance(p: Parser) -> Parser {
+    let s2 = scanner_next_token(p.scanner);
+    return mkpj(s2, scanner_token_kind(s2), p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+}
+
+fn add_node(p: Parser) -> Parser {
+    return mkpj(p.scanner, p.current_kind, p.nodes + 1, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+}
+
+fn add_stmt(p: Parser) -> Parser {
+    return mkpj(p.scanner, p.current_kind, p.nodes + 1, p.stmts + 1, p.decls, p.exprs, p.errors, p.jsx);
+}
+
+fn add_decl(p: Parser) -> Parser {
+    return mkpj(p.scanner, p.current_kind, p.nodes + 1, p.stmts + 1, p.decls + 1, p.exprs, p.errors, p.jsx);
+}
+
+fn add_expr(p: Parser) -> Parser {
+    return mkpj(p.scanner, p.current_kind, p.nodes + 1, p.stmts, p.decls, p.exprs + 1, p.errors, p.jsx);
+}
+
+fn add_err(p: Parser) -> Parser {
+    return mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors + 1, p.jsx);
+}
+
+// Operator precedence for binary operators
+fn op_prec(kind: int) -> int {
+    if kind == KindEqualsToken { return 1; };
+    if kind == KindPlusEqualsToken { return 1; };
+    if kind == KindMinusEqualsToken { return 1; };
+    if kind == KindAsteriskEqualsToken { return 1; };
+    if kind == KindSlashEqualsToken { return 1; };
+    if kind == KindPercentEqualsToken { return 1; };
+    if kind == KindBarBarToken { return 3; };
+    if kind == KindAmpersandAmpersandToken { return 4; };
+    if kind == KindBarToken { return 5; };
+    if kind == KindCaretToken { return 6; };
+    if kind == KindAmpersandToken { return 7; };
+    if kind == KindEqualsEqualsToken { return 8; };
+    if kind == KindEqualsEqualsEqualsToken { return 8; };
+    if kind == KindExclamationEqualsToken { return 8; };
+    if kind == KindExclamationEqualsEqualsToken { return 8; };
+    if kind == KindQuestionQuestionToken { return 2; };
+    if kind == KindLessThanToken { return 9; };
+    if kind == KindGreaterThanToken { return 9; };
+    if kind == KindLessThanEqualsToken { return 9; };
+    if kind == KindGreaterThanEqualsToken { return 9; };
+    if kind == KindInstanceOfKeyword { return 9; };
+    if kind == KindInKeyword { return 9; };
+    if kind == KindLessThanLessThanToken { return 10; };
+    if kind == KindGreaterThanGreaterThanToken { return 10; };
+    if kind == KindGreaterThanGreaterThanGreaterThanToken { return 10; };
+    if kind == KindPlusToken { return 11; };
+    if kind == KindMinusToken { return 11; };
+    if kind == KindAsteriskToken { return 12; };
+    if kind == KindSlashToken { return 12; };
+    if kind == KindPercentToken { return 12; };
+    if kind == KindAsteriskAsteriskToken { return 13; };
+    return 0;
+}
+
+fn is_binary_op(kind: int) -> bool {
+    if op_prec(kind) > 0 { return true; };
+    return false;
+}
+
+// `&` and `|` double as intersection/union type operators inside type
+// annotations, so type-skipping must not treat them as terminators.
+fn is_type_operator(kind: int) -> bool {
+    if kind == KindAmpersandToken { return true; };
+    if kind == KindBarToken { return true; };
+    return false;
+}
+
+// Statement-starting keywords that can never appear at depth 0 inside a type
+// annotation. The scanner does not track newlines, so a declaration written
+// without a trailing `;` (e.g. `declare function f(): Promise<B>` followed by
+// `export const ...`) would let a type-skip run away into the next statement.
+// Treating these keywords as type-scan boundaries restores the ASI behavior
+// for the common single-statement-per-line fixtures.
+fn is_statement_start_keyword(kind: int) -> bool {
+    if kind == KindExportKeyword { return true; };
+    if kind == KindFunctionKeyword { return true; };
+    if kind == KindClassKeyword { return true; };
+    if kind == KindInterfaceKeyword { return true; };
+    if kind == KindEnumKeyword { return true; };
+    if kind == KindReturnKeyword { return true; };
+    if kind == KindIfKeyword { return true; };
+    if kind == KindForKeyword { return true; };
+    if kind == KindWhileKeyword { return true; };
+    if kind == KindSwitchKeyword { return true; };
+    if kind == KindThrowKeyword { return true; };
+    if kind == KindTryKeyword { return true; };
+    return false;
+}
+
+// Mirrors typescript-go's isIdentifier(): a real identifier or a contextual
+// keyword (module, namespace, type, get, set, of, etc.) usable as an identifier.
+fn is_identifier_like(kind: int) -> bool {
+    if kind == KindIdentifier { return true; };
+    if ast_is_contextual_keyword(kind) { return true; };
+    return false;
+}
+
+// A `module`/`namespace` declaration is only recognized when the next token is
+// an identifier or string literal (mirrors tsgo nextTokenIsIdentifierOrStringLiteralOnSameLine).
+// Otherwise the contextual keyword is an ordinary identifier expression (e.g. `module.exports`).
+fn module_decl_follows(p: Parser) -> bool {
+    let nx = advance(p);
+    if nx.current_kind == KindIdentifier { return true; };
+    if nx.current_kind == KindStringLiteral { return true; };
+    return false;
+}
+
+// === Expression parsing ===
+
+fn parse_expression(p: Parser) -> Parser {
+    return parse_conditional(p);
+}
+
+fn parse_conditional(p: Parser) -> Parser {
+    let p2 = parse_binary(p, 0);
+    if p2.current_kind != KindQuestionToken { return p2; };
+    p2 = advance(p2);
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = parse_expression(p2);
+    } else {
+        p2 = add_err(p2);
+    };
+    return add_node(p2);
+}
+
+fn parse_binary(p: Parser, min_prec: int) -> Parser {
+    let p2 = parse_unary(p);
+    let max_iter = 1000;
+    let iter = 0;
+    while iter < max_iter {
+        if is_binary_op(p2.current_kind) {
+            let prec = op_prec(p2.current_kind);
+            if prec < min_prec { break; };
+            p2 = advance(p2);
+            p2 = parse_binary(p2, prec + 1);
+            p2 = add_node(p2);
+        } else {
+            break;
+        };
+        iter = iter + 1;
+    }
+    return p2;
+}
+
+// A token that can begin an expression operand following a `<type>` cast.
+// Note: `(` is intentionally accepted here, but the `<` branch in parse_unary
+// routes `(`/`=>` to the generic-arrow path before this is consulted.
+fn is_operand_start(kind: int) -> bool {
+    if is_identifier_like(kind) { return true; };
+    if kind == KindNumericLiteral { return true; };
+    if kind == KindStringLiteral { return true; };
+    if kind == KindOpenBracketToken { return true; };
+    if kind == KindOpenParenToken { return true; };
+    return false;
+}
+
+// Disambiguate `<...>expr` between a type-assertion cast and JSX. The `<...>`
+// region of a cast holds a plain type (no `=` attribute or `{}` expression
+// container) and is immediately followed by an operand-starting token. JSX tags
+// carry attribute markers (`name=...`, `{...spread}`) and elements like
+// `<App></App>` are followed by `<` (the closing tag), never an operand token.
+// This cannot be perfect without .ts/.tsx file-kind awareness (which the parser
+// lacks); a bare `<div>hi</div>` is genuinely ambiguous and is left to JSX only
+// when it carries attributes or an immediate close.
+fn looks_like_cast(p: Parser) -> bool {
+    let p2 = advance(p);
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    let saw_jsx_marker = false;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return false; };
+        if p2.current_kind == KindLessThanToken { depth = depth + 1; };
+        if p2.current_kind == KindEqualsToken { saw_jsx_marker = true; };
+        if p2.current_kind == KindOpenBraceToken { saw_jsx_marker = true; };
+        if p2.current_kind == KindGreaterThanToken {
+            depth = depth - 1;
+            if depth == 0 { p2 = advance(p2); break; };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    if saw_jsx_marker { return false; };
+    if is_operand_start(p2.current_kind) { return true; };
+    return false;
+}
+
+// Type-assertion cast `<Type>expr`: consume the `<Type>` then parse the operand
+// as a unary expression so it binds at the same precedence as other prefixes.
+fn parse_type_assertion_cast(p: Parser) -> Parser {
+    let p2 = skip_type_params_if_present(p);
+    p2 = parse_unary(p2);
+    return add_node(p2);
+}
+
+fn parse_unary(p: Parser) -> Parser {
+    if p.current_kind == KindFunctionKeyword { return parse_function_expression(p); };
+    if p.current_kind == KindLessThanToken {
+        let look = skip_type_params_if_present(p);
+        if look.current_kind == KindOpenParenToken { return parse_generic_arrow_expression(p); };
+        if look.current_kind == KindEqualsGreaterThanToken { return parse_generic_arrow_expression(p); };
+        if p.jsx == 1 {
+            // .tsx: angle-bracket casts are disallowed, so `<T>` begins a JSX element.
+            return parse_jsx_like_expression(p);
+        };
+        if looks_like_cast(p) { return parse_type_assertion_cast(p); };
+        return parse_jsx_like_expression(p);
+    };
+    if p.current_kind == KindPlusPlusToken { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindMinusMinusToken { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindExclamationToken { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindTildeToken { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindMinusToken { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindPlusToken { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindTypeOfKeyword { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindVoidKeyword { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindDeleteKeyword { return add_node(parse_unary(advance(p))); };
+    if p.current_kind == KindYieldKeyword { return parse_yield(p); };
+    if p.current_kind == KindAwaitKeyword { return add_node(parse_unary(advance(p))); };
+    return parse_postfix(p);
+}
+
+fn parse_parenthesized_arrow_expression(p: Parser) -> Parser {
+    let p2 = advance(p);
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        if p2.current_kind == KindCloseParenToken {
+            depth = depth - 1;
+            if depth == 0 { p2 = advance(p2); break; };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_arrow_return_type_like(p2);
+    };
+    if p2.current_kind == KindEqualsGreaterThanToken {
+        p2 = advance(p2);
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = parse_block(p2);
+        } else {
+            p2 = parse_expression(p2);
+        };
+        return add_expr(p2);
+    };
+    return add_err(p2);
+}
+
+fn parse_generic_arrow_expression(p: Parser) -> Parser {
+    let p2 = skip_type_params_if_present(p);
+    if p2.current_kind == KindOpenParenToken {
+        p2 = advance(p2);
+        let depth = 1;
+        let mi = 1000;
+        let ii = 0;
+        while ii < mi {
+            if p2.current_kind == KindEndOfFile { return add_err(p2); };
+            if p2.current_kind == KindCloseParenToken {
+                depth = depth - 1;
+                if depth == 0 { p2 = advance(p2); break; };
+            };
+            if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+            p2 = advance(p2);
+            ii = ii + 1;
+        }
+    };
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_arrow_return_type_like(p2);
+    };
+    if p2.current_kind == KindEqualsGreaterThanToken {
+        p2 = advance(p2);
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = parse_block(p2);
+        } else {
+            p2 = parse_expression(p2);
+        };
+        return add_expr(p2);
+    };
+    return add_err(p2);
+}
+
+fn parse_jsx_like_expression(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindSlashToken { return add_err(p2); };
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = skip_balanced_block(p2);
+        } else {
+            if p2.current_kind == KindQuestionToken {
+                p2 = parse_conditional(p2);
+            } else {
+                if p2.current_kind == KindLessThanToken {
+                    let after_lt = advance(p2);
+                    if after_lt.current_kind == KindSlashToken {
+                        let close = advance(after_lt);
+                        while close.current_kind != KindGreaterThanToken {
+                            if close.current_kind == KindEndOfFile { return add_err(close); };
+                            close = advance(close);
+                        }
+                        return add_expr(advance(close));
+                    } else {
+                        p2 = parse_jsx_like_expression(p2);
+                    };
+                } else {
+                    if p2.current_kind == KindGreaterThanToken {
+                        p2 = advance(p2);
+                        break;
+                    } else {
+                        if p2.current_kind == KindSlashToken {
+                            let after_slash = advance(p2);
+                            if after_slash.current_kind == KindGreaterThanToken {
+                                return add_expr(advance(after_slash));
+                            };
+                        };
+                        p2 = advance(p2);
+                    };
+                };
+            };
+        };
+        ii = ii + 1;
+    }
+    let ji = 0;
+    while ji < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = skip_balanced_block(p2);
+        } else {
+            if p2.current_kind == KindLessThanToken {
+                let after_lt = advance(p2);
+                if after_lt.current_kind == KindSlashToken {
+                    let close = advance(after_lt);
+                    while close.current_kind != KindGreaterThanToken {
+                        if close.current_kind == KindEndOfFile { return add_err(close); };
+                        close = advance(close);
+                    }
+                    return add_expr(advance(close));
+                } else {
+                    p2 = parse_jsx_like_expression(p2);
+                };
+            } else {
+                p2 = advance(p2);
+            };
+        };
+        ji = ji + 1;
+    }
+    return add_err(p2);
+}
+
+fn parse_function_expression(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+    p2 = skip_type_params_if_present(p2);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { return add_err(p2); };
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindCloseParenToken {
+            depth = depth - 1;
+            if depth == 0 { p2 = advance(p2); break; };
+        };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_return_type_like(p2);
+    };
+    if p2.current_kind == KindEqualsGreaterThanToken {
+        p2 = advance(p2);
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = parse_block(p2);
+        } else {
+            p2 = parse_expression(p2);
+        };
+        return add_expr(p2);
+    };
+    if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); return add_expr(p2); };
+    return add_err(p2);
+}
+
+fn parse_yield(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindAsteriskToken { p2 = advance(p2); };
+    if p2.current_kind == KindSemicolonToken { return add_expr(advance(p2)); };
+    if p2.current_kind == KindCloseBraceToken { return add_expr(p2); };
+    if p2.current_kind == KindEndOfFile { return add_expr(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_expr(p2);
+}
+
+fn parse_postfix(p: Parser) -> Parser {
+    let p2 = parse_primary(p);
+    let max_iter = 1000;
+    let iter = 0;
+    while iter < max_iter {
+        if p2.current_kind == KindDotToken {
+            p2 = advance(p2);
+            if ast_is_identifier_or_keyword(p2.current_kind) { p2 = advance(p2); } else { p2 = add_err(p2); };
+            p2 = add_node(p2);
+        } else {
+            if p2.current_kind == KindQuestionDotToken {
+                p2 = advance(p2);
+                if ast_is_identifier_or_keyword(p2.current_kind) { p2 = advance(p2); } else { p2 = add_err(p2); };
+                p2 = add_node(p2);
+            } else {
+                if p2.current_kind == KindOpenParenToken {
+                    p2 = advance(p2);
+                    p2 = parse_args(p2);
+                    if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+                    p2 = add_node(p2);
+                } else {
+                    if p2.current_kind == KindOpenBracketToken {
+                        p2 = advance(p2);
+                        p2 = parse_expression(p2);
+                        if p2.current_kind == KindCloseBracketToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+                        p2 = add_node(p2);
+                    } else {
+                        if p2.current_kind == KindAsKeyword {
+                            p2 = advance(p2);
+                            p2 = skip_type_annotation_like(p2);
+                            p2 = add_node(p2);
+                        } else {
+                        if p2.current_kind == KindSatisfiesKeyword {
+                            p2 = advance(p2);
+                            p2 = skip_type_annotation_like(p2);
+                            p2 = add_node(p2);
+                        } else {
+                            if p2.current_kind == KindFunctionKeyword {
+                                p2 = parse_function_expression(p2);
+                            } else {
+                                if p2.current_kind == KindIsKeyword {
+                                    p2 = advance(p2);
+                                    p2 = skip_type_annotation_like(p2);
+                                    p2 = add_node(p2);
+                                } else {
+                                    if p2.current_kind == KindEqualsGreaterThanToken {
+                                        p2 = advance(p2);
+                                        p2 = parse_expression(p2);
+                                        p2 = add_node(p2);
+                                    } else {
+                                        if p2.current_kind == KindPlusPlusToken {
+                                            p2 = advance(p2);
+                                            p2 = add_node(p2);
+                                        } else {
+                                            if p2.current_kind == KindMinusMinusToken {
+                                                p2 = advance(p2);
+                                                p2 = add_node(p2);
+                                            } else {
+                                                break;
+                                            };
+                                        };
+                                    };
+                                };
+                            };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        iter = iter + 1;
+    }
+    return p2;
+}
+
+fn skip_type_annotation_like(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    let angle_depth = 0;
+    let brace_depth = 0;
+    let paren_depth = 0;
+    let bracket_depth = 0;
+    let conditional_depth = 0;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return p2; };
+        if angle_depth == 0 {
+            if brace_depth == 0 {
+                if paren_depth == 0 {
+                    if bracket_depth == 0 {
+                        if conditional_depth == 0 {
+                            if p2.current_kind == KindSemicolonToken { return p2; };
+                            if p2.current_kind == KindCommaToken { return p2; };
+                            if p2.current_kind == KindCloseParenToken { return p2; };
+                            if p2.current_kind == KindCloseBracketToken { return p2; };
+                            if p2.current_kind == KindCloseBraceToken { return p2; };
+                            // A statement-starting keyword at depth 0 means the previous
+                            // declaration ended without a semicolon (ASI); the type scan
+                            // must stop here rather than run into the next statement.
+                            if is_statement_start_keyword(p2.current_kind) { return p2; };
+                            // `&` and `|` are intersection/union type operators inside type
+                            // annotations, and `<`/`>` are type-argument brackets tracked by
+                            // angle_depth, so none of them terminate the scan here.
+                            if is_type_operator(p2.current_kind) {
+                                // keep scanning
+                            } else {
+                                if p2.current_kind == KindLessThanToken {
+                                    // keep scanning; handled by angle_depth below
+                                } else {
+                                    if p2.current_kind == KindGreaterThanToken {
+                                        // keep scanning; handled by angle_depth below
+                                    } else {
+                                        if is_binary_op(p2.current_kind) { return p2; };
+                                    };
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        if p2.current_kind == KindLessThanToken { angle_depth = angle_depth + 1; };
+        if p2.current_kind == KindGreaterThanToken { if angle_depth > 0 { angle_depth = angle_depth - 1; }; };
+        if p2.current_kind == KindOpenBraceToken { brace_depth = brace_depth + 1; };
+        if p2.current_kind == KindCloseBraceToken { if brace_depth > 0 { brace_depth = brace_depth - 1; }; };
+        if p2.current_kind == KindOpenParenToken { paren_depth = paren_depth + 1; };
+        if p2.current_kind == KindCloseParenToken { if paren_depth > 0 { paren_depth = paren_depth - 1; }; };
+        if p2.current_kind == KindOpenBracketToken { bracket_depth = bracket_depth + 1; };
+        if p2.current_kind == KindCloseBracketToken { if bracket_depth > 0 { bracket_depth = bracket_depth - 1; }; };
+        if p2.current_kind == KindQuestionToken {
+            if angle_depth == 0 {
+                if brace_depth == 0 {
+                    if paren_depth == 0 {
+                        if bracket_depth == 0 { conditional_depth = conditional_depth + 1; };
+                    };
+                };
+            };
+        };
+        if p2.current_kind == KindColonToken {
+            if conditional_depth > 0 {
+                conditional_depth = conditional_depth - 1;
+            };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn skip_return_type_like(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    let angle_depth = 0;
+    let brace_depth = 0;
+    let paren_depth = 0;
+    let bracket_depth = 0;
+    let conditional_depth = 0;
+    let last_kind = KindEndOfFile;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return p2; };
+        if angle_depth == 0 {
+            if brace_depth == 0 {
+                if paren_depth == 0 {
+                    if bracket_depth == 0 {
+                        if conditional_depth == 0 {
+                            if p2.current_kind == KindSemicolonToken { return p2; };
+                            if p2.current_kind == KindCommaToken { return p2; };
+                            if p2.current_kind == KindCloseParenToken { return p2; };
+                            if p2.current_kind == KindCloseBracketToken { return p2; };
+                            if p2.current_kind == KindCloseBraceToken { return p2; };
+                            // A declaration without a trailing `;` (ASI) ends the return
+                            // type at the next statement-starting keyword, since the scanner
+                            // does not track newlines (e.g. `declare function f(): T` then a
+                            // following `export ...` on the next line).
+                            if is_statement_start_keyword(p2.current_kind) { return p2; };
+                            // NOTE: `=>` is NOT a terminator here. In a `function`-keyword
+                            // form the body is always `{`, so a `=>` at this point belongs to
+                            // a function-type return type, e.g. `(): (x: string) => void { }`.
+                            if p2.current_kind == KindOpenBraceToken {
+                                if last_kind == KindIdentifier { return p2; };
+                                if last_kind == KindNumericLiteral { return p2; };
+                                if last_kind == KindStringLiteral { return p2; };
+                                if last_kind == KindTrueKeyword { return p2; };
+                                if last_kind == KindFalseKeyword { return p2; };
+                                if last_kind == KindNullKeyword { return p2; };
+                                if last_kind == KindThisKeyword { return p2; };
+                                if last_kind == KindSuperKeyword { return p2; };
+                                if last_kind == KindVoidKeyword { return p2; };
+                                if last_kind == KindNumberKeyword { return p2; };
+                                if last_kind == KindStringKeyword { return p2; };
+                                if last_kind == KindBooleanKeyword { return p2; };
+                                if last_kind == KindNeverKeyword { return p2; };
+                                if last_kind == KindUndefinedKeyword { return p2; };
+                                if last_kind == KindAnyKeyword { return p2; };
+                                if last_kind == KindUnknownKeyword { return p2; };
+                                if last_kind == KindCloseParenToken { return p2; };
+                                if last_kind == KindCloseBracketToken { return p2; };
+                                if last_kind == KindCloseBraceToken { return p2; };
+                            };
+                            if is_type_operator(p2.current_kind) {
+                                // `&`/`|` are intersection/union type operators
+                            } else {
+                                if is_binary_op(p2.current_kind) { return p2; };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        last_kind = p2.current_kind;
+        if p2.current_kind == KindLessThanToken { angle_depth = angle_depth + 1; };
+        if p2.current_kind == KindGreaterThanToken { if angle_depth > 0 { angle_depth = angle_depth - 1; }; };
+        if p2.current_kind == KindOpenBraceToken { brace_depth = brace_depth + 1; };
+        if p2.current_kind == KindCloseBraceToken { if brace_depth > 0 { brace_depth = brace_depth - 1; }; };
+        if p2.current_kind == KindOpenParenToken { paren_depth = paren_depth + 1; };
+        if p2.current_kind == KindCloseParenToken { if paren_depth > 0 { paren_depth = paren_depth - 1; }; };
+        if p2.current_kind == KindOpenBracketToken { bracket_depth = bracket_depth + 1; };
+        if p2.current_kind == KindCloseBracketToken { if bracket_depth > 0 { bracket_depth = bracket_depth - 1; }; };
+        if p2.current_kind == KindQuestionToken {
+            if angle_depth == 0 {
+                if brace_depth == 0 {
+                    if paren_depth == 0 {
+                        if bracket_depth == 0 { conditional_depth = conditional_depth + 1; };
+                    };
+                };
+            };
+        };
+        if p2.current_kind == KindColonToken {
+            if conditional_depth > 0 {
+                conditional_depth = conditional_depth - 1;
+            };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn skip_arrow_return_type_like(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    let angle_depth = 0;
+    let brace_depth = 0;
+    let paren_depth = 0;
+    let bracket_depth = 0;
+    let conditional_depth = 0;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return p2; };
+        if angle_depth == 0 {
+            if brace_depth == 0 {
+                if paren_depth == 0 {
+                    if bracket_depth == 0 {
+                        if conditional_depth == 0 {
+                            if p2.current_kind == KindEqualsGreaterThanToken { return p2; };
+                        };
+                    };
+                };
+            };
+        };
+        if p2.current_kind == KindLessThanToken { angle_depth = angle_depth + 1; };
+        if p2.current_kind == KindGreaterThanToken { if angle_depth > 0 { angle_depth = angle_depth - 1; }; };
+        if p2.current_kind == KindOpenBraceToken { brace_depth = brace_depth + 1; };
+        if p2.current_kind == KindCloseBraceToken { if brace_depth > 0 { brace_depth = brace_depth - 1; }; };
+        if p2.current_kind == KindOpenParenToken { paren_depth = paren_depth + 1; };
+        if p2.current_kind == KindCloseParenToken { if paren_depth > 0 { paren_depth = paren_depth - 1; }; };
+        if p2.current_kind == KindOpenBracketToken { bracket_depth = bracket_depth + 1; };
+        if p2.current_kind == KindCloseBracketToken { if bracket_depth > 0 { bracket_depth = bracket_depth - 1; }; };
+        if p2.current_kind == KindQuestionToken {
+            if angle_depth == 0 {
+                if brace_depth == 0 {
+                    if paren_depth == 0 {
+                        if bracket_depth == 0 { conditional_depth = conditional_depth + 1; };
+                    };
+                };
+            };
+        };
+        if p2.current_kind == KindColonToken {
+            if conditional_depth > 0 {
+                conditional_depth = conditional_depth - 1;
+            };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_args(p: Parser) -> Parser {
+    if p.current_kind == KindCloseParenToken { return p; };
+    if p.current_kind == KindEndOfFile { return p; };
+    let p2 = parse_expression(p);
+    let max_iter = 1000;
+    let iter = 0;
+    while iter < max_iter {
+        if p2.current_kind == KindCloseParenToken { return p2; };
+        if p2.current_kind == KindEndOfFile { return p2; };
+        if p2.current_kind == KindCommaToken { p2 = advance(p2); };
+        p2 = parse_expression(p2);
+        iter = iter + 1;
+    }
+    return p2;
+}
+
+fn parse_primary(p: Parser) -> Parser {
+    if p.current_kind == KindIdentifier { return add_expr(advance(p)); };
+    if p.current_kind == KindNumericLiteral { return add_expr(advance(p)); };
+    if p.current_kind == KindStringLiteral { return add_expr(advance(p)); };
+    if p.current_kind == KindTrueKeyword { return add_expr(advance(p)); };
+    if p.current_kind == KindFalseKeyword { return add_expr(advance(p)); };
+    if p.current_kind == KindNullKeyword { return add_expr(advance(p)); };
+    if p.current_kind == KindUndefinedKeyword { return add_expr(advance(p)); };
+    if p.current_kind == KindThisKeyword { return add_expr(advance(p)); };
+    if p.current_kind == KindSuperKeyword { return add_expr(advance(p)); };
+    // Parenthesized expression
+    if p.current_kind == KindOpenParenToken {
+        let arrow_like = false;
+        let probe = advance(p);
+        let depth = 1;
+        let mi = 1000;
+        let ii = 0;
+        while ii < mi {
+            if probe.current_kind == KindEndOfFile { break; };
+            if probe.current_kind == KindOpenParenToken { depth = depth + 1; };
+            if probe.current_kind == KindCloseParenToken {
+                depth = depth - 1;
+                if depth == 0 {
+                    let after = advance(probe);
+                    if after.current_kind == KindColonToken {
+                        let after_colon = advance(after);
+                        let after_type = skip_arrow_return_type_like(after_colon);
+                        if after_type.current_kind == KindEqualsGreaterThanToken { arrow_like = true; };
+                    } else {
+                        if after.current_kind == KindEqualsGreaterThanToken { arrow_like = true; };
+                    };
+                    break;
+                };
+            };
+            probe = advance(probe);
+            ii = ii + 1;
+        }
+        if arrow_like { return parse_parenthesized_arrow_expression(p); };
+        let p2 = advance(p);
+        p2 = parse_expression(p2);
+        if p2.current_kind == KindCloseParenToken { return advance(p2); };
+        return add_err(p2);
+    };
+    // Array literal
+    if p.current_kind == KindOpenBracketToken {
+        let p2 = advance(p);
+        let max_iter = 1000;
+        let iter = 0;
+        while iter < max_iter {
+            if p2.current_kind == KindCloseBracketToken { return add_expr(advance(p2)); };
+            if p2.current_kind == KindEndOfFile { return add_err(p2); };
+            p2 = parse_expression(p2);
+            if p2.current_kind == KindCommaToken { p2 = advance(p2); };
+            iter = iter + 1;
+        }
+        return p2;
+    };
+    // Object literal
+    if p.current_kind == KindOpenBraceToken {
+        let p2 = advance(p);
+        let max_iter = 1000;
+        let iter = 0;
+        while iter < max_iter {
+            if p2.current_kind == KindCloseBraceToken { return add_expr(advance(p2)); };
+            if p2.current_kind == KindEndOfFile { return add_err(p2); };
+            // Spread element: ...expr
+            if p2.current_kind == KindDotDotDotToken {
+                p2 = advance(p2);
+                p2 = parse_expression(p2);
+                if p2.current_kind == KindCommaToken { p2 = advance(p2); };
+                iter = iter + 1;
+                continue;
+            };
+            // Leading modifiers/accessors on members (get/set/async/*) are contextual
+            // keywords already handled below as identifier-like property names.
+            // Computed property name: [expr]
+            if p2.current_kind == KindOpenBracketToken {
+                p2 = advance(p2);
+                p2 = parse_expression(p2);
+                if p2.current_kind == KindCloseBracketToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+            } else {
+                if ast_is_identifier_or_keyword(p2.current_kind) { p2 = advance(p2); } else {
+                    if p2.current_kind == KindStringLiteral { p2 = advance(p2); } else {
+                        if p2.current_kind == KindNumericLiteral { p2 = advance(p2); };
+                    };
+                };
+            };
+            // generic method type parameters `key<T>(...)`
+            p2 = skip_type_params_if_present(p2);
+            // property value `: expr`
+            if p2.current_kind == KindColonToken {
+                p2 = advance(p2);
+                p2 = parse_expression(p2);
+            } else {
+                // shorthand with default `key = expr` (destructuring assignment target)
+                if p2.current_kind == KindEqualsToken {
+                    p2 = advance(p2);
+                    p2 = parse_expression(p2);
+                } else {
+                    // method shorthand `key(...) { ... }`
+                    if p2.current_kind == KindOpenParenToken {
+                        let depth = 1;
+                        p2 = advance(p2);
+                        let mm = 1000;
+                        let jj = 0;
+                        while jj < mm {
+                            if p2.current_kind == KindEndOfFile { break; };
+                            if p2.current_kind == KindCloseParenToken {
+                                depth = depth - 1;
+                                if depth == 0 { p2 = advance(p2); break; };
+                            };
+                            if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+                            p2 = advance(p2);
+                            jj = jj + 1;
+                        }
+                        if p2.current_kind == KindColonToken {
+                            p2 = advance(p2);
+                            p2 = skip_return_type_like(p2);
+                        };
+                        if p2.current_kind == KindOpenBraceToken { p2 = skip_balanced_block(p2); };
+                    };
+                };
+            };
+            if p2.current_kind == KindCommaToken { p2 = advance(p2); };
+            iter = iter + 1;
+        }
+        return p2;
+    };
+    // new expression
+    if p.current_kind == KindNewKeyword {
+        let p2 = advance(p);
+        if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+        if p2.current_kind == KindOpenParenToken {
+            p2 = advance(p2);
+            // skip args to close paren
+            let depth = 1;
+            let mi = 1000;
+            let ii = 0;
+            while ii < mi {
+                if p2.current_kind == KindEndOfFile { break; };
+                if p2.current_kind == KindCloseParenToken {
+                    depth = depth - 1;
+                    if depth == 0 { p2 = advance(p2); break; };
+                };
+                if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+                p2 = advance(p2);
+                ii = ii + 1;
+            }
+        };
+        return add_expr(p2);
+    };
+    // class expression: `class [name] [extends ...] { ... }`
+    if p.current_kind == KindClassKeyword {
+        let p2 = advance(p);
+        if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+        p2 = skip_type_params_if_present(p2);
+        let mi = 1000;
+        let ii = 0;
+        while ii < mi {
+            if p2.current_kind == KindOpenBraceToken {
+                p2 = skip_balanced_block(p2);
+                return add_expr(p2);
+            };
+            if p2.current_kind == KindEndOfFile { return add_err(p2); };
+            // Skip balanced `<...>` type arguments in a heritage clause so braces
+            // inside them (e.g. `extends Base<{}>`) are not taken as the class body.
+            if p2.current_kind == KindLessThanToken {
+                p2 = skip_type_params_if_present(p2);
+            } else {
+                p2 = advance(p2);
+            };
+            ii = ii + 1;
+        }
+        return add_expr(p2);
+    };
+    // contextual keywords (module, namespace, type, get, set, ...) are valid identifiers
+    if is_identifier_like(p.current_kind) { return add_expr(advance(p)); };
+    return add_err(p);
+}
+
+// === Statement parsing ===
+
+fn parse_statement(p: Parser) -> Parser {
+    if p.current_kind == KindExportKeyword { return parse_export_decl(p); };
+    if p.current_kind == KindAtToken { return parse_decorated_class_decl(p); };
+    if p.current_kind == KindImportKeyword { return parse_import_decl(p); };
+    if p.current_kind == KindUsingKeyword { return parse_using_decl(p); };
+    if p.current_kind == KindDeclareKeyword { return parse_declare_decl(p); };
+    if p.current_kind == KindAbstractKeyword { return parse_abstract_class_decl(p); };
+    if p.current_kind == KindClassKeyword { return parse_class_decl(p); };
+    if p.current_kind == KindInterfaceKeyword { return parse_interface_decl(p); };
+    if p.current_kind == KindTypeKeyword { return parse_type_alias_decl(p); };
+    if p.current_kind == KindEnumKeyword { return parse_enum_decl(p); };
+    if p.current_kind == KindModuleKeyword { if module_decl_follows(p) { return parse_module_decl(p); }; };
+    if p.current_kind == KindNamespaceKeyword { if module_decl_follows(p) { return parse_module_decl(p); }; };
+    if p.current_kind == KindGlobalKeyword { return parse_module_decl(p); };
+    if p.current_kind == KindLetKeyword { return parse_var_decl(p); };
+    if p.current_kind == KindVarKeyword { return parse_var_decl(p); };
+    if p.current_kind == KindConstKeyword { return parse_const_decl(p); };
+    if p.current_kind == KindFunctionKeyword { return parse_fn_decl(p); };
+    if p.current_kind == KindAsyncKeyword { return parse_async_fn(p); };
+    if p.current_kind == KindIfKeyword { return parse_if(p); };
+    if p.current_kind == KindWhileKeyword { return parse_while(p); };
+    if p.current_kind == KindDoKeyword { return parse_do_while(p); };
+    if p.current_kind == KindForKeyword { return parse_for(p); };
+    if p.current_kind == KindSwitchKeyword { return parse_switch(p); };
+    if p.current_kind == KindBreakKeyword { return parse_break(p); };
+    if p.current_kind == KindContinueKeyword { return parse_continue(p); };
+    if p.current_kind == KindTryKeyword { return parse_try(p); };
+    if p.current_kind == KindDebuggerKeyword { return parse_debugger(p); };
+    if p.current_kind == KindWithKeyword { return parse_with(p); };
+    if p.current_kind == KindReturnKeyword { return parse_return(p); };
+    if p.current_kind == KindThrowKeyword { return parse_throw(p); };
+    if p.current_kind == KindOpenBraceToken { return parse_block(p); };
+    if p.current_kind == KindSemicolonToken { return advance(p); };
+    return parse_expr_stmt(p);
+}
+
+fn skip_to_statement_end(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    let depth = 0;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return p2; };
+        if depth == 0 {
+            if p2.current_kind == KindSemicolonToken { return advance(p2); };
+            if p2.current_kind == KindCloseBraceToken { return p2; };
+        };
+        if p2.current_kind == KindOpenBraceToken { depth = depth + 1; };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        if p2.current_kind == KindOpenBracketToken { depth = depth + 1; };
+        if p2.current_kind == KindLessThanToken { depth = depth + 1; };
+        if p2.current_kind == KindCloseBraceToken { if depth > 0 { depth = depth - 1; }; };
+        if p2.current_kind == KindCloseParenToken { if depth > 0 { depth = depth - 1; }; };
+        if p2.current_kind == KindCloseBracketToken { if depth > 0 { depth = depth - 1; }; };
+        if p2.current_kind == KindGreaterThanToken { if depth > 0 { depth = depth - 1; }; };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn skip_balanced_block(p: Parser) -> Parser {
+    if p.current_kind != KindOpenBraceToken { return add_err(p); };
+    let p2 = advance(p);
+    let depth = 1;
+    let mi = 10000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindOpenBraceToken { depth = depth + 1; };
+        if p2.current_kind == KindCloseBraceToken {
+            depth = depth - 1;
+            if depth == 0 { return advance(p2); };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn skip_type_params_if_present(p: Parser) -> Parser {
+    if p.current_kind != KindLessThanToken { return p; };
+    let p2 = advance(p);
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindLessThanToken { depth = depth + 1; };
+        if p2.current_kind == KindGreaterThanToken {
+            depth = depth - 1;
+            if depth == 0 { return advance(p2); };
+        };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_class_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+    p2 = skip_type_params_if_present(p2);
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = skip_balanced_block(p2);
+            return add_decl(p2);
+        };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        // A `<` in a heritage clause begins type arguments (e.g.
+        // `extends React.Component<{}, {}>`). Skip the balanced `<...>` so
+        // braces inside the type arguments are not mistaken for the class body.
+        if p2.current_kind == KindLessThanToken {
+            p2 = skip_type_params_if_present(p2);
+        } else {
+            p2 = advance(p2);
+        };
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_interface_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = skip_type_params_if_present(p2);
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = skip_balanced_block(p2);
+            return add_decl(p2);
+        };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_type_alias_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = skip_type_params_if_present(p2);
+    if p2.current_kind == KindEqualsToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = skip_to_statement_end(p2);
+    return add_decl(p2);
+}
+
+// `const` is a variable declaration, unless followed by `enum` (a const enum).
+fn parse_const_decl(p: Parser) -> Parser {
+    let nx = advance(p);
+    if nx.current_kind == KindEnumKeyword { return parse_enum_decl(nx); };
+    return parse_var_decl(p);
+}
+
+fn parse_enum_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindOpenBraceToken {
+        p2 = skip_balanced_block(p2);
+        return add_decl(p2);
+    };
+    return add_err(p2);
+}
+
+fn skip_dotted_module_name(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); } else {
+        if p2.current_kind == KindStringLiteral { return advance(p2); } else {
+            if p2.current_kind == KindGlobalKeyword { p2 = advance(p2); } else { return add_err(p2); };
+        };
+    };
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindDotToken {
+            p2 = advance(p2);
+            if p2.current_kind == KindIdentifier { p2 = advance(p2); } else { return add_err(p2); };
+        } else {
+            return p2;
+        };
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_module_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    p2 = skip_dotted_module_name(p2);
+    if p2.current_kind == KindSemicolonToken { return add_decl(advance(p2)); };
+    if p2.current_kind == KindOpenBraceToken {
+        p2 = skip_balanced_block(p2);
+        return add_decl(p2);
+    };
+    return add_err(p2);
+}
+
+fn parse_import_decl(p: Parser) -> Parser {
+    let p2 = skip_to_statement_end(advance(p));
+    return add_decl(p2);
+}
+
+fn parse_using_decl(p: Parser) -> Parser {
+    let p2 = skip_to_statement_end(advance(p));
+    return add_decl(p2);
+}
+
+fn parse_declare_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindFunctionKeyword { return parse_declare_fn_decl(p2); };
+    if p2.current_kind == KindClassKeyword { return parse_class_decl(p2); };
+    if p2.current_kind == KindModuleKeyword { return parse_module_decl(p2); };
+    if p2.current_kind == KindVarKeyword { return parse_var_decl(p2); };
+    if p2.current_kind == KindLetKeyword { return parse_var_decl(p2); };
+    if p2.current_kind == KindConstKeyword { return parse_const_decl(p2); };
+    p2 = skip_to_statement_end(p2);
+    return add_decl(p2);
+}
+
+fn parse_declare_fn_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = skip_type_params_if_present(p2);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { break; };
+        if p2.current_kind == KindCloseParenToken {
+            depth = depth - 1;
+            if depth == 0 { p2 = advance(p2); break; };
+        };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_type_annotation_like(p2);
+    };
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_decl(p2);
+}
+
+fn parse_abstract_class_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindClassKeyword { p2 = advance(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+    p2 = skip_type_params_if_present(p2);
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = skip_balanced_block(p2);
+            return add_decl(p2);
+        };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindLessThanToken {
+            p2 = skip_type_params_if_present(p2);
+        } else {
+            p2 = advance(p2);
+        };
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_decorated_class_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindClassKeyword {
+            return parse_class_decl(p2);
+        };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_export_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindDefaultKeyword { p2 = advance(p2); };
+    if p2.current_kind == KindAtToken { return parse_decorated_class_decl(p2); };
+    if p2.current_kind == KindAbstractKeyword { return parse_abstract_class_decl(p2); };
+    if p2.current_kind == KindClassKeyword { return parse_class_decl(p2); };
+    if p2.current_kind == KindFunctionKeyword { return parse_fn_decl(p2); };
+    if p2.current_kind == KindInterfaceKeyword { return parse_interface_decl(p2); };
+    if p2.current_kind == KindTypeKeyword {
+        // `export type { ... }` / `export type * from ...` are type-only re-export
+        // clauses, not type-alias declarations. Only `export type Name = ...` is an alias.
+        let nx = advance(p2);
+        if nx.current_kind == KindOpenBraceToken { return add_decl(skip_to_statement_end(p2)); };
+        if nx.current_kind == KindAsteriskToken { return add_decl(skip_to_statement_end(p2)); };
+        return parse_type_alias_decl(p2);
+    };
+    if p2.current_kind == KindEnumKeyword { return parse_enum_decl(p2); };
+    if p2.current_kind == KindModuleKeyword { return parse_module_decl(p2); };
+    if p2.current_kind == KindNamespaceKeyword { return parse_module_decl(p2); };
+    if p2.current_kind == KindGlobalKeyword { return parse_module_decl(p2); };
+    if p2.current_kind == KindLetKeyword { return parse_var_decl(p2); };
+    if p2.current_kind == KindConstKeyword { return parse_const_decl(p2); };
+    if p2.current_kind == KindVarKeyword { return parse_var_decl(p2); };
+    p2 = skip_to_statement_end(p2);
+    return add_decl(p2);
+}
+
+fn skip_binding_pattern(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    let depth = 0;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        if p2.current_kind == KindOpenBracketToken { depth = depth + 1; };
+        if p2.current_kind == KindOpenBraceToken { depth = depth + 1; };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        if p2.current_kind == KindCloseBracketToken { if depth > 0 { depth = depth - 1; }; };
+        if p2.current_kind == KindCloseBraceToken { if depth > 0 { depth = depth - 1; }; };
+        if p2.current_kind == KindCloseParenToken { if depth > 0 { depth = depth - 1; }; };
+        p2 = advance(p2);
+        if depth == 0 {
+            return p2;
+        };
+        ii = ii + 1;
+    }
+    return p2;
+}
+
+fn parse_var_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    p2 = parse_var_declarator(p2);
+    let vi = 0;
+    while vi < 100 {
+        if p2.current_kind != KindCommaToken { break; };
+        p2 = advance(p2);
+        p2 = parse_var_declarator(p2);
+        vi = vi + 1;
+    }
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_decl(p2);
+}
+
+fn parse_var_declarator(p: Parser) -> Parser {
+    let p2 = mkpj(p.scanner, p.current_kind, p.nodes, p.stmts, p.decls, p.exprs, p.errors, p.jsx);
+    if is_identifier_like(p2.current_kind) {
+        p2 = advance(p2);
+    } else {
+        if p2.current_kind == KindOpenBracketToken { p2 = skip_binding_pattern(p2); } else {
+            if p2.current_kind == KindOpenBraceToken { p2 = skip_binding_pattern(p2); } else { p2 = add_err(p2); };
+        };
+    };
+    if p2.current_kind == KindExclamationToken { p2 = advance(p2); };
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_type_annotation_like(p2);
+    };
+    if p2.current_kind == KindEqualsToken {
+        p2 = advance(p2);
+        p2 = parse_expression(p2);
+    };
+    return p2;
+}
+
+fn parse_fn_decl(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindAsyncKeyword { p2 = advance(p2); };
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+    p2 = skip_type_params_if_present(p2);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    // skip params
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { break; };
+        if p2.current_kind == KindCloseParenToken {
+            depth = depth - 1;
+            if depth == 0 { p2 = advance(p2); break; };
+        };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_return_type_like(p2);
+    };
+    if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); }
+    else { if p2.current_kind == KindSemicolonToken { p2 = advance(p2); } else { p2 = add_err(p2); }; };
+    return add_decl(p2);
+}
+
+fn parse_async_fn(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindFunctionKeyword { p2 = advance(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindIdentifier { p2 = advance(p2); };
+    p2 = skip_type_params_if_present(p2);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    let depth = 1;
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindEndOfFile { break; };
+        if p2.current_kind == KindCloseParenToken {
+            depth = depth - 1;
+            if depth == 0 { p2 = advance(p2); break; };
+        };
+        if p2.current_kind == KindOpenParenToken { depth = depth + 1; };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_return_type_like(p2);
+    };
+    if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); } else { p2 = add_err(p2); };
+    return add_decl(p2);
+}
+
+fn parse_if(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_statement(p2);
+    if p2.current_kind == KindElseKeyword { p2 = advance(p2); p2 = parse_statement(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_while(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_statement(p2);
+    return add_stmt(p2);
+}
+
+fn parse_do_while(p: Parser) -> Parser {
+    let p2 = advance(p);
+    p2 = parse_statement(p2);
+    if p2.current_kind == KindWhileKeyword { p2 = advance(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_for(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    let mi = 1000;
+    let ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindSemicolonToken { break; };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    p2 = advance(p2);
+    ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindSemicolonToken { break; };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    p2 = advance(p2);
+    ii = 0;
+    while ii < mi {
+        if p2.current_kind == KindCloseParenToken { break; };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        p2 = advance(p2);
+        ii = ii + 1;
+    }
+    p2 = advance(p2);
+    p2 = parse_statement(p2);
+    return add_stmt(p2);
+}
+
+fn parse_switch(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindOpenBraceToken {
+        p2 = advance(p2);
+        let depth = 1;
+        let mi = 1000;
+        let ii = 0;
+        while ii < mi {
+            if p2.current_kind == KindEndOfFile { return add_err(p2); };
+            if p2.current_kind == KindOpenBraceToken { depth = depth + 1; };
+            if p2.current_kind == KindCloseBraceToken {
+                depth = depth - 1;
+                if depth == 0 { return add_stmt(advance(p2)); };
+            };
+            p2 = advance(p2);
+            ii = ii + 1;
+        }
+        return p2;
+    };
+    return add_err(p2);
+}
+
+fn parse_break(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_continue(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_try(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindCatchKeyword {
+        p2 = advance(p2);
+        if p2.current_kind == KindOpenParenToken {
+            p2 = advance(p2);
+            if p2.current_kind == KindIdentifier {
+                p2 = advance(p2);
+            } else {
+                if p2.current_kind == KindOpenBraceToken { p2 = skip_binding_pattern(p2); } else {
+                    if p2.current_kind == KindOpenBracketToken { p2 = skip_binding_pattern(p2); };
+                };
+            };
+            if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+        };
+        if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); } else { p2 = add_err(p2); };
+    };
+    if p2.current_kind == KindFinallyKeyword {
+        p2 = advance(p2);
+        if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); } else { p2 = add_err(p2); };
+    };
+    return add_stmt(p2);
+}
+
+fn parse_debugger(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_with(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindOpenParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindCloseParenToken { p2 = advance(p2); } else { p2 = add_err(p2); };
+    p2 = parse_statement(p2);
+    return add_stmt(p2);
+}
+
+fn parse_return(p: Parser) -> Parser {
+    let p2 = advance(p);
+    if p2.current_kind == KindSemicolonToken { return add_stmt(advance(p2)); };
+    if p2.current_kind == KindCloseBraceToken { return add_stmt(p2); };
+    if p2.current_kind == KindEndOfFile { return add_stmt(p2); };
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_throw(p: Parser) -> Parser {
+    let p2 = advance(p);
+    p2 = parse_expression(p2);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_block(p: Parser) -> Parser {
+    let p2 = advance(p);
+    let max_iter = 10000;
+    let iter = 0;
+    while iter < max_iter {
+        if p2.current_kind == KindCloseBraceToken { return add_stmt(advance(p2)); };
+        if p2.current_kind == KindEndOfFile { return add_err(p2); };
+        p2 = parse_statement(p2);
+        iter = iter + 1;
+    }
+    return p2;
+}
+
+fn parse_expr_stmt(p: Parser) -> Parser {
+    let p2 = parse_expression(p);
+    if p2.current_kind == KindSemicolonToken { p2 = advance(p2); };
+    return add_stmt(p2);
+}
+
+fn parse_source(p: Parser) -> Parser {
+    if p.current_kind == KindEndOfFile { return p; };
+    if p.current_kind == KindCloseBraceToken { return p; };
+    let p2 = parse_statement(p);
+    let max_iter = 10000;
+    let iter = 0;
+    while iter < max_iter {
+        if p2.current_kind == KindEndOfFile { return p2; };
+        if p2.current_kind == KindCloseBraceToken { return p2; };
+        p2 = parse_statement(p2);
+        iter = iter + 1;
+    }
+    return p2;
+}
+
+// === Public API ===
+
+fn parse_tokens(text: ptr, text_len: int) -> ParseResult {
+    let s = scanner_new(text, text_len);
+    let s2 = scanner_next_token(s);
+    let kind = scanner_token_kind(s2);
+    let p = mkp(s2, kind, 0, 0, 0, 0, 0);
+    let p2 = parse_source(p);
+    return ParseResult {
+        node_count: p2.nodes,
+        statement_count: p2.stmts,
+        declaration_count: p2.decls,
+        expression_count: p2.exprs,
+        error_count: p2.errors,
+        eof: p2.current_kind == KindEndOfFile,
+    };
+}
+
+// Parse in JSX (.tsx) mode: angle-bracket type assertions are disallowed, so a
+// leading `<T>` always begins a JSX element (never a cast).
+fn parse_tokens_tsx(text: ptr, text_len: int) -> ParseResult {
+    let s = scanner_new(text, text_len);
+    let s2 = scanner_next_token(s);
+    let kind = scanner_token_kind(s2);
+    let p = mkpj(s2, kind, 0, 0, 0, 0, 0, 1);
+    let p2 = parse_source(p);
+    return ParseResult {
+        node_count: p2.nodes,
+        statement_count: p2.stmts,
+        declaration_count: p2.decls,
+        expression_count: p2.exprs,
+        error_count: p2.errors,
+        eof: p2.current_kind == KindEndOfFile,
+    };
+}
+
+fn parse_count_statements(text: ptr, text_len: int) -> int {
+    let result = parse_tokens(text, text_len);
+    return result.statement_count;
+}
+
+fn parse_has_errors(text: ptr, text_len: int) -> bool {
+    let result = parse_tokens(text, text_len);
+    return result.error_count > 0;
+}

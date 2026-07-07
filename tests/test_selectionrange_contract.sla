@@ -1,0 +1,50 @@
+@import "../members/selectionrange/src/selectionrange.sla"
+@import "sa_std/string.sa"
+
+@test "selection ranges none helper"() {
+    let r = selection_ranges_none(SELECTION_RANGE_NO_POSITION);
+    if r.status != SELECTION_RANGE_NO_POSITION { panic(1); };
+    if r.range_count != 0 { panic(2); };
+    if r.parent_count != 0 { panic(3); };
+    if r.root_kind != KindUnknown { panic(4); };
+}
+
+@test "selection ranges for position"() {
+    let text = "function f() { return 1; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = selection_ranges_for_position(parse, 1);
+    if r.status != SELECTION_RANGE_OK { panic(10); };
+    if r.range_count < 1 { panic(11); };
+    if r.parent_count != r.range_count - 1 { panic(12); };
+    if r.position_count != 1 { panic(13); };
+}
+
+@test "selection ranges for multiple positions"() {
+    let text = "function f() { return 1; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let zero = selection_ranges_for_positions(parse, 0);
+    if zero.status != SELECTION_RANGE_OK { panic(40); };
+    if zero.range_count != 0 { panic(41); };
+    if zero.parent_count != 0 { panic(42); };
+    if zero.position_count != 0 { panic(43); };
+    if zero.root_kind != KindSourceFile { panic(44); };
+    let many = selection_ranges_for_positions(parse, 3);
+    if many.status != SELECTION_RANGE_OK { panic(45); };
+    if many.position_count != 3 { panic(46); };
+    if many.range_count < 3 { panic(47); };
+    if many.parent_count > many.range_count { panic(48); };
+    if many.root_kind == KindUnknown { panic(49); };
+}
+
+@test "selection ranges invalid position"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = selection_ranges_for_position(parse, -1);
+    if r.status != SELECTION_RANGE_NO_POSITION { panic(20); };
+}
+
+@test "selection ranges empty source"() {
+    let parse = parse_tokens("", 0);
+    let r = selection_ranges_for_position(parse, 1);
+    if r.status != SELECTION_RANGE_NO_SOURCE { panic(30); };
+}

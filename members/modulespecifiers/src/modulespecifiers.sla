@@ -1,0 +1,2546 @@
+// Module specifier generation preferences. Ported from tsgo/internal/modulespecifiers.
+
+@import "sa_std/string.sa"
+@import "../../platform/src/ptr_helpers.sa"
+
+const SPECIFIER_NONE: int = 0;
+const SPECIFIER_NODE_MODULES: int = 1;
+const SPECIFIER_PATHS: int = 2;
+const SPECIFIER_REDIRECT: int = 3;
+const SPECIFIER_RELATIVE: int = 4;
+const SPECIFIER_AMBIENT: int = 5;
+
+const IMPORT_PREF_NONE: int = 0;
+const IMPORT_PREF_SHORTEST: int = 1;
+const IMPORT_PREF_PROJECT_RELATIVE: int = 2;
+const IMPORT_PREF_RELATIVE: int = 3;
+const IMPORT_PREF_NON_RELATIVE: int = 4;
+const IMPORT_PREF_EXTERNAL_NON_RELATIVE: int = 5;
+
+const ENDING_AUTO: int = 1;
+const ENDING_MINIMAL: int = 2;
+const ENDING_INDEX: int = 3;
+const ENDING_JS: int = 4;
+const ENDING_TS: int = 5;
+
+const ENDING_PREF_NONE: int = 0;
+const ENDING_PREF_AUTO: int = 1;
+const ENDING_PREF_MINIMAL: int = 2;
+const ENDING_PREF_INDEX: int = 3;
+const ENDING_PREF_JS: int = 4;
+
+const ENDING_SELECTION_SOURCE_INFERRED: int = 0;
+const ENDING_SELECTION_SOURCE_OLD_IMPORT_JS: int = 1;
+const ENDING_SELECTION_SOURCE_OLD_IMPORT_INDEX: int = 2;
+const ENDING_SELECTION_SOURCE_REQUIRED_JS: int = 3;
+const ENDING_SELECTION_SOURCE_REQUIRED_TS: int = 4;
+const ENDING_SELECTION_SOURCE_EXPLICIT_MINIMAL: int = 5;
+const ENDING_SELECTION_SOURCE_EXPLICIT_INDEX: int = 6;
+const ENDING_SELECTION_SOURCE_NO_TS_IMPORT_EXTENSIONS: int = 7;
+const ENDING_SELECTION_SOURCE_NO_TS_MINIMAL: int = 8;
+
+const IMPORT_INFERENCE_KIND_NONE: int = 0;
+const IMPORT_INFERENCE_KIND_UNSUPPORTED_EXTENSION: int = 1;
+const IMPORT_INFERENCE_KIND_CJS_NODENEXT_SKIP: int = 2;
+const IMPORT_INFERENCE_KIND_TS_EXTENSION: int = 3;
+const IMPORT_INFERENCE_KIND_JS_EXTENSION: int = 4;
+
+const MODULE_PREF_SOURCE_DEFAULT_SHORTEST: int = 0;
+const MODULE_PREF_SOURCE_OLD_IMPORT_RELATIVE: int = 1;
+const MODULE_PREF_SOURCE_OLD_IMPORT_NON_RELATIVE: int = 2;
+const MODULE_PREF_SOURCE_USER_RELATIVE: int = 3;
+const MODULE_PREF_SOURCE_USER_NON_RELATIVE: int = 4;
+const MODULE_PREF_SOURCE_USER_PROJECT_RELATIVE: int = 5;
+const MODULE_PREF_SOURCE_USER_SHORTEST: int = 6;
+
+const ENTRYPOINT_ENDING_FIXED: int = 1;
+const ENTRYPOINT_ENDING_EXTENSION_CHANGEABLE: int = 2;
+const ENTRYPOINT_ENDING_CHANGEABLE: int = 3;
+
+const ENTRYPOINT_ACTION_KEEP: int = 0;
+const ENTRYPOINT_ACTION_DROP_EXTENSION: int = 1;
+const ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX: int = 2;
+const ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION: int = 3;
+
+const MATCHING_MODE_EXACT: int = 0;
+const MATCHING_MODE_DIRECTORY: int = 1;
+const MATCHING_MODE_PATTERN: int = 2;
+
+const LOCAL_CHOICE_RELATIVE: int = 1;
+const LOCAL_CHOICE_NON_RELATIVE: int = 2;
+
+const AUTO_IMPORT_FIX_USE_NAMESPACE: int = 0;
+const AUTO_IMPORT_FIX_JSDOC_TYPE_IMPORT: int = 1;
+const AUTO_IMPORT_FIX_ADD_TO_EXISTING: int = 2;
+const AUTO_IMPORT_FIX_ADD_NEW: int = 3;
+const AUTO_IMPORT_FIX_PROMOTE_TYPE_ONLY: int = 4;
+
+const LOCAL_OPTION_SOURCE_EMPTY: int = 0;
+const LOCAL_OPTION_SOURCE_RELATIVE: int = 1;
+const LOCAL_OPTION_SOURCE_PACKAGE_JSON_IMPORTS: int = 2;
+const LOCAL_OPTION_SOURCE_PATHS: int = 3;
+
+const LOCAL_OPTION_EMPTY_NONE: int = 0;
+const LOCAL_OPTION_EMPTY_PATHS_ONLY_NO_PATHS: int = 1;
+const LOCAL_OPTION_EMPTY_PATHS_ONLY_RELATIVE_PREF: int = 2;
+const LOCAL_OPTION_EMPTY_PATHS_ONLY_BASE_URL: int = 3;
+
+const TARGET_RESOLUTION_SOURCE_NONE: int = 0;
+const TARGET_RESOLUTION_SOURCE_TS_SOURCE: int = 1;
+const TARGET_RESOLUTION_SOURCE_JS_EXTENSION: int = 2;
+const TARGET_RESOLUTION_SOURCE_IMPORTS_OUTPUT: int = 3;
+const TARGET_RESOLUTION_SOURCE_IMPORTS_DECLARATION: int = 4;
+
+const TARGET_TRAVERSAL_SOURCE_NONE: int = 0;
+const TARGET_TRAVERSAL_SOURCE_ARRAY_ELEMENT: int = 1;
+const TARGET_TRAVERSAL_SOURCE_CONDITION_DEFAULT: int = 2;
+const TARGET_TRAVERSAL_SOURCE_CONDITION_DIRECT: int = 3;
+const TARGET_TRAVERSAL_SOURCE_CONDITION_VERSIONED_TYPES: int = 4;
+
+const JSON_VALUE_TYPE_NOT_PRESENT: int = 0;
+const JSON_VALUE_TYPE_NULL: int = 1;
+const JSON_VALUE_TYPE_STRING: int = 2;
+const JSON_VALUE_TYPE_NUMBER: int = 3;
+const JSON_VALUE_TYPE_BOOLEAN: int = 4;
+const JSON_VALUE_TYPE_ARRAY: int = 5;
+const JSON_VALUE_TYPE_OBJECT: int = 6;
+
+const EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE: int = 0;
+const EXPORTS_OR_IMPORTS_VALUE_SOURCE_STRING_TARGET: int = 1;
+const EXPORTS_OR_IMPORTS_VALUE_SOURCE_ARRAY: int = 2;
+const EXPORTS_OR_IMPORTS_VALUE_SOURCE_OBJECT: int = 3;
+
+const EXPORTS_ENTRY_SOURCE_NONE: int = 0;
+const EXPORTS_ENTRY_SOURCE_SUBPATH: int = 1;
+const EXPORTS_ENTRY_SOURCE_ROOT_EXACT: int = 2;
+
+const IMPORTS_ENTRY_SOURCE_NONE: int = 0;
+const IMPORTS_ENTRY_SOURCE_ENTRY: int = 1;
+
+const IMPORTS_ENTRY_EMPTY_NONE: int = 0;
+const IMPORTS_ENTRY_EMPTY_RESOLVE_DISABLED: int = 1;
+const IMPORTS_ENTRY_EMPTY_NO_ANCESTOR_PACKAGE_JSON: int = 2;
+const IMPORTS_ENTRY_EMPTY_NO_PACKAGE_JSON_INFO: int = 3;
+const IMPORTS_ENTRY_EMPTY_IMPORTS_NOT_OBJECT: int = 4;
+const IMPORTS_ENTRY_EMPTY_NO_MATCHING_ENTRY: int = 5;
+
+const PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK: int = 0;
+const PKG_DIR_ATTEMPT_SOURCE_NO_PACKAGE_JSON_INDEX: int = 1;
+const PKG_DIR_ATTEMPT_SOURCE_EXPORTS_VERBATIM: int = 2;
+const PKG_DIR_ATTEMPT_SOURCE_EXPORTS_BLOCKED: int = 3;
+const PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_MAPPED: int = 4;
+const PKG_DIR_ATTEMPT_SOURCE_MAIN_ENTRY: int = 5;
+const PKG_DIR_ATTEMPT_SOURCE_DEPRECATED_DIRECTORY_MAIN_INDEX: int = 6;
+const PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_BLOCKED_MAIN: int = 7;
+
+const NODE_MODULE_DIR_LOOP_SOURCE_NONE: int = 0;
+const NODE_MODULE_DIR_LOOP_SOURCE_BLOCKED_EXPORTS: int = 1;
+const NODE_MODULE_DIR_LOOP_SOURCE_VERBATIM_EXPORTS: int = 2;
+const NODE_MODULE_DIR_LOOP_SOURCE_PACKAGE_ROOT: int = 3;
+const NODE_MODULE_DIR_LOOP_SOURCE_PROCESSED_ENDING: int = 4;
+
+const PKG_MAIN_SOURCE_DEFAULT_INDEX: int = 0;
+const PKG_MAIN_SOURCE_TYPINGS: int = 1;
+const PKG_MAIN_SOURCE_TYPES: int = 2;
+const PKG_MAIN_SOURCE_MAIN: int = 3;
+
+const NON_JS_DECL_REAL_REJECT_NONE: int = 0;
+const NON_JS_DECL_REAL_REJECT_NOT_TS: int = 1;
+const NON_JS_DECL_REAL_REJECT_NO_D_MARKER: int = 2;
+const NON_JS_DECL_REAL_REJECT_STANDARD_DTS: int = 3;
+
+struct ModuleSpecifierResult {
+    result_kind: int,
+    preference: int,
+    ending: int,
+    is_relative: bool,
+    specifier_len: int,
+}
+
+struct ModuleSpecifierCandidate {
+    specifier: ptr,
+    specifier_len: int,
+    result_kind: int,
+    import_kind: int,
+    is_re_export: bool,
+    module_file: ptr,
+    module_file_len: int,
+    importing_file: ptr,
+    importing_file_len: int,
+}
+
+struct NodeModulePathParts {
+    present: bool,
+    top_level_node_modules_index: int,
+    top_level_package_name_index: int,
+    package_root_index: int,
+    file_name_index: int,
+}
+
+struct ModuleSpecifierSlice {
+    present: bool,
+    start: int,
+    len: int,
+}
+
+struct EntrypointEndingResult {
+    action: int,
+    output_len: int,
+    preferred_ending: int,
+    mapped_js_extension_len: int,
+    trim_index: bool,
+}
+
+struct LocalModuleSpecifierChoice {
+    choice: int,
+    result_kind: int,
+    chosen_len: int,
+    relative_component_count: int,
+    non_relative_component_count: int,
+}
+
+struct LocalModuleSpecifierOptionSummary {
+    result_kind: int,
+    source: int,
+    chosen_len: int,
+    empty_reason: int,
+    root_dirs_attempted: bool,
+    used_root_dirs_relative: bool,
+    used_fallback_relative: bool,
+    considered_package_json_imports: bool,
+    skipped_package_json_imports: bool,
+    considered_paths: bool,
+    base_url_in_same_volume: bool,
+    relative_component_count: int,
+    non_relative_component_count: int,
+}
+
+struct LocalModuleSpecifierExternalBoundarySummary {
+    result_kind: int,
+    source: int,
+    chosen_len: int,
+    chose_non_relative: bool,
+    checked_project_boundary: bool,
+    crossed_project_boundary: bool,
+    checked_package_boundary: bool,
+    crossed_package_boundary: bool,
+    relative_component_count: int,
+    non_relative_component_count: int,
+}
+
+struct NodeModuleSpecifierInfo {
+    present: bool,
+    specifier_start: int,
+    specifier_len: int,
+    raw_specifier_len: int,
+    package_name_len: int,
+    is_package_root: bool,
+    ending_action: int,
+    source_accessible: bool,
+    blocked_by_redirect: bool,
+    blocked_by_global_typings_cache: bool,
+    types_package: bool,
+    unmangled_scoped_package: bool,
+}
+
+struct ModuleSpecifierSubpathMatch {
+    matched: bool,
+    mode: int,
+    star_start: int,
+    star_len: int,
+}
+
+struct ModuleSpecifierTargetPathSummary {
+    matched: bool,
+    mode: int,
+    output_len: int,
+    replacement_len: int,
+    target_star_index: int,
+    package_star_index: int,
+    needs_separator: bool,
+}
+
+struct ModuleSpecifierTargetResolutionSummary {
+    matched: bool,
+    mode: int,
+    match_source: int,
+    output_len: int,
+    replacement_len: int,
+    changed_declaration_extension: bool,
+    tried_ts_source: bool,
+    tried_js_extension: bool,
+    tried_imports_output: bool,
+    tried_imports_declaration: bool,
+}
+
+struct ModuleSpecifierExportsTraversalSummary {
+    matched: bool,
+    match_source: int,
+    selected_index: int,
+    visited_count: int,
+    skipped_count: int,
+    condition_matched_count: int,
+    result_len: int,
+    stopped_early: bool,
+}
+
+struct ModuleSpecifierExportsOrImportsValueSummary {
+    matched: bool,
+    source: int,
+    value_type: int,
+    mode: int,
+    result_len: int,
+    selected_index: int,
+    target_match_source: int,
+    traversal_match_source: int,
+    visited_count: int,
+    skipped_count: int,
+    condition_matched_count: int,
+    primitive_invisible: bool,
+    is_imports: bool,
+    prefer_ts_extension: bool,
+}
+
+struct ModuleSpecifierExportsEntrySummary {
+    matched: bool,
+    source: int,
+    selected_index: int,
+    selected_mode: int,
+    visited_subpath_count: int,
+    result_len: int,
+    is_subpaths: bool,
+    fallback_root_exact: bool,
+    condition_object: bool,
+    invalid_mixed_keys: bool,
+}
+
+struct ModuleSpecifierImportsEntrySummary {
+    matched: bool,
+    source: int,
+    empty_reason: int,
+    selected_index: int,
+    selected_mode: int,
+    visited_count: int,
+    skipped_invalid_count: int,
+    result_len: int,
+    stopped_early: bool,
+    slash_imports_enabled: bool,
+    prefer_ts_extension: bool,
+    object_is_imports: bool,
+    condition_object: bool,
+    invalid_mixed_keys: bool,
+}
+
+struct ModuleSpecifierPackageJsonDirectorySummary {
+    source: int,
+    module_file_len: int,
+    package_root_len: int,
+    blocked_by_exports: bool,
+    verbatim_from_exports: bool,
+    maybe_blocked_by_types_versions: bool,
+    used_types_versions: bool,
+    main_field_source: int,
+    package_root_selected: bool,
+    deprecated_directory_main: bool,
+}
+
+struct ModuleSpecifierNodeModuleDirectoryLoopSummary {
+    source: int,
+    result_len: int,
+    attempt_count: int,
+    remembered_module_file_len: int,
+    blocked_by_exports: bool,
+    verbatim_from_exports: bool,
+    package_root_selected: bool,
+    processed_ending_fallback: bool,
+}
+
+struct ModuleSpecifierPathsCandidateSummary {
+    matched: bool,
+    mode: int,
+    selected_index: int,
+    selected_ending: int,
+    candidate_count: int,
+    appended_filename_candidate: bool,
+    used_filename_candidate: bool,
+    rejected_relative_star: bool,
+    minimal_exact_rejected: bool,
+    result_len: int,
+    matched_star_len: int,
+}
+
+struct ModuleSpecifierAllowedEndingsSummary {
+    count: int,
+    first: int,
+    second: int,
+    third: int,
+    fourth: int,
+    prefers_ts_extension: bool,
+    esm_nodenext_forced: bool,
+    allow_importing_ts_extension: bool,
+    preferred_ending: int,
+}
+
+struct ModuleSpecifierEndingPreferenceSummary {
+    ending: int,
+    source: int,
+    inferred_ending: int,
+    ending_preference: int,
+    allow_importing_ts_extension: bool,
+    module_resolution_is_nodenext: bool,
+    resolution_is_esm: bool,
+    resolution_is_commonjs: bool,
+    old_import_js_extension: bool,
+    old_import_index: bool,
+    used_infer_preference: bool,
+    uses_extensions_on_imports: bool,
+    saw_ts_extension: bool,
+    saw_js_extension: bool,
+    skipped_unsupported_count: int,
+    skipped_cjs_nodenext_count: int,
+}
+
+struct ModuleSpecifierPreferencesSummary {
+    relative_preference: int,
+    source: int,
+    user_preference: int,
+    old_import_len: int,
+    old_import_external_relative: bool,
+    old_import_rooted_disk_path: bool,
+    uses_old_import: bool,
+    exclude_regex_count: int,
+    has_excludes: bool,
+}
+
+struct ModuleSpecifierGenerationSummary {
+    result_kind: int,
+    selected_len: int,
+    candidate_count: int,
+    paths_count: int,
+    redirect_paths_count: int,
+    node_modules_count: int,
+    relative_count: int,
+    reused_existing: bool,
+    ignored_existing_relative: bool,
+    stopped_at_redirect_bare: bool,
+}
+
+struct ModuleSpecifierFileNameEnumerationSummary {
+    result_count: int,
+    target_count: int,
+    symlink_count: int,
+    real_count: int,
+    ignored_target_count: int,
+    filtered_ignored_count: int,
+    should_filter_ignored_paths: bool,
+    prefer_symlinks: bool,
+    reference_redirect_len: int,
+    first_len: int,
+    first_is_redirect: bool,
+    first_is_node_modules: bool,
+    first_is_symlink: bool,
+    second_len: int,
+    second_is_redirect: bool,
+    second_is_node_modules: bool,
+    second_is_symlink: bool,
+    third_len: int,
+    third_is_redirect: bool,
+    third_is_node_modules: bool,
+    third_is_symlink: bool,
+}
+
+struct ModuleSpecifierNonJSDeclarationRealFileNameSummary {
+    matched: bool,
+    reject_reason: int,
+    original_len: int,
+    real_file_len: int,
+    base_name_start: int,
+    base_name_len: int,
+    d_marker_index: int,
+    last_dot_index: int,
+    mapped_extension_len: int,
+    has_ts_extension: bool,
+    has_d_marker: bool,
+    standard_dts: bool,
+}
+
+struct ModuleSpecifierRootDirsRelativeSummary {
+    result_count: int,
+    selected_index: int,
+    first_relative_len: int,
+    second_relative_len: int,
+    third_relative_len: int,
+    skipped_parent_relative_count: int,
+    skipped_cross_volume_count: int,
+    same_volume_count: int,
+    root_dirs_count: int,
+}
+
+struct ModuleSpecifierLocalBucketSummary {
+    result_kind: int,
+    admitted: bool,
+    candidate_len: int,
+    is_bare: bool,
+    is_redirect: bool,
+    demoted_node_modules_bare: bool,
+    withheld_non_portable_relative: bool,
+}
+
+struct ModuleSpecifierFixSortSummary {
+    comparison: int,
+    best: int,
+    fix_kind_comparison: int,
+    module_comparison: int,
+    used_module_specifier_sort: bool,
+}
+
+fn module_specifier_result(kind: int, preference: int, ending: int, is_relative: bool, len: int) -> ModuleSpecifierResult {
+    return ModuleSpecifierResult { result_kind: kind, preference: preference, ending: ending, is_relative: is_relative, specifier_len: len };
+}
+
+fn module_specifier_for_path(path_len: int, in_node_modules: bool, prefer_relative: bool) -> ModuleSpecifierResult {
+    if in_node_modules {
+        return module_specifier_result(SPECIFIER_NODE_MODULES, IMPORT_PREF_NON_RELATIVE, ENDING_AUTO, false, path_len);
+    };
+    if prefer_relative {
+        return module_specifier_result(SPECIFIER_RELATIVE, IMPORT_PREF_RELATIVE, ENDING_MINIMAL, true, path_len + 2);
+    };
+    return module_specifier_result(SPECIFIER_PATHS, IMPORT_PREF_PROJECT_RELATIVE, ENDING_MINIMAL, false, path_len);
+}
+
+fn module_specifier_is_external(result: ModuleSpecifierResult) -> bool {
+    if result.result_kind == SPECIFIER_NODE_MODULES { return true; };
+    if result.result_kind == SPECIFIER_AMBIENT { return true; };
+    return false;
+}
+
+fn module_specifier_candidate(specifier: ptr, specifier_len: int, kind: int) -> ModuleSpecifierCandidate {
+    let sentinel = ".";
+    return ModuleSpecifierCandidate { specifier: specifier, specifier_len: specifier_len, result_kind: kind, import_kind: 0, is_re_export: false, module_file: STR_PTR(sentinel), module_file_len: STR_LEN(sentinel), importing_file: STR_PTR(sentinel), importing_file_len: STR_LEN(sentinel) };
+}
+
+fn module_specifier_candidate_full(specifier: ptr, specifier_len: int, kind: int, import_kind: int, is_re_export: bool, module_file: ptr, module_file_len: int, importing_file: ptr, importing_file_len: int) -> ModuleSpecifierCandidate {
+    return ModuleSpecifierCandidate { specifier: specifier, specifier_len: specifier_len, result_kind: kind, import_kind: import_kind, is_re_export: is_re_export, module_file: module_file, module_file_len: module_file_len, importing_file: importing_file, importing_file_len: importing_file_len };
+}
+
+fn module_specifier_compare_bool(a: bool, b: bool) -> int {
+    if a == b { return 0; };
+    if a { return 1; };
+    return -1;
+}
+
+fn module_specifier_allowed_endings_prefers_ts(count: int, first: int, second: int, third: int, fourth: int) -> bool {
+    let js_priority = -1;
+    let ts_priority = -1;
+    if count > 0 {
+        if first == ENDING_JS { js_priority = 0; };
+        if first == ENDING_TS { ts_priority = 0; };
+    };
+    if count > 1 {
+        if second == ENDING_JS { if js_priority < 0 { js_priority = 1; }; };
+        if second == ENDING_TS { if ts_priority < 0 { ts_priority = 1; }; };
+    };
+    if count > 2 {
+        if third == ENDING_JS { if js_priority < 0 { js_priority = 2; }; };
+        if third == ENDING_TS { if ts_priority < 0 { ts_priority = 2; }; };
+    };
+    if count > 3 {
+        if fourth == ENDING_JS { if js_priority < 0 { js_priority = 3; }; };
+        if fourth == ENDING_TS { if ts_priority < 0 { ts_priority = 3; }; };
+    };
+    if ts_priority > -1 { return ts_priority < js_priority; };
+    return false;
+}
+
+fn module_specifier_allowed_endings_result(count: int, first: int, second: int, third: int, fourth: int, esm_nodenext_forced: bool, allow_importing_ts_extension: bool, preferred_ending: int) -> ModuleSpecifierAllowedEndingsSummary {
+    return ModuleSpecifierAllowedEndingsSummary { count: count, first: first, second: second, third: third, fourth: fourth, prefers_ts_extension: module_specifier_allowed_endings_prefers_ts(count, first, second, third, fourth), esm_nodenext_forced: esm_nodenext_forced, allow_importing_ts_extension: allow_importing_ts_extension, preferred_ending: preferred_ending };
+}
+
+fn module_specifier_allowed_endings_summary(preferred_ending: int, allow_importing_ts_extension: bool, syntax_is_esm: bool, module_resolution_is_nodenext: bool) -> ModuleSpecifierAllowedEndingsSummary {
+    if syntax_is_esm { if module_resolution_is_nodenext {
+        if allow_importing_ts_extension {
+            return module_specifier_allowed_endings_result(2, ENDING_TS, ENDING_JS, 0, 0, true, allow_importing_ts_extension, preferred_ending);
+        };
+        return module_specifier_allowed_endings_result(1, ENDING_JS, 0, 0, 0, true, allow_importing_ts_extension, preferred_ending);
+    }; };
+
+    if preferred_ending == ENDING_JS {
+        if allow_importing_ts_extension {
+            return module_specifier_allowed_endings_result(4, ENDING_JS, ENDING_TS, ENDING_MINIMAL, ENDING_INDEX, false, allow_importing_ts_extension, preferred_ending);
+        };
+        return module_specifier_allowed_endings_result(3, ENDING_JS, ENDING_MINIMAL, ENDING_INDEX, 0, false, allow_importing_ts_extension, preferred_ending);
+    };
+    if preferred_ending == ENDING_TS {
+        return module_specifier_allowed_endings_result(4, ENDING_TS, ENDING_MINIMAL, ENDING_JS, ENDING_INDEX, false, allow_importing_ts_extension, preferred_ending);
+    };
+    if preferred_ending == ENDING_INDEX {
+        if allow_importing_ts_extension {
+            return module_specifier_allowed_endings_result(4, ENDING_INDEX, ENDING_MINIMAL, ENDING_TS, ENDING_JS, false, allow_importing_ts_extension, preferred_ending);
+        };
+        return module_specifier_allowed_endings_result(3, ENDING_INDEX, ENDING_MINIMAL, ENDING_JS, 0, false, allow_importing_ts_extension, preferred_ending);
+    };
+    if preferred_ending == ENDING_MINIMAL {
+        if allow_importing_ts_extension {
+            return module_specifier_allowed_endings_result(4, ENDING_MINIMAL, ENDING_INDEX, ENDING_TS, ENDING_JS, false, allow_importing_ts_extension, preferred_ending);
+        };
+        return module_specifier_allowed_endings_result(3, ENDING_MINIMAL, ENDING_INDEX, ENDING_JS, 0, false, allow_importing_ts_extension, preferred_ending);
+    };
+    return module_specifier_allowed_endings_result(1, ENDING_MINIMAL, 0, 0, 0, false, allow_importing_ts_extension, preferred_ending);
+}
+
+fn module_specifier_starts_with_dot_slash(text: ptr, len: int) -> bool {
+    if len < 2 { return false; };
+    if SLA_BYTE_AT(text, 0) != 46 { return false; };
+    if SLA_BYTE_AT(text, 1) != 47 { return false; };
+    return true;
+}
+
+fn module_specifier_starts_with_node_colon(text: ptr, len: int) -> bool {
+    if len < 5 { return false; };
+    if SLA_BYTE_AT(text, 0) != 110 { return false; };
+    if SLA_BYTE_AT(text, 1) != 111 { return false; };
+    if SLA_BYTE_AT(text, 2) != 100 { return false; };
+    if SLA_BYTE_AT(text, 3) != 101 { return false; };
+    if SLA_BYTE_AT(text, 4) != 58 { return false; };
+    return true;
+}
+
+fn module_specifier_count_directory_separators(text: ptr, len: int) -> int {
+    let count = 0;
+    let i = 0;
+    while i < len {
+        if SLA_BYTE_AT(text, i) == 47 { count = count + 1; };
+        i = i + 1;
+    }
+    return count;
+}
+
+fn module_specifier_compare_separator_count(a: ModuleSpecifierCandidate, b: ModuleSpecifierCandidate) -> int {
+    let ac = module_specifier_count_directory_separators(a.specifier, a.specifier_len);
+    let bc = module_specifier_count_directory_separators(b.specifier, b.specifier_len);
+    if ac < bc { return -1; };
+    if ac > bc { return 1; };
+    return 0;
+}
+
+fn module_specifier_text_compare(a: ptr, a_len: int, b: ptr, b_len: int) -> int {
+    let i = 0;
+    while i < a_len {
+        if i >= b_len { return 1; };
+        let ab = SLA_BYTE_AT(a, i);
+        let bb = SLA_BYTE_AT(b, i);
+        if ab < bb { return -1; };
+        if ab > bb { return 1; };
+        i = i + 1;
+    }
+    if a_len < b_len { return -1; };
+    return 0;
+}
+
+fn module_specifier_suffix_eq(text: ptr, len: int, suffix: ptr, suffix_len: int) -> bool {
+    if len < suffix_len { return false; };
+    let start = len - suffix_len;
+    let i = 0;
+    while i < suffix_len {
+        if SLA_BYTE_AT(text, start + i) != SLA_BYTE_AT(suffix, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn module_specifier_is_index_file_name(file: ptr, len: int) -> bool {
+    if module_specifier_suffix_eq(file, len, STR_PTR("/index.js"), STR_LEN("/index.js")) { return true; };
+    if module_specifier_suffix_eq(file, len, STR_PTR("/index.jsx"), STR_LEN("/index.jsx")) { return true; };
+    if module_specifier_suffix_eq(file, len, STR_PTR("/index.d.ts"), STR_LEN("/index.d.ts")) { return true; };
+    if module_specifier_suffix_eq(file, len, STR_PTR("/index.ts"), STR_LEN("/index.ts")) { return true; };
+    if module_specifier_suffix_eq(file, len, STR_PTR("/index.tsx"), STR_LEN("/index.tsx")) { return true; };
+    return false;
+}
+
+fn module_specifier_directory_len(file: ptr, len: int) -> int {
+    let i = len;
+    while i > 0 {
+        if SLA_BYTE_AT(file, i - 1) == 47 { return i - 1; };
+        i = i - 1;
+    }
+    return 0;
+}
+
+fn module_specifier_has_prefix(text: ptr, len: int, prefix: ptr, prefix_len: int) -> bool {
+    if len < prefix_len { return false; };
+    let i = 0;
+    while i < prefix_len {
+        if SLA_BYTE_AT(text, i) != SLA_BYTE_AT(prefix, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn module_specifier_has_suffix(text: ptr, len: int, suffix: ptr, suffix_len: int) -> bool {
+    return module_specifier_suffix_eq(text, len, suffix, suffix_len);
+}
+
+fn module_specifier_range_eq(a: ptr, a_start: int, b: ptr, b_start: int, compare_len: int) -> bool {
+    let i = 0;
+    while i < compare_len {
+        if SLA_BYTE_AT(a, a_start + i) != SLA_BYTE_AT(b, b_start + i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn module_specifier_contains(text: ptr, len: int, needle: ptr, needle_len: int) -> bool {
+    if needle_len == 0 { return true; };
+    if len < needle_len { return false; };
+    let i = 0;
+    while i + needle_len <= len {
+        let matched = true;
+        let j = 0;
+        while j < needle_len {
+            if SLA_BYTE_AT(text, i + j) != SLA_BYTE_AT(needle, j) { matched = false; };
+            j = j + 1;
+        }
+        if matched { return true; };
+        i = i + 1;
+    }
+    return false;
+}
+
+fn module_specifier_find_star(text: ptr, len: int) -> int {
+    let i = 0;
+    while i < len {
+        if SLA_BYTE_AT(text, i) == 42 { return i; };
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn module_specifier_matching_mode_for_key(key: ptr, key_len: int) -> int {
+    if module_specifier_suffix_eq(key, key_len, STR_PTR("/"), STR_LEN("/")) { return MATCHING_MODE_DIRECTORY; };
+    if module_specifier_find_star(key, key_len) >= 0 { return MATCHING_MODE_PATTERN; };
+    return MATCHING_MODE_EXACT;
+}
+
+fn module_specifier_key_starts_with_byte(key: ptr, key_len: int, value: int) -> bool {
+    if key_len <= 0 { return false; };
+    return SLA_BYTE_AT(key, 0) == value;
+}
+
+fn module_specifier_imports_key_is_valid(key: ptr, key_len: int, slash_imports_enabled: bool) -> bool {
+    if key_len <= 1 { return false; };
+    if SLA_BYTE_AT(key, 0) != 35 { return false; };
+    if key_len == 2 { if SLA_BYTE_AT(key, 1) == 47 { return false; }; };
+    if key_len > 2 { if SLA_BYTE_AT(key, 1) == 47 { return slash_imports_enabled; }; };
+    return true;
+}
+
+fn module_specifier_imports_entry_result(matched: bool, source: int, empty_reason: int, selected_index: int, selected_mode: int, visited_count: int, skipped_invalid_count: int, result_len: int, stopped_early: bool, slash_imports_enabled: bool, prefer_ts_extension: bool, object_is_imports: bool, condition_object: bool, invalid_mixed_keys: bool) -> ModuleSpecifierImportsEntrySummary {
+    return ModuleSpecifierImportsEntrySummary { matched: matched, source: source, empty_reason: empty_reason, selected_index: selected_index, selected_mode: selected_mode, visited_count: visited_count, skipped_invalid_count: skipped_invalid_count, result_len: result_len, stopped_early: stopped_early, slash_imports_enabled: slash_imports_enabled, prefer_ts_extension: prefer_ts_extension, object_is_imports: object_is_imports, condition_object: condition_object, invalid_mixed_keys: invalid_mixed_keys };
+}
+
+fn module_specifier_imports_entry_empty(empty_reason: int, slash_imports_enabled: bool, prefer_ts_extension: bool) -> ModuleSpecifierImportsEntrySummary {
+    return module_specifier_imports_entry_result(false, IMPORTS_ENTRY_SOURCE_NONE, empty_reason, -1, MATCHING_MODE_EXACT, 0, 0, 0, false, slash_imports_enabled, prefer_ts_extension, false, false, false);
+}
+
+fn module_specifier_imports_entry_summary(resolve_package_json_imports: bool, has_ancestor_package_json: bool, has_package_json_info: bool, imports_is_object: bool, slash_imports_enabled: bool, prefer_ts_extension: bool, entry_count: int, first_key: ptr, first_key_len: int, first_result_len: int, second_key: ptr, second_key_len: int, second_result_len: int, third_key: ptr, third_key_len: int, third_result_len: int) -> ModuleSpecifierImportsEntrySummary {
+    if resolve_package_json_imports != true { return module_specifier_imports_entry_empty(IMPORTS_ENTRY_EMPTY_RESOLVE_DISABLED, slash_imports_enabled, prefer_ts_extension); };
+    if has_ancestor_package_json != true { return module_specifier_imports_entry_empty(IMPORTS_ENTRY_EMPTY_NO_ANCESTOR_PACKAGE_JSON, slash_imports_enabled, prefer_ts_extension); };
+    if has_package_json_info != true { return module_specifier_imports_entry_empty(IMPORTS_ENTRY_EMPTY_NO_PACKAGE_JSON_INFO, slash_imports_enabled, prefer_ts_extension); };
+    if imports_is_object != true { return module_specifier_imports_entry_empty(IMPORTS_ENTRY_EMPTY_IMPORTS_NOT_OBJECT, slash_imports_enabled, prefer_ts_extension); };
+
+    let seen_dot = false;
+    let seen_hash = false;
+    let seen_other = false;
+    if entry_count > 0 {
+        let first_dot = module_specifier_key_starts_with_byte(first_key, first_key_len, 46);
+        let first_hash = module_specifier_key_starts_with_byte(first_key, first_key_len, 35);
+        if first_dot { seen_dot = true; };
+        if first_hash { seen_hash = true; };
+        if first_dot != true { if first_hash != true { seen_other = true; }; };
+    };
+    if entry_count > 1 {
+        let second_dot = module_specifier_key_starts_with_byte(second_key, second_key_len, 46);
+        let second_hash = module_specifier_key_starts_with_byte(second_key, second_key_len, 35);
+        if second_dot { seen_dot = true; };
+        if second_hash { seen_hash = true; };
+        if second_dot != true { if second_hash != true { seen_other = true; }; };
+    };
+    if entry_count > 2 {
+        let third_dot = module_specifier_key_starts_with_byte(third_key, third_key_len, 46);
+        let third_hash = module_specifier_key_starts_with_byte(third_key, third_key_len, 35);
+        if third_dot { seen_dot = true; };
+        if third_hash { seen_hash = true; };
+        if third_dot != true { if third_hash != true { seen_other = true; }; };
+    };
+
+    let invalid_mixed = false;
+    if seen_other { if seen_dot { invalid_mixed = true; }; };
+    if seen_other { if seen_hash { invalid_mixed = true; }; };
+    let object_is_imports = false;
+    if invalid_mixed != true { if seen_hash { object_is_imports = true; }; };
+    let condition_object = false;
+    if invalid_mixed != true { if seen_dot != true { if seen_hash != true { condition_object = true; }; }; };
+
+    let visited = 0;
+    let skipped = 0;
+    if entry_count > 0 {
+        if module_specifier_imports_key_is_valid(first_key, first_key_len, slash_imports_enabled) {
+            visited = visited + 1;
+            if first_result_len > 0 { return module_specifier_imports_entry_result(true, IMPORTS_ENTRY_SOURCE_ENTRY, IMPORTS_ENTRY_EMPTY_NONE, 0, module_specifier_matching_mode_for_key(first_key, first_key_len), visited, skipped, first_result_len, entry_count > 1, slash_imports_enabled, prefer_ts_extension, object_is_imports, condition_object, invalid_mixed); };
+        } else {
+            skipped = skipped + 1;
+        };
+    };
+    if entry_count > 1 {
+        if module_specifier_imports_key_is_valid(second_key, second_key_len, slash_imports_enabled) {
+            visited = visited + 1;
+            if second_result_len > 0 { return module_specifier_imports_entry_result(true, IMPORTS_ENTRY_SOURCE_ENTRY, IMPORTS_ENTRY_EMPTY_NONE, 1, module_specifier_matching_mode_for_key(second_key, second_key_len), visited, skipped, second_result_len, entry_count > 2, slash_imports_enabled, prefer_ts_extension, object_is_imports, condition_object, invalid_mixed); };
+        } else {
+            skipped = skipped + 1;
+        };
+    };
+    if entry_count > 2 {
+        if module_specifier_imports_key_is_valid(third_key, third_key_len, slash_imports_enabled) {
+            visited = visited + 1;
+            if third_result_len > 0 { return module_specifier_imports_entry_result(true, IMPORTS_ENTRY_SOURCE_ENTRY, IMPORTS_ENTRY_EMPTY_NONE, 2, module_specifier_matching_mode_for_key(third_key, third_key_len), visited, skipped, third_result_len, false, slash_imports_enabled, prefer_ts_extension, object_is_imports, condition_object, invalid_mixed); };
+        } else {
+            skipped = skipped + 1;
+        };
+    };
+    return module_specifier_imports_entry_result(false, IMPORTS_ENTRY_SOURCE_NONE, IMPORTS_ENTRY_EMPTY_NO_MATCHING_ENTRY, -1, MATCHING_MODE_EXACT, visited, skipped, 0, false, slash_imports_enabled, prefer_ts_extension, object_is_imports, condition_object, invalid_mixed);
+}
+
+fn module_specifier_subpath_match_none(mode: int) -> ModuleSpecifierSubpathMatch {
+    return ModuleSpecifierSubpathMatch { matched: false, mode: mode, star_start: 0, star_len: 0 };
+}
+
+fn module_specifier_subpath_key_match(specifier: ptr, specifier_len: int, key: ptr, key_len: int) -> ModuleSpecifierSubpathMatch {
+    let mode = module_specifier_matching_mode_for_key(key, key_len);
+    if mode == MATCHING_MODE_EXACT {
+        if module_specifier_text_compare(specifier, specifier_len, key, key_len) == 0 {
+            return ModuleSpecifierSubpathMatch { matched: true, mode: mode, star_start: 0, star_len: 0 };
+        };
+        return module_specifier_subpath_match_none(mode);
+    };
+    if mode == MATCHING_MODE_DIRECTORY {
+        if module_specifier_has_prefix(specifier, specifier_len, key, key_len) {
+            return ModuleSpecifierSubpathMatch { matched: true, mode: mode, star_start: key_len, star_len: specifier_len - key_len };
+        };
+        return module_specifier_subpath_match_none(mode);
+    };
+    let star = module_specifier_find_star(key, key_len);
+    if star < 0 { return module_specifier_subpath_match_none(mode); };
+    let suffix_len = key_len - star - 1;
+    if specifier_len < star + suffix_len { return module_specifier_subpath_match_none(mode); };
+    if module_specifier_has_prefix(specifier, specifier_len, key, star) != true { return module_specifier_subpath_match_none(mode); };
+    let suffix_start = star + 1;
+    if suffix_len > 0 { if module_specifier_range_eq(specifier, specifier_len - suffix_len, key, suffix_start, suffix_len) != true { return module_specifier_subpath_match_none(mode); }; };
+    return ModuleSpecifierSubpathMatch { matched: true, mode: mode, star_start: star, star_len: specifier_len - star - suffix_len };
+}
+
+fn module_specifier_subpath_key_matches(specifier: ptr, specifier_len: int, key: ptr, key_len: int) -> bool {
+    return module_specifier_subpath_key_match(specifier, specifier_len, key, key_len).matched;
+}
+
+fn module_specifier_subpath_key_mode(specifier: ptr, specifier_len: int, key: ptr, key_len: int) -> int {
+    let submatch = module_specifier_subpath_key_match(specifier, specifier_len, key, key_len);
+    if submatch.matched != true { return -1; };
+    return submatch.mode;
+}
+
+fn module_specifier_substitute_star_len(template_len: int, template_star_index: int, replacement_len: int) -> int {
+    if template_star_index < 0 { return template_len; };
+    return template_len - 1 + replacement_len;
+}
+
+fn module_specifier_target_path_none(mode: int) -> ModuleSpecifierTargetPathSummary {
+    return ModuleSpecifierTargetPathSummary { matched: false, mode: mode, output_len: 0, replacement_len: 0, target_star_index: -1, package_star_index: -1, needs_separator: false };
+}
+
+fn module_specifier_joined_len(prefix: ptr, prefix_len: int, fragment_len: int) -> ModuleSpecifierTargetPathSummary {
+    let needs_separator = false;
+    if fragment_len > 0 {
+        if prefix_len > 0 { if module_specifier_suffix_eq(prefix, prefix_len, STR_PTR("/"), STR_LEN("/")) != true { needs_separator = true; }; };
+    };
+    let extra = 0;
+    if needs_separator { extra = 1; };
+    return ModuleSpecifierTargetPathSummary { matched: true, mode: MATCHING_MODE_DIRECTORY, output_len: prefix_len + extra + fragment_len, replacement_len: fragment_len, target_star_index: -1, package_star_index: -1, needs_separator: needs_separator };
+}
+
+fn module_specifier_target_path_summary(target: ptr, target_len: int, target_pattern: ptr, target_pattern_len: int, package_template: ptr, package_template_len: int, mode: int) -> ModuleSpecifierTargetPathSummary {
+    if mode == MATCHING_MODE_EXACT {
+        if module_specifier_text_compare(target, target_len, target_pattern, target_pattern_len) != 0 { return module_specifier_target_path_none(mode); };
+        return ModuleSpecifierTargetPathSummary { matched: true, mode: mode, output_len: package_template_len, replacement_len: 0, target_star_index: -1, package_star_index: module_specifier_find_star(package_template, package_template_len), needs_separator: false };
+    };
+    if mode == MATCHING_MODE_DIRECTORY {
+        if module_specifier_has_prefix(target, target_len, target_pattern, target_pattern_len) != true { return module_specifier_target_path_none(mode); };
+        let fragment_len = target_len - target_pattern_len;
+        return module_specifier_joined_len(package_template, package_template_len, fragment_len);
+    };
+    let targetmatch = module_specifier_paths_pattern_match(target, target_len, target_pattern, target_pattern_len);
+    if targetmatch.matched != true { return module_specifier_target_path_none(mode); };
+    let package_star = module_specifier_find_star(package_template, package_template_len);
+    return ModuleSpecifierTargetPathSummary { matched: true, mode: MATCHING_MODE_PATTERN, output_len: module_specifier_substitute_star_len(package_template_len, package_star, targetmatch.star_len), replacement_len: targetmatch.star_len, target_star_index: targetmatch.star_start, package_star_index: package_star, needs_separator: false };
+}
+
+fn module_specifier_target_resolution_none(mode: int, tried_ts: bool, tried_js: bool, tried_output: bool, tried_declaration: bool) -> ModuleSpecifierTargetResolutionSummary {
+    return ModuleSpecifierTargetResolutionSummary { matched: false, mode: mode, match_source: TARGET_RESOLUTION_SOURCE_NONE, output_len: 0, replacement_len: 0, changed_declaration_extension: false, tried_ts_source: tried_ts, tried_js_extension: tried_js, tried_imports_output: tried_output, tried_imports_declaration: tried_declaration };
+}
+
+fn module_specifier_target_resolution_from_path(path: ModuleSpecifierTargetPathSummary, mode: int, source: int, changed_declaration_extension: bool, tried_ts: bool, tried_js: bool, tried_output: bool, tried_declaration: bool) -> ModuleSpecifierTargetResolutionSummary {
+    return ModuleSpecifierTargetResolutionSummary { matched: true, mode: mode, match_source: source, output_len: path.output_len, replacement_len: path.replacement_len, changed_declaration_extension: changed_declaration_extension, tried_ts_source: tried_ts, tried_js_extension: tried_js, tried_imports_output: tried_output, tried_imports_declaration: tried_declaration };
+}
+
+fn module_specifier_target_resolution_from_declaration(path: ModuleSpecifierTargetPathSummary, mode: int, declaration_file: ptr, declaration_file_len: int, tried_ts: bool, tried_js: bool, tried_output: bool, tried_declaration: bool) -> ModuleSpecifierTargetResolutionSummary {
+    let output_len = path.output_len;
+    let changed = false;
+    let decl_ext = module_specifier_declaration_extension_len(declaration_file, declaration_file_len);
+    if decl_ext > 0 {
+        let js_ext = module_specifier_js_extension_len_for_source_extension(decl_ext);
+        output_len = output_len - decl_ext + js_ext;
+        changed = true;
+    };
+    return ModuleSpecifierTargetResolutionSummary { matched: true, mode: mode, match_source: TARGET_RESOLUTION_SOURCE_IMPORTS_DECLARATION, output_len: output_len, replacement_len: path.replacement_len, changed_declaration_extension: changed, tried_ts_source: tried_ts, tried_js_extension: tried_js, tried_imports_output: tried_output, tried_imports_declaration: tried_declaration };
+}
+
+fn module_specifier_target_resolution_summary(target: ptr, target_len: int, extension_swapped_target: ptr, extension_swapped_target_len: int, output_file: ptr, output_file_len: int, declaration_file: ptr, declaration_file_len: int, target_pattern: ptr, target_pattern_len: int, package_template: ptr, package_template_len: int, mode: int, is_imports: bool, prefer_ts_extension: bool, target_is_implementation_ts: bool) -> ModuleSpecifierTargetResolutionSummary {
+    let tried_ts = false;
+    let tried_js = false;
+    let tried_output = false;
+    let tried_declaration = false;
+    let can_try_ts_extension = false;
+    if prefer_ts_extension { if target_is_implementation_ts { can_try_ts_extension = true; }; };
+
+    if mode == MATCHING_MODE_EXACT {
+        if extension_swapped_target_len > 0 {
+            tried_js = true;
+            let js_path = module_specifier_target_path_summary(extension_swapped_target, extension_swapped_target_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+            if js_path.matched { return module_specifier_target_resolution_from_path(js_path, mode, TARGET_RESOLUTION_SOURCE_JS_EXTENSION, false, tried_ts, tried_js, tried_output, tried_declaration); };
+        };
+        tried_ts = true;
+        let ts_path = module_specifier_target_path_summary(target, target_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+        if ts_path.matched { return module_specifier_target_resolution_from_path(ts_path, mode, TARGET_RESOLUTION_SOURCE_TS_SOURCE, false, tried_ts, tried_js, tried_output, tried_declaration); };
+        if is_imports {
+            if output_file_len > 0 {
+                tried_output = true;
+                let out_path = module_specifier_target_path_summary(output_file, output_file_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+                if out_path.matched { return module_specifier_target_resolution_from_path(out_path, mode, TARGET_RESOLUTION_SOURCE_IMPORTS_OUTPUT, false, tried_ts, tried_js, tried_output, tried_declaration); };
+            };
+            if declaration_file_len > 0 {
+                tried_declaration = true;
+                let decl_path = module_specifier_target_path_summary(declaration_file, declaration_file_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+                if decl_path.matched { return module_specifier_target_resolution_from_path(decl_path, mode, TARGET_RESOLUTION_SOURCE_IMPORTS_DECLARATION, false, tried_ts, tried_js, tried_output, tried_declaration); };
+            };
+        };
+        return module_specifier_target_resolution_none(mode, tried_ts, tried_js, tried_output, tried_declaration);
+    };
+
+    if can_try_ts_extension {
+        tried_ts = true;
+        let direct_path = module_specifier_target_path_summary(target, target_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+        if direct_path.matched { return module_specifier_target_resolution_from_path(direct_path, mode, TARGET_RESOLUTION_SOURCE_TS_SOURCE, false, tried_ts, tried_js, tried_output, tried_declaration); };
+    };
+    if extension_swapped_target_len > 0 {
+        tried_js = true;
+        let swapped_path = module_specifier_target_path_summary(extension_swapped_target, extension_swapped_target_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+        if swapped_path.matched { return module_specifier_target_resolution_from_path(swapped_path, mode, TARGET_RESOLUTION_SOURCE_JS_EXTENSION, false, tried_ts, tried_js, tried_output, tried_declaration); };
+    };
+    if can_try_ts_extension != true {
+        tried_ts = true;
+        let plain_path = module_specifier_target_path_summary(target, target_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+        if plain_path.matched { return module_specifier_target_resolution_from_path(plain_path, mode, TARGET_RESOLUTION_SOURCE_TS_SOURCE, false, tried_ts, tried_js, tried_output, tried_declaration); };
+    };
+    if is_imports {
+        if output_file_len > 0 {
+            tried_output = true;
+            let output_path = module_specifier_target_path_summary(output_file, output_file_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+            if output_path.matched { return module_specifier_target_resolution_from_path(output_path, mode, TARGET_RESOLUTION_SOURCE_IMPORTS_OUTPUT, false, tried_ts, tried_js, tried_output, tried_declaration); };
+        };
+        if declaration_file_len > 0 {
+            tried_declaration = true;
+            let declaration_path = module_specifier_target_path_summary(declaration_file, declaration_file_len, target_pattern, target_pattern_len, package_template, package_template_len, mode);
+            if declaration_path.matched { return module_specifier_target_resolution_from_declaration(declaration_path, mode, declaration_file, declaration_file_len, tried_ts, tried_js, tried_output, tried_declaration); };
+        };
+    };
+    return module_specifier_target_resolution_none(mode, tried_ts, tried_js, tried_output, tried_declaration);
+}
+
+fn module_specifier_exports_traversal_none(visited_count: int, skipped_count: int, condition_matched_count: int) -> ModuleSpecifierExportsTraversalSummary {
+    return ModuleSpecifierExportsTraversalSummary { matched: false, match_source: TARGET_TRAVERSAL_SOURCE_NONE, selected_index: -1, visited_count: visited_count, skipped_count: skipped_count, condition_matched_count: condition_matched_count, result_len: 0, stopped_early: false };
+}
+
+fn module_specifier_exports_traversal_hit(source: int, selected_index: int, visited_count: int, skipped_count: int, condition_matched_count: int, result_len: int, value_count: int) -> ModuleSpecifierExportsTraversalSummary {
+    let stopped = false;
+    if selected_index + 1 < value_count { stopped = true; };
+    return ModuleSpecifierExportsTraversalSummary { matched: true, match_source: source, selected_index: selected_index, visited_count: visited_count, skipped_count: skipped_count, condition_matched_count: condition_matched_count, result_len: result_len, stopped_early: stopped };
+}
+
+fn module_specifier_exports_array_traversal_summary(value_count: int, first_result_len: int, second_result_len: int, third_result_len: int) -> ModuleSpecifierExportsTraversalSummary {
+    let visited = 0;
+    let skipped = 0;
+    if value_count <= 0 { return module_specifier_exports_traversal_none(0, 0, 0); };
+    visited = 1;
+    if first_result_len > 0 { return module_specifier_exports_traversal_hit(TARGET_TRAVERSAL_SOURCE_ARRAY_ELEMENT, 0, visited, skipped, 0, first_result_len, value_count); };
+    skipped = skipped + 1;
+    if value_count <= 1 { return module_specifier_exports_traversal_none(visited, skipped, 0); };
+    visited = 2;
+    if second_result_len > 0 { return module_specifier_exports_traversal_hit(TARGET_TRAVERSAL_SOURCE_ARRAY_ELEMENT, 1, visited, skipped, 0, second_result_len, value_count); };
+    skipped = skipped + 1;
+    if value_count <= 2 { return module_specifier_exports_traversal_none(visited, skipped, 0); };
+    visited = 3;
+    if third_result_len > 0 { return module_specifier_exports_traversal_hit(TARGET_TRAVERSAL_SOURCE_ARRAY_ELEMENT, 2, visited, skipped, 0, third_result_len, value_count); };
+    skipped = skipped + 1;
+    return module_specifier_exports_traversal_none(visited, skipped, 0);
+}
+
+fn module_specifier_starts_with_types_at(key: ptr, key_len: int) -> bool {
+    let prefix = "types@";
+    return module_specifier_has_prefix(key, key_len, STR_PTR(prefix), STR_LEN(prefix));
+}
+
+fn module_specifier_condition_key_match_source(key: ptr, key_len: int, condition: ptr, condition_len: int, has_types_condition: bool, versioned_types_key_applicable: bool) -> int {
+    let default_key = "default";
+    if module_specifier_text_compare(key, key_len, STR_PTR(default_key), STR_LEN(default_key)) == 0 { return TARGET_TRAVERSAL_SOURCE_CONDITION_DEFAULT; };
+    if condition_len > 0 {
+        if module_specifier_text_compare(key, key_len, condition, condition_len) == 0 { return TARGET_TRAVERSAL_SOURCE_CONDITION_DIRECT; };
+    };
+    if has_types_condition {
+        if versioned_types_key_applicable {
+            if module_specifier_starts_with_types_at(key, key_len) { return TARGET_TRAVERSAL_SOURCE_CONDITION_VERSIONED_TYPES; };
+        };
+    };
+    return TARGET_TRAVERSAL_SOURCE_NONE;
+}
+
+fn module_specifier_exports_object_traversal_summary(entry_count: int, first_key: ptr, first_key_len: int, first_result_len: int, first_versioned_types_applicable: bool, second_key: ptr, second_key_len: int, second_result_len: int, second_versioned_types_applicable: bool, third_key: ptr, third_key_len: int, third_result_len: int, third_versioned_types_applicable: bool, condition: ptr, condition_len: int, has_types_condition: bool) -> ModuleSpecifierExportsTraversalSummary {
+    let visited = 0;
+    let skipped = 0;
+    let condition_matched = 0;
+    if entry_count <= 0 { return module_specifier_exports_traversal_none(0, 0, 0); };
+
+    visited = 1;
+    let first_source = module_specifier_condition_key_match_source(first_key, first_key_len, condition, condition_len, has_types_condition, first_versioned_types_applicable);
+    if first_source != TARGET_TRAVERSAL_SOURCE_NONE {
+        condition_matched = condition_matched + 1;
+        if first_result_len > 0 { return module_specifier_exports_traversal_hit(first_source, 0, visited, skipped, condition_matched, first_result_len, entry_count); };
+    } else {
+        skipped = skipped + 1;
+    };
+    if entry_count <= 1 { return module_specifier_exports_traversal_none(visited, skipped, condition_matched); };
+
+    visited = 2;
+    let second_source = module_specifier_condition_key_match_source(second_key, second_key_len, condition, condition_len, has_types_condition, second_versioned_types_applicable);
+    if second_source != TARGET_TRAVERSAL_SOURCE_NONE {
+        condition_matched = condition_matched + 1;
+        if second_result_len > 0 { return module_specifier_exports_traversal_hit(second_source, 1, visited, skipped, condition_matched, second_result_len, entry_count); };
+    } else {
+        skipped = skipped + 1;
+    };
+    if entry_count <= 2 { return module_specifier_exports_traversal_none(visited, skipped, condition_matched); };
+
+    visited = 3;
+    let third_source = module_specifier_condition_key_match_source(third_key, third_key_len, condition, condition_len, has_types_condition, third_versioned_types_applicable);
+    if third_source != TARGET_TRAVERSAL_SOURCE_NONE {
+        condition_matched = condition_matched + 1;
+        if third_result_len > 0 { return module_specifier_exports_traversal_hit(third_source, 2, visited, skipped, condition_matched, third_result_len, entry_count); };
+    } else {
+        skipped = skipped + 1;
+    };
+    return module_specifier_exports_traversal_none(visited, skipped, condition_matched);
+}
+
+fn module_specifier_exports_or_imports_value_result(matched: bool, source: int, value_type: int, mode: int, result_len: int, selected_index: int, target_match_source: int, traversal_match_source: int, visited_count: int, skipped_count: int, condition_matched_count: int, primitive_invisible: bool, is_imports: bool, prefer_ts_extension: bool) -> ModuleSpecifierExportsOrImportsValueSummary {
+    return ModuleSpecifierExportsOrImportsValueSummary { matched: matched, source: source, value_type: value_type, mode: mode, result_len: result_len, selected_index: selected_index, target_match_source: target_match_source, traversal_match_source: traversal_match_source, visited_count: visited_count, skipped_count: skipped_count, condition_matched_count: condition_matched_count, primitive_invisible: primitive_invisible, is_imports: is_imports, prefer_ts_extension: prefer_ts_extension };
+}
+
+fn module_specifier_exports_or_imports_value_none(value_type: int, mode: int, primitive_invisible: bool, is_imports: bool, prefer_ts_extension: bool) -> ModuleSpecifierExportsOrImportsValueSummary {
+    return module_specifier_exports_or_imports_value_result(false, EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE, value_type, mode, 0, -1, TARGET_RESOLUTION_SOURCE_NONE, TARGET_TRAVERSAL_SOURCE_NONE, 0, 0, 0, primitive_invisible, is_imports, prefer_ts_extension);
+}
+
+fn module_specifier_exports_or_imports_value_summary(value_type: int, mode: int, is_imports: bool, prefer_ts_extension: bool, string_target: ModuleSpecifierTargetResolutionSummary, array_traversal: ModuleSpecifierExportsTraversalSummary, object_traversal: ModuleSpecifierExportsTraversalSummary) -> ModuleSpecifierExportsOrImportsValueSummary {
+    if value_type == JSON_VALUE_TYPE_NOT_PRESENT { return module_specifier_exports_or_imports_value_none(value_type, mode, false, is_imports, prefer_ts_extension); };
+    if value_type == JSON_VALUE_TYPE_NULL { return module_specifier_exports_or_imports_value_none(value_type, mode, false, is_imports, prefer_ts_extension); };
+    if value_type == JSON_VALUE_TYPE_NUMBER { return module_specifier_exports_or_imports_value_none(value_type, mode, true, is_imports, prefer_ts_extension); };
+    if value_type == JSON_VALUE_TYPE_BOOLEAN { return module_specifier_exports_or_imports_value_none(value_type, mode, true, is_imports, prefer_ts_extension); };
+    if value_type == JSON_VALUE_TYPE_STRING {
+        if string_target.matched {
+            return module_specifier_exports_or_imports_value_result(true, EXPORTS_OR_IMPORTS_VALUE_SOURCE_STRING_TARGET, value_type, string_target.mode, string_target.output_len, -1, string_target.match_source, TARGET_TRAVERSAL_SOURCE_NONE, 0, 0, 0, false, is_imports, prefer_ts_extension);
+        };
+        return module_specifier_exports_or_imports_value_result(false, EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE, value_type, string_target.mode, 0, -1, string_target.match_source, TARGET_TRAVERSAL_SOURCE_NONE, 0, 0, 0, false, is_imports, prefer_ts_extension);
+    };
+    if value_type == JSON_VALUE_TYPE_ARRAY {
+        if array_traversal.matched {
+            return module_specifier_exports_or_imports_value_result(true, EXPORTS_OR_IMPORTS_VALUE_SOURCE_ARRAY, value_type, mode, array_traversal.result_len, array_traversal.selected_index, TARGET_RESOLUTION_SOURCE_NONE, array_traversal.match_source, array_traversal.visited_count, array_traversal.skipped_count, array_traversal.condition_matched_count, false, is_imports, prefer_ts_extension);
+        };
+        return module_specifier_exports_or_imports_value_result(false, EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE, value_type, mode, 0, array_traversal.selected_index, TARGET_RESOLUTION_SOURCE_NONE, array_traversal.match_source, array_traversal.visited_count, array_traversal.skipped_count, array_traversal.condition_matched_count, false, is_imports, prefer_ts_extension);
+    };
+    if value_type == JSON_VALUE_TYPE_OBJECT {
+        if object_traversal.matched {
+            return module_specifier_exports_or_imports_value_result(true, EXPORTS_OR_IMPORTS_VALUE_SOURCE_OBJECT, value_type, mode, object_traversal.result_len, object_traversal.selected_index, TARGET_RESOLUTION_SOURCE_NONE, object_traversal.match_source, object_traversal.visited_count, object_traversal.skipped_count, object_traversal.condition_matched_count, false, is_imports, prefer_ts_extension);
+        };
+        return module_specifier_exports_or_imports_value_result(false, EXPORTS_OR_IMPORTS_VALUE_SOURCE_NONE, value_type, mode, 0, object_traversal.selected_index, TARGET_RESOLUTION_SOURCE_NONE, object_traversal.match_source, object_traversal.visited_count, object_traversal.skipped_count, object_traversal.condition_matched_count, false, is_imports, prefer_ts_extension);
+    };
+    return module_specifier_exports_or_imports_value_none(value_type, mode, true, is_imports, prefer_ts_extension);
+}
+
+fn module_specifier_exports_entry_result(matched: bool, source: int, selected_index: int, selected_mode: int, visited_subpath_count: int, result_len: int, is_subpaths: bool, fallback_root_exact: bool, condition_object: bool, invalid_mixed_keys: bool) -> ModuleSpecifierExportsEntrySummary {
+    return ModuleSpecifierExportsEntrySummary { matched: matched, source: source, selected_index: selected_index, selected_mode: selected_mode, visited_subpath_count: visited_subpath_count, result_len: result_len, is_subpaths: is_subpaths, fallback_root_exact: fallback_root_exact, condition_object: condition_object, invalid_mixed_keys: invalid_mixed_keys };
+}
+
+fn module_specifier_exports_entry_summary(entry_count: int, first_key: ptr, first_key_len: int, first_result_len: int, second_key: ptr, second_key_len: int, second_result_len: int, third_key: ptr, third_key_len: int, third_result_len: int, root_result_len: int) -> ModuleSpecifierExportsEntrySummary {
+    let seen_dot = false;
+    let seen_hash = false;
+    let seen_other = false;
+    if entry_count > 0 {
+        let first_dot = module_specifier_key_starts_with_byte(first_key, first_key_len, 46);
+        let first_hash = module_specifier_key_starts_with_byte(first_key, first_key_len, 35);
+        if first_dot { seen_dot = true; };
+        if first_hash { seen_hash = true; };
+        if first_dot != true { if first_hash != true { seen_other = true; }; };
+    };
+    if entry_count > 1 {
+        let second_dot = module_specifier_key_starts_with_byte(second_key, second_key_len, 46);
+        let second_hash = module_specifier_key_starts_with_byte(second_key, second_key_len, 35);
+        if second_dot { seen_dot = true; };
+        if second_hash { seen_hash = true; };
+        if second_dot != true { if second_hash != true { seen_other = true; }; };
+    };
+    if entry_count > 2 {
+        let third_dot = module_specifier_key_starts_with_byte(third_key, third_key_len, 46);
+        let third_hash = module_specifier_key_starts_with_byte(third_key, third_key_len, 35);
+        if third_dot { seen_dot = true; };
+        if third_hash { seen_hash = true; };
+        if third_dot != true { if third_hash != true { seen_other = true; }; };
+    };
+
+    let invalid_mixed = false;
+    if seen_other { if seen_dot { invalid_mixed = true; }; };
+    if seen_other { if seen_hash { invalid_mixed = true; }; };
+    let is_subpaths = false;
+    if invalid_mixed != true { if seen_dot { is_subpaths = true; }; };
+    let condition_object = false;
+    if invalid_mixed != true { if seen_dot != true { if seen_hash != true { condition_object = true; }; }; };
+
+    if is_subpaths {
+        let visited = 0;
+        if entry_count > 0 {
+            visited = 1;
+            if first_result_len > 0 { return module_specifier_exports_entry_result(true, EXPORTS_ENTRY_SOURCE_SUBPATH, 0, module_specifier_matching_mode_for_key(first_key, first_key_len), visited, first_result_len, true, false, false, false); };
+        };
+        if entry_count > 1 {
+            visited = 2;
+            if second_result_len > 0 { return module_specifier_exports_entry_result(true, EXPORTS_ENTRY_SOURCE_SUBPATH, 1, module_specifier_matching_mode_for_key(second_key, second_key_len), visited, second_result_len, true, false, false, false); };
+        };
+        if entry_count > 2 {
+            visited = 3;
+            if third_result_len > 0 { return module_specifier_exports_entry_result(true, EXPORTS_ENTRY_SOURCE_SUBPATH, 2, module_specifier_matching_mode_for_key(third_key, third_key_len), visited, third_result_len, true, false, false, false); };
+        };
+        if root_result_len > 0 { return module_specifier_exports_entry_result(true, EXPORTS_ENTRY_SOURCE_ROOT_EXACT, -1, MATCHING_MODE_EXACT, visited, root_result_len, true, true, false, false); };
+        return module_specifier_exports_entry_result(false, EXPORTS_ENTRY_SOURCE_NONE, -1, MATCHING_MODE_EXACT, visited, 0, true, true, false, false);
+    };
+
+    if root_result_len > 0 { return module_specifier_exports_entry_result(true, EXPORTS_ENTRY_SOURCE_ROOT_EXACT, -1, MATCHING_MODE_EXACT, 0, root_result_len, false, true, condition_object, invalid_mixed); };
+    return module_specifier_exports_entry_result(false, EXPORTS_ENTRY_SOURCE_NONE, -1, MATCHING_MODE_EXACT, 0, 0, false, true, condition_object, invalid_mixed);
+}
+
+fn module_specifier_package_json_directory_result(source: int, module_file_len: int, package_root_len: int, blocked_by_exports: bool, verbatim_from_exports: bool, maybe_blocked_by_types_versions: bool, used_types_versions: bool, main_field_source: int, package_root_selected: bool, deprecated_directory_main: bool) -> ModuleSpecifierPackageJsonDirectorySummary {
+    return ModuleSpecifierPackageJsonDirectorySummary { source: source, module_file_len: module_file_len, package_root_len: package_root_len, blocked_by_exports: blocked_by_exports, verbatim_from_exports: verbatim_from_exports, maybe_blocked_by_types_versions: maybe_blocked_by_types_versions, used_types_versions: used_types_versions, main_field_source: main_field_source, package_root_selected: package_root_selected, deprecated_directory_main: deprecated_directory_main };
+}
+
+fn module_specifier_package_json_main_source(typings_len: int, types_len: int, main_len: int) -> int {
+    if typings_len > 0 { return PKG_MAIN_SOURCE_TYPINGS; };
+    if types_len > 0 { return PKG_MAIN_SOURCE_TYPES; };
+    if main_len > 0 { return PKG_MAIN_SOURCE_MAIN; };
+    return PKG_MAIN_SOURCE_DEFAULT_INDEX;
+}
+
+fn module_specifier_package_json_directory_summary(path_len: int, package_root_len: int, file_is_package_index: bool, has_package_json: bool, resolve_exports: bool, has_exports: bool, exports_result_len: int, has_types_versions_paths: bool, types_versions_result_len: int, main_matches_types_versions_pattern: bool, typings_len: int, types_len: int, main_len: int, module_file_matches_main: bool, module_file_is_index_under_main_directory: bool, package_type_is_module: bool) -> ModuleSpecifierPackageJsonDirectorySummary {
+    let main_source = module_specifier_package_json_main_source(typings_len, types_len, main_len);
+    if has_package_json != true {
+        if file_is_package_index {
+            return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_NO_PACKAGE_JSON_INDEX, path_len, package_root_len, false, false, false, false, main_source, true, false);
+        };
+        return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, path_len, 0, false, false, false, false, main_source, false, false);
+    };
+
+    if resolve_exports {
+        if has_exports {
+            if exports_result_len > 0 {
+                return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_EXPORTS_VERBATIM, exports_result_len, 0, false, true, false, false, main_source, false, false);
+            };
+            return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_EXPORTS_BLOCKED, path_len, 0, true, false, false, false, main_source, false, false);
+        };
+    };
+
+    let module_file_len = path_len;
+    let maybe_blocked = false;
+    let used_types_versions = false;
+    if has_types_versions_paths {
+        if types_versions_result_len == 0 {
+            maybe_blocked = true;
+        } else {
+            used_types_versions = true;
+            module_file_len = package_root_len + 1 + types_versions_result_len;
+        };
+    };
+
+    if maybe_blocked {
+        if main_matches_types_versions_pattern {
+            return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_BLOCKED_MAIN, module_file_len, 0, false, false, true, used_types_versions, main_source, false, false);
+        };
+    };
+
+    if module_file_matches_main {
+        return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_MAIN_ENTRY, module_file_len, package_root_len, false, false, maybe_blocked, used_types_versions, main_source, true, false);
+    };
+    if package_type_is_module != true {
+        if module_file_is_index_under_main_directory {
+            return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_DEPRECATED_DIRECTORY_MAIN_INDEX, module_file_len, package_root_len, false, false, maybe_blocked, used_types_versions, main_source, true, true);
+        };
+    };
+    if used_types_versions {
+        return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_TYPES_VERSIONS_MAPPED, module_file_len, 0, false, false, maybe_blocked, true, main_source, false, false);
+    };
+    return module_specifier_package_json_directory_result(PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK, module_file_len, 0, false, false, maybe_blocked, false, main_source, false, false);
+}
+
+fn module_specifier_node_module_directory_loop_result(source: int, result_len: int, attempt_count: int, remembered_module_file_len: int, blocked_by_exports: bool, verbatim_from_exports: bool, package_root_selected: bool, processed_ending_fallback: bool) -> ModuleSpecifierNodeModuleDirectoryLoopSummary {
+    return ModuleSpecifierNodeModuleDirectoryLoopSummary { source: source, result_len: result_len, attempt_count: attempt_count, remembered_module_file_len: remembered_module_file_len, blocked_by_exports: blocked_by_exports, verbatim_from_exports: verbatim_from_exports, package_root_selected: package_root_selected, processed_ending_fallback: processed_ending_fallback };
+}
+
+fn module_specifier_node_module_directory_loop_summary(first: ModuleSpecifierPackageJsonDirectorySummary, second: ModuleSpecifierPackageJsonDirectorySummary, third: ModuleSpecifierPackageJsonDirectorySummary, attempt_limit: int, processed_ending_len: int) -> ModuleSpecifierNodeModuleDirectoryLoopSummary {
+    let remembered = 0;
+    let visited = 0;
+
+    if attempt_limit <= 0 {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_NONE, 0, 0, 0, false, false, false, false);
+    };
+
+    visited = 1;
+    if first.blocked_by_exports {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_BLOCKED_EXPORTS, 0, visited, remembered, true, false, false, false);
+    };
+    if first.verbatim_from_exports {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_VERBATIM_EXPORTS, first.module_file_len, visited, remembered, false, true, false, false);
+    };
+    if first.package_root_selected {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_PACKAGE_ROOT, first.package_root_len, visited, remembered, false, false, true, false);
+    };
+    if remembered == 0 { remembered = first.module_file_len; };
+
+    if attempt_limit <= 1 {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_PROCESSED_ENDING, processed_ending_len, visited, remembered, false, false, false, true);
+    };
+
+    visited = 2;
+    if second.blocked_by_exports {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_BLOCKED_EXPORTS, 0, visited, remembered, true, false, false, false);
+    };
+    if second.verbatim_from_exports {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_VERBATIM_EXPORTS, second.module_file_len, visited, remembered, false, true, false, false);
+    };
+    if second.package_root_selected {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_PACKAGE_ROOT, second.package_root_len, visited, remembered, false, false, true, false);
+    };
+    if remembered == 0 { remembered = second.module_file_len; };
+
+    if attempt_limit <= 2 {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_PROCESSED_ENDING, processed_ending_len, visited, remembered, false, false, false, true);
+    };
+
+    visited = 3;
+    if third.blocked_by_exports {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_BLOCKED_EXPORTS, 0, visited, remembered, true, false, false, false);
+    };
+    if third.verbatim_from_exports {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_VERBATIM_EXPORTS, third.module_file_len, visited, remembered, false, true, false, false);
+    };
+    if third.package_root_selected {
+        return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_PACKAGE_ROOT, third.package_root_len, visited, remembered, false, false, true, false);
+    };
+    if remembered == 0 { remembered = third.module_file_len; };
+    return module_specifier_node_module_directory_loop_result(NODE_MODULE_DIR_LOOP_SOURCE_PROCESSED_ENDING, processed_ending_len, visited, remembered, false, false, false, true);
+}
+
+fn module_specifier_paths_candidate_none(mode: int, candidate_count: int, appended_filename_candidate: bool, rejected_relative_star: bool, minimal_exact_rejected: bool) -> ModuleSpecifierPathsCandidateSummary {
+    return ModuleSpecifierPathsCandidateSummary { matched: false, mode: mode, selected_index: -1, selected_ending: SPECIFIER_NONE, candidate_count: candidate_count, appended_filename_candidate: appended_filename_candidate, used_filename_candidate: false, rejected_relative_star: rejected_relative_star, minimal_exact_rejected: minimal_exact_rejected, result_len: 0, matched_star_len: 0 };
+}
+
+fn module_specifier_paths_candidate_hit(mode: int, selected_index: int, selected_ending: int, candidate_count: int, appended_filename_candidate: bool, used_filename_candidate: bool, rejected_relative_star: bool, minimal_exact_rejected: bool, result_len: int, matched_star_len: int) -> ModuleSpecifierPathsCandidateSummary {
+    return ModuleSpecifierPathsCandidateSummary { matched: true, mode: mode, selected_index: selected_index, selected_ending: selected_ending, candidate_count: candidate_count, appended_filename_candidate: appended_filename_candidate, used_filename_candidate: used_filename_candidate, rejected_relative_star: rejected_relative_star, minimal_exact_rejected: minimal_exact_rejected, result_len: result_len, matched_star_len: matched_star_len };
+}
+
+fn module_specifier_path_is_relative_range(path: ptr, start: int, len: int) -> bool {
+    if len < 2 { return false; };
+    if SLA_BYTE_AT(path, start) != 46 { return false; };
+    let second = SLA_BYTE_AT(path, start + 1);
+    if second == 47 { return true; };
+    if second == 46 {
+        if len >= 3 { if SLA_BYTE_AT(path, start + 2) == 47 { return true; }; };
+    };
+    return false;
+}
+
+fn module_specifier_path_mapping_pattern_has_extension(pattern: ptr, pattern_len: int) -> bool {
+    if module_specifier_declaration_extension_len(pattern, pattern_len) > 0 { return true; };
+    if module_specifier_ts_extension_len(pattern, pattern_len) > 0 { return true; };
+    if module_specifier_js_extension_len(pattern, pattern_len) > 0 { return true; };
+    return false;
+}
+
+fn module_specifier_paths_candidate_count(allowed_count: int, appended_filename_candidate: bool) -> int {
+    let count = allowed_count;
+    if count < 0 { count = 0; };
+    if count > 3 { count = 3; };
+    if appended_filename_candidate { count = count + 1; };
+    return count;
+}
+
+fn module_specifier_paths_pattern_candidate_hit(candidate: ptr, candidate_len: int, candidate_ending: int, candidate_valid: bool, selected_index: int, pattern_prefix_len: int, pattern_suffix_start: int, pattern_suffix_len: int, pattern: ptr, pattern_len: int, key: ptr, key_len: int, candidate_count: int, appended_filename_candidate: bool, used_filename_candidate: bool, rejected_relative_star: bool, minimal_exact_rejected: bool) -> ModuleSpecifierPathsCandidateSummary {
+    if candidate_len >= pattern_prefix_len + pattern_suffix_len {
+        if module_specifier_has_prefix(candidate, candidate_len, pattern, pattern_prefix_len) {
+            let suffix_ok = true;
+            if pattern_suffix_len > 0 {
+                if module_specifier_range_eq(candidate, candidate_len - pattern_suffix_len, pattern, pattern_suffix_start, pattern_suffix_len) != true { suffix_ok = false; };
+            };
+            if suffix_ok {
+                if candidate_valid {
+                    let star_len = candidate_len - pattern_prefix_len - pattern_suffix_len;
+                    if module_specifier_path_is_relative_range(candidate, pattern_prefix_len, star_len) {
+                        return module_specifier_paths_candidate_none(MATCHING_MODE_PATTERN, candidate_count, appended_filename_candidate, true, minimal_exact_rejected);
+                    };
+                    let key_star = module_specifier_find_star(key, key_len);
+                    return module_specifier_paths_candidate_hit(MATCHING_MODE_PATTERN, selected_index, candidate_ending, candidate_count, appended_filename_candidate, used_filename_candidate, rejected_relative_star, minimal_exact_rejected, module_specifier_substitute_star_len(key_len, key_star, star_len), star_len);
+                };
+            };
+        };
+    };
+    return module_specifier_paths_candidate_none(MATCHING_MODE_PATTERN, candidate_count, appended_filename_candidate, rejected_relative_star, minimal_exact_rejected);
+}
+
+fn module_specifier_paths_non_pattern_candidate_matches(candidate: ptr, candidate_len: int, candidate_ending: int, candidate_valid: bool, pattern: ptr, pattern_len: int) -> int {
+    if module_specifier_text_compare(candidate, candidate_len, pattern, pattern_len) != 0 { return 0; };
+    if candidate_ending != ENDING_MINIMAL { return 1; };
+    if candidate_valid { return 1; };
+    return -1;
+}
+
+fn module_specifier_paths_candidates_summary(relative_to_base_url: ptr, relative_to_base_url_len: int, pattern: ptr, pattern_len: int, key: ptr, key_len: int, allowed_count: int, first_candidate: ptr, first_candidate_len: int, first_ending: int, first_valid: bool, second_candidate: ptr, second_candidate_len: int, second_ending: int, second_valid: bool, third_candidate: ptr, third_candidate_len: int, third_ending: int, third_valid: bool) -> ModuleSpecifierPathsCandidateSummary {
+    let star = module_specifier_find_star(pattern, pattern_len);
+    let appended = module_specifier_path_mapping_pattern_has_extension(pattern, pattern_len);
+    let candidate_count = module_specifier_paths_candidate_count(allowed_count, appended);
+    let rejected_relative_star = false;
+    let minimal_exact_rejected = false;
+
+    if star >= 0 {
+        let suffix_start = star + 1;
+        let suffix_len = pattern_len - star - 1;
+        if allowed_count > 0 {
+            let first = module_specifier_paths_pattern_candidate_hit(first_candidate, first_candidate_len, first_ending, first_valid, 0, star, suffix_start, suffix_len, pattern, pattern_len, key, key_len, candidate_count, appended, false, rejected_relative_star, minimal_exact_rejected);
+            if first.rejected_relative_star { rejected_relative_star = true; };
+            if first.matched { return first; };
+        };
+        if allowed_count > 1 {
+            let second = module_specifier_paths_pattern_candidate_hit(second_candidate, second_candidate_len, second_ending, second_valid, 1, star, suffix_start, suffix_len, pattern, pattern_len, key, key_len, candidate_count, appended, false, rejected_relative_star, minimal_exact_rejected);
+            if second.rejected_relative_star { rejected_relative_star = true; };
+            if second.matched { return second; };
+        };
+        if allowed_count > 2 {
+            let third = module_specifier_paths_pattern_candidate_hit(third_candidate, third_candidate_len, third_ending, third_valid, 2, star, suffix_start, suffix_len, pattern, pattern_len, key, key_len, candidate_count, appended, false, rejected_relative_star, minimal_exact_rejected);
+            if third.rejected_relative_star { rejected_relative_star = true; };
+            if third.matched { return third; };
+        };
+        if appended {
+            let filename = module_specifier_paths_pattern_candidate_hit(relative_to_base_url, relative_to_base_url_len, ENDING_JS, true, allowed_count, star, suffix_start, suffix_len, pattern, pattern_len, key, key_len, candidate_count, appended, true, rejected_relative_star, minimal_exact_rejected);
+            if filename.rejected_relative_star { rejected_relative_star = true; };
+            if filename.matched { return filename; };
+        };
+        return module_specifier_paths_candidate_none(MATCHING_MODE_PATTERN, candidate_count, appended, rejected_relative_star, minimal_exact_rejected);
+    };
+
+    if allowed_count > 0 {
+        let first_non_pattern = module_specifier_paths_non_pattern_candidate_matches(first_candidate, first_candidate_len, first_ending, first_valid, pattern, pattern_len);
+        if first_non_pattern > 0 { return module_specifier_paths_candidate_hit(MATCHING_MODE_EXACT, 0, first_ending, candidate_count, appended, false, false, minimal_exact_rejected, key_len, 0); };
+        if first_non_pattern < 0 { minimal_exact_rejected = true; };
+    };
+    if allowed_count > 1 {
+        let second_non_pattern = module_specifier_paths_non_pattern_candidate_matches(second_candidate, second_candidate_len, second_ending, second_valid, pattern, pattern_len);
+        if second_non_pattern > 0 { return module_specifier_paths_candidate_hit(MATCHING_MODE_EXACT, 1, second_ending, candidate_count, appended, false, false, minimal_exact_rejected, key_len, 0); };
+        if second_non_pattern < 0 { minimal_exact_rejected = true; };
+    };
+    if allowed_count > 2 {
+        let third_non_pattern = module_specifier_paths_non_pattern_candidate_matches(third_candidate, third_candidate_len, third_ending, third_valid, pattern, pattern_len);
+        if third_non_pattern > 0 { return module_specifier_paths_candidate_hit(MATCHING_MODE_EXACT, 2, third_ending, candidate_count, appended, false, false, minimal_exact_rejected, key_len, 0); };
+        if third_non_pattern < 0 { minimal_exact_rejected = true; };
+    };
+    if appended {
+        let filename_non_pattern = module_specifier_paths_non_pattern_candidate_matches(relative_to_base_url, relative_to_base_url_len, ENDING_JS, true, pattern, pattern_len);
+        if filename_non_pattern > 0 { return module_specifier_paths_candidate_hit(MATCHING_MODE_EXACT, allowed_count, ENDING_JS, candidate_count, appended, true, false, minimal_exact_rejected, key_len, 0); };
+    };
+    return module_specifier_paths_candidate_none(MATCHING_MODE_EXACT, candidate_count, appended, false, minimal_exact_rejected);
+}
+
+fn module_specifier_paths_pattern_match(candidate: ptr, candidate_len: int, pattern: ptr, pattern_len: int) -> ModuleSpecifierSubpathMatch {
+    let star = module_specifier_find_star(pattern, pattern_len);
+    if star < 0 {
+        if module_specifier_text_compare(candidate, candidate_len, pattern, pattern_len) == 0 {
+            return ModuleSpecifierSubpathMatch { matched: true, mode: MATCHING_MODE_EXACT, star_start: 0, star_len: 0 };
+        };
+        return module_specifier_subpath_match_none(MATCHING_MODE_EXACT);
+    };
+    let suffix_len = pattern_len - star - 1;
+    if candidate_len < star + suffix_len { return module_specifier_subpath_match_none(MATCHING_MODE_PATTERN); };
+    if module_specifier_has_prefix(candidate, candidate_len, pattern, star) != true { return module_specifier_subpath_match_none(MATCHING_MODE_PATTERN); };
+    let suffix_start = star + 1;
+    if suffix_len > 0 { if module_specifier_range_eq(candidate, candidate_len - suffix_len, pattern, suffix_start, suffix_len) != true { return module_specifier_subpath_match_none(MATCHING_MODE_PATTERN); }; };
+    return ModuleSpecifierSubpathMatch { matched: true, mode: MATCHING_MODE_PATTERN, star_start: star, star_len: candidate_len - star - suffix_len };
+}
+
+fn module_specifier_paths_key_result_len(candidate: ptr, candidate_len: int, pattern: ptr, pattern_len: int, key: ptr, key_len: int) -> int {
+    let pathmatch = module_specifier_paths_pattern_match(candidate, candidate_len, pattern, pattern_len);
+    if pathmatch.matched != true { return -1; };
+    let key_star = module_specifier_find_star(key, key_len);
+    return module_specifier_substitute_star_len(key_len, key_star, pathmatch.star_len);
+}
+
+fn module_specifier_path_is_absolute(path: ptr, len: int) -> bool {
+    if len <= 0 { return false; };
+    if SLA_BYTE_AT(path, 0) == 47 { return true; };
+    if len >= 2 { if SLA_BYTE_AT(path, 1) == 58 { return true; }; };
+    return false;
+}
+
+fn module_specifier_starts_with_dot_dot(path: ptr, len: int) -> bool {
+    if len < 2 { return false; };
+    if SLA_BYTE_AT(path, 0) != 46 { return false; };
+    if SLA_BYTE_AT(path, 1) != 46 { return false; };
+    return true;
+}
+
+fn module_specifier_has_url_scheme(path: ptr, len: int) -> bool {
+    let i = 0;
+    while i + 2 < len {
+        if SLA_BYTE_AT(path, i) == 58 {
+            if SLA_BYTE_AT(path, i + 1) == 47 { if SLA_BYTE_AT(path, i + 2) == 47 { return true; }; };
+        };
+        i = i + 1;
+    }
+    return false;
+}
+
+fn module_specifier_is_drive_letter(byte: int) -> bool {
+    if byte >= 65 { if byte <= 90 { return true; }; };
+    if byte >= 97 { if byte <= 122 { return true; }; };
+    return false;
+}
+
+fn module_specifier_is_any_directory_separator(byte: int) -> bool {
+    if byte == 47 { return true; };
+    if byte == 92 { return true; };
+    return false;
+}
+
+fn module_specifier_rooted_disk_path(path: ptr, len: int) -> bool {
+    if len <= 0 { return false; };
+    if module_specifier_has_url_scheme(path, len) { return false; };
+    if module_specifier_is_any_directory_separator(SLA_BYTE_AT(path, 0)) { return true; };
+    if len >= 2 {
+        if module_specifier_is_drive_letter(SLA_BYTE_AT(path, 0)) { if SLA_BYTE_AT(path, 1) == 58 {
+            if len == 2 { return true; };
+            if module_specifier_is_any_directory_separator(SLA_BYTE_AT(path, 2)) { return true; };
+        }; };
+    };
+    return false;
+}
+
+fn module_specifier_path_is_relative(path: ptr, len: int) -> bool {
+    if module_specifier_starts_with_dot_slash(path, len) { return true; };
+    if len >= 3 { if module_specifier_starts_with_dot_dot(path, len) { if SLA_BYTE_AT(path, 2) == 47 { return true; }; }; };
+    return false;
+}
+
+fn module_specifier_external_module_name_is_relative(path: ptr, len: int) -> bool {
+    if len == 1 { if SLA_BYTE_AT(path, 0) == 46 { return true; }; };
+    if len == 2 { if module_specifier_starts_with_dot_dot(path, len) { return true; }; };
+    if len >= 2 { if SLA_BYTE_AT(path, 0) == 46 { if module_specifier_is_any_directory_separator(SLA_BYTE_AT(path, 1)) { return true; }; }; };
+    if len >= 3 { if module_specifier_starts_with_dot_dot(path, len) { if module_specifier_is_any_directory_separator(SLA_BYTE_AT(path, 2)) { return true; }; }; };
+    return module_specifier_rooted_disk_path(path, len);
+}
+
+fn module_specifier_root_dirs_lower_byte(byte: int) -> int {
+    if byte >= 65 { if byte <= 90 { return byte + 32; }; };
+    return byte;
+}
+
+fn module_specifier_root_dirs_byte_eq(a: int, b: int, use_case_sensitive: bool) -> bool {
+    let aa = a;
+    let bb = b;
+    if use_case_sensitive != true {
+        aa = module_specifier_root_dirs_lower_byte(a);
+        bb = module_specifier_root_dirs_lower_byte(b);
+    };
+    if aa == bb { return true; };
+    return false;
+}
+
+fn module_specifier_root_dirs_range_eq(a: ptr, a_start: int, b: ptr, b_start: int, compare_len: int, use_case_sensitive: bool) -> bool {
+    let i = 0;
+    while i < compare_len {
+        let ab = SLA_BYTE_AT(a, a_start + i);
+        let bb = SLA_BYTE_AT(b, b_start + i);
+        if module_specifier_root_dirs_byte_eq(ab, bb, use_case_sensitive) != true { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn module_specifier_root_dirs_same_drive(path: ptr, path_len: int, root: ptr, root_len: int, use_case_sensitive: bool) -> bool {
+    if path_len < 2 { return false; };
+    if root_len < 2 { return false; };
+    if SLA_BYTE_AT(path, 1) != 58 { return false; };
+    if SLA_BYTE_AT(root, 1) != 58 { return false; };
+    return module_specifier_root_dirs_byte_eq(SLA_BYTE_AT(path, 0), SLA_BYTE_AT(root, 0), use_case_sensitive);
+}
+
+fn module_specifier_root_dirs_same_volume(path: ptr, path_len: int, root: ptr, root_len: int, use_case_sensitive: bool) -> bool {
+    if path_len <= 0 { return false; };
+    if root_len <= 0 { return false; };
+    if module_specifier_is_any_directory_separator(SLA_BYTE_AT(path, 0)) {
+        if module_specifier_is_any_directory_separator(SLA_BYTE_AT(root, 0)) { return true; };
+        return false;
+    };
+    if module_specifier_root_dirs_same_drive(path, path_len, root, root_len, use_case_sensitive) { return true; };
+    return false;
+}
+
+fn module_specifier_root_dir_effective_len(root: ptr, root_len: int) -> int {
+    if root_len > 1 {
+        if module_specifier_is_any_directory_separator(SLA_BYTE_AT(root, root_len - 1)) { return root_len - 1; };
+    };
+    return root_len;
+}
+
+fn module_specifier_root_dirs_relative_len(path: ptr, path_len: int, root: ptr, root_len: int, use_case_sensitive: bool) -> int {
+    let effective_root_len = module_specifier_root_dir_effective_len(root, root_len);
+    if effective_root_len <= 0 { return -1; };
+    if path_len < effective_root_len { return -1; };
+    if module_specifier_root_dirs_range_eq(path, 0, root, 0, effective_root_len, use_case_sensitive) != true { return -1; };
+    if path_len == effective_root_len { return 0; };
+    if module_specifier_is_any_directory_separator(SLA_BYTE_AT(path, effective_root_len)) != true { return -1; };
+    return path_len - effective_root_len - 1;
+}
+
+fn module_specifier_root_dirs_relative_result(result_count: int, selected_index: int, first_relative_len: int, second_relative_len: int, third_relative_len: int, skipped_parent_relative_count: int, skipped_cross_volume_count: int, same_volume_count: int, root_dirs_count: int) -> ModuleSpecifierRootDirsRelativeSummary {
+    return ModuleSpecifierRootDirsRelativeSummary { result_count: result_count, selected_index: selected_index, first_relative_len: first_relative_len, second_relative_len: second_relative_len, third_relative_len: third_relative_len, skipped_parent_relative_count: skipped_parent_relative_count, skipped_cross_volume_count: skipped_cross_volume_count, same_volume_count: same_volume_count, root_dirs_count: root_dirs_count };
+}
+
+fn module_specifier_root_dirs_relative_summary(path: ptr, path_len: int, root_count: int, first_root: ptr, first_root_len: int, second_root: ptr, second_root_len: int, third_root: ptr, third_root_len: int, use_case_sensitive: bool) -> ModuleSpecifierRootDirsRelativeSummary {
+    let result_count = 0;
+    let selected_index = -1;
+    let first_relative_len = -1;
+    let second_relative_len = -1;
+    let third_relative_len = -1;
+    let skipped_parent = 0;
+    let skipped_cross = 0;
+    let same_volume_count = 0;
+
+    if root_count > 0 {
+        if module_specifier_root_dirs_same_volume(path, path_len, first_root, first_root_len, use_case_sensitive) {
+            same_volume_count = same_volume_count + 1;
+            let rel = module_specifier_root_dirs_relative_len(path, path_len, first_root, first_root_len, use_case_sensitive);
+            if rel >= 0 { result_count = result_count + 1; selected_index = 0; first_relative_len = rel; } else { skipped_parent = skipped_parent + 1; };
+        } else { skipped_cross = skipped_cross + 1; };
+    };
+    if root_count > 1 {
+        if module_specifier_root_dirs_same_volume(path, path_len, second_root, second_root_len, use_case_sensitive) {
+            same_volume_count = same_volume_count + 1;
+            let rel2 = module_specifier_root_dirs_relative_len(path, path_len, second_root, second_root_len, use_case_sensitive);
+            if rel2 >= 0 { result_count = result_count + 1; if selected_index < 0 { selected_index = 1; }; second_relative_len = rel2; } else { skipped_parent = skipped_parent + 1; };
+        } else { skipped_cross = skipped_cross + 1; };
+    };
+    if root_count > 2 {
+        if module_specifier_root_dirs_same_volume(path, path_len, third_root, third_root_len, use_case_sensitive) {
+            same_volume_count = same_volume_count + 1;
+            let rel3 = module_specifier_root_dirs_relative_len(path, path_len, third_root, third_root_len, use_case_sensitive);
+            if rel3 >= 0 { result_count = result_count + 1; if selected_index < 0 { selected_index = 2; }; third_relative_len = rel3; } else { skipped_parent = skipped_parent + 1; };
+        } else { skipped_cross = skipped_cross + 1; };
+    };
+    return module_specifier_root_dirs_relative_result(result_count, selected_index, first_relative_len, second_relative_len, third_relative_len, skipped_parent, skipped_cross, same_volume_count, root_count);
+}
+
+fn module_specifier_preferences_result(relative_preference: int, source: int, user_preference: int, old_import_len: int, old_import_external_relative: bool, old_import_rooted_disk_path: bool, uses_old_import: bool, exclude_regex_count: int) -> ModuleSpecifierPreferencesSummary {
+    return ModuleSpecifierPreferencesSummary { relative_preference: relative_preference, source: source, user_preference: user_preference, old_import_len: old_import_len, old_import_external_relative: old_import_external_relative, old_import_rooted_disk_path: old_import_rooted_disk_path, uses_old_import: uses_old_import, exclude_regex_count: exclude_regex_count, has_excludes: exclude_regex_count > 0 };
+}
+
+fn module_specifier_preferences_summary(user_preference: int, old_import: ptr, old_import_len: int, exclude_regex_count: int) -> ModuleSpecifierPreferencesSummary {
+    let old_rooted = false;
+    let old_external_relative = false;
+    if old_import_len > 0 {
+        old_rooted = module_specifier_rooted_disk_path(old_import, old_import_len);
+        old_external_relative = module_specifier_external_module_name_is_relative(old_import, old_import_len);
+        if old_external_relative {
+            return module_specifier_preferences_result(IMPORT_PREF_RELATIVE, MODULE_PREF_SOURCE_OLD_IMPORT_RELATIVE, user_preference, old_import_len, true, old_rooted, true, exclude_regex_count);
+        };
+        return module_specifier_preferences_result(IMPORT_PREF_NON_RELATIVE, MODULE_PREF_SOURCE_OLD_IMPORT_NON_RELATIVE, user_preference, old_import_len, false, old_rooted, true, exclude_regex_count);
+    };
+
+    if user_preference == IMPORT_PREF_RELATIVE { return module_specifier_preferences_result(IMPORT_PREF_RELATIVE, MODULE_PREF_SOURCE_USER_RELATIVE, user_preference, old_import_len, false, false, false, exclude_regex_count); };
+    if user_preference == IMPORT_PREF_NON_RELATIVE { return module_specifier_preferences_result(IMPORT_PREF_NON_RELATIVE, MODULE_PREF_SOURCE_USER_NON_RELATIVE, user_preference, old_import_len, false, false, false, exclude_regex_count); };
+    if user_preference == IMPORT_PREF_PROJECT_RELATIVE { return module_specifier_preferences_result(IMPORT_PREF_EXTERNAL_NON_RELATIVE, MODULE_PREF_SOURCE_USER_PROJECT_RELATIVE, user_preference, old_import_len, false, false, false, exclude_regex_count); };
+    if user_preference == IMPORT_PREF_SHORTEST { return module_specifier_preferences_result(IMPORT_PREF_SHORTEST, MODULE_PREF_SOURCE_USER_SHORTEST, user_preference, old_import_len, false, false, false, exclude_regex_count); };
+    return module_specifier_preferences_result(IMPORT_PREF_SHORTEST, MODULE_PREF_SOURCE_DEFAULT_SHORTEST, user_preference, old_import_len, false, false, false, exclude_regex_count);
+}
+
+fn module_specifier_path_is_bare(path: ptr, len: int) -> bool {
+    if module_specifier_path_is_absolute(path, len) { return false; };
+    if module_specifier_path_is_relative(path, len) { return false; };
+    return true;
+}
+
+fn module_specifier_ensure_non_module_name_len(path: ptr, len: int) -> int {
+    if module_specifier_path_is_bare(path, len) { return len + 2; };
+    return len;
+}
+
+fn module_specifier_generation_summary_none() -> ModuleSpecifierGenerationSummary {
+    return ModuleSpecifierGenerationSummary { result_kind: SPECIFIER_NONE, selected_len: 0, candidate_count: 0, paths_count: 0, redirect_paths_count: 0, node_modules_count: 0, relative_count: 0, reused_existing: false, ignored_existing_relative: false, stopped_at_redirect_bare: false };
+}
+
+fn module_specifier_generation_summary(kind: int, selected_len: int, candidate_count: int, paths_count: int, redirect_paths_count: int, node_modules_count: int, relative_count: int, reused_existing: bool, ignored_existing_relative: bool, stopped_at_redirect_bare: bool) -> ModuleSpecifierGenerationSummary {
+    return ModuleSpecifierGenerationSummary { result_kind: kind, selected_len: selected_len, candidate_count: candidate_count, paths_count: paths_count, redirect_paths_count: redirect_paths_count, node_modules_count: node_modules_count, relative_count: relative_count, reused_existing: reused_existing, ignored_existing_relative: ignored_existing_relative, stopped_at_redirect_bare: stopped_at_redirect_bare };
+}
+
+fn module_specifier_file_name_enum_result(result_count: int, target_count: int, symlink_count: int, real_count: int, ignored_target_count: int, filtered_ignored_count: int, should_filter_ignored_paths: bool, prefer_symlinks: bool, reference_redirect_len: int, first_len: int, first_is_redirect: bool, first_is_node_modules: bool, first_is_symlink: bool, second_len: int, second_is_redirect: bool, second_is_node_modules: bool, second_is_symlink: bool, third_len: int, third_is_redirect: bool, third_is_node_modules: bool, third_is_symlink: bool) -> ModuleSpecifierFileNameEnumerationSummary {
+    return ModuleSpecifierFileNameEnumerationSummary { result_count: result_count, target_count: target_count, symlink_count: symlink_count, real_count: real_count, ignored_target_count: ignored_target_count, filtered_ignored_count: filtered_ignored_count, should_filter_ignored_paths: should_filter_ignored_paths, prefer_symlinks: prefer_symlinks, reference_redirect_len: reference_redirect_len, first_len: first_len, first_is_redirect: first_is_redirect, first_is_node_modules: first_is_node_modules, first_is_symlink: first_is_symlink, second_len: second_len, second_is_redirect: second_is_redirect, second_is_node_modules: second_is_node_modules, second_is_symlink: second_is_symlink, third_len: third_len, third_is_redirect: third_is_redirect, third_is_node_modules: third_is_node_modules, third_is_symlink: third_is_symlink };
+}
+
+fn module_specifier_file_name_enum_keep(path: ptr, len: int, should_filter_ignored_paths: bool) -> bool {
+    if should_filter_ignored_paths { if module_specifier_contains_ignored_path(path, len) { return false; }; };
+    return true;
+}
+
+fn module_specifier_file_name_enumeration_summary(imported_file: ptr, imported_file_len: int, reference_redirect: ptr, reference_redirect_len: int, first_redirect: ptr, first_redirect_len: int, second_redirect: ptr, second_redirect_len: int, prefer_symlinks: bool, symlink_file: ptr, symlink_file_len: int, symlink_matches: bool, symlink_from_reference_redirect: bool) -> ModuleSpecifierFileNameEnumerationSummary {
+    let target_count = 1;
+    if reference_redirect_len > 0 { target_count = target_count + 1; };
+    if first_redirect_len > 0 { target_count = target_count + 1; };
+    if second_redirect_len > 0 { target_count = target_count + 1; };
+
+    let ignored_target_count = 0;
+    if module_specifier_contains_ignored_path(imported_file, imported_file_len) { ignored_target_count = ignored_target_count + 1; };
+    if reference_redirect_len > 0 { if module_specifier_contains_ignored_path(reference_redirect, reference_redirect_len) { ignored_target_count = ignored_target_count + 1; }; };
+    if first_redirect_len > 0 { if module_specifier_contains_ignored_path(first_redirect, first_redirect_len) { ignored_target_count = ignored_target_count + 1; }; };
+    if second_redirect_len > 0 { if module_specifier_contains_ignored_path(second_redirect, second_redirect_len) { ignored_target_count = ignored_target_count + 1; }; };
+
+    let initial_filter_ignored_paths = false;
+    if ignored_target_count > 0 { if ignored_target_count < target_count { initial_filter_ignored_paths = true; }; };
+    let effective_filter_ignored_paths = initial_filter_ignored_paths;
+    if symlink_matches { if symlink_file_len > 0 { effective_filter_ignored_paths = true; }; };
+
+    let result_count = 0;
+    let symlink_count = 0;
+    let real_count = 0;
+    let filtered_ignored_count = 0;
+    let first_len = 0;
+    let first_is_redirect = false;
+    let first_is_node_modules = false;
+    let first_is_symlink = false;
+    let second_len = 0;
+    let second_is_redirect = false;
+    let second_is_node_modules = false;
+    let second_is_symlink = false;
+    let third_len = 0;
+    let third_is_redirect = false;
+    let third_is_node_modules = false;
+    let third_is_symlink = false;
+
+    if prefer_symlinks { if symlink_matches { if symlink_file_len > 0 {
+        result_count = result_count + 1;
+        symlink_count = symlink_count + 1;
+        first_len = symlink_file_len;
+        first_is_redirect = symlink_from_reference_redirect;
+        first_is_node_modules = module_specifier_contains_node_modules(symlink_file, symlink_file_len);
+        first_is_symlink = true;
+    }; }; };
+
+    let real_filter = initial_filter_ignored_paths;
+    if prefer_symlinks { real_filter = effective_filter_ignored_paths; };
+
+    if reference_redirect_len > 0 {
+        if module_specifier_file_name_enum_keep(reference_redirect, reference_redirect_len, real_filter) {
+            result_count = result_count + 1;
+            real_count = real_count + 1;
+            if result_count == 1 { first_len = reference_redirect_len; first_is_redirect = true; first_is_node_modules = module_specifier_contains_node_modules(reference_redirect, reference_redirect_len); first_is_symlink = false; }
+            else { if result_count == 2 { second_len = reference_redirect_len; second_is_redirect = true; second_is_node_modules = module_specifier_contains_node_modules(reference_redirect, reference_redirect_len); second_is_symlink = false; }
+            else { if result_count == 3 { third_len = reference_redirect_len; third_is_redirect = true; third_is_node_modules = module_specifier_contains_node_modules(reference_redirect, reference_redirect_len); third_is_symlink = false; }; }; };
+        } else { filtered_ignored_count = filtered_ignored_count + 1; };
+    };
+    if module_specifier_file_name_enum_keep(imported_file, imported_file_len, real_filter) {
+        result_count = result_count + 1;
+        real_count = real_count + 1;
+        if result_count == 1 { first_len = imported_file_len; first_is_redirect = false; first_is_node_modules = module_specifier_contains_node_modules(imported_file, imported_file_len); first_is_symlink = false; }
+        else { if result_count == 2 { second_len = imported_file_len; second_is_redirect = false; second_is_node_modules = module_specifier_contains_node_modules(imported_file, imported_file_len); second_is_symlink = false; }
+        else { if result_count == 3 { third_len = imported_file_len; third_is_redirect = false; third_is_node_modules = module_specifier_contains_node_modules(imported_file, imported_file_len); third_is_symlink = false; }; }; };
+    } else { filtered_ignored_count = filtered_ignored_count + 1; };
+    if first_redirect_len > 0 {
+        if module_specifier_file_name_enum_keep(first_redirect, first_redirect_len, real_filter) {
+            result_count = result_count + 1;
+            real_count = real_count + 1;
+            if result_count == 1 { first_len = first_redirect_len; first_is_redirect = false; first_is_node_modules = module_specifier_contains_node_modules(first_redirect, first_redirect_len); first_is_symlink = false; }
+            else { if result_count == 2 { second_len = first_redirect_len; second_is_redirect = false; second_is_node_modules = module_specifier_contains_node_modules(first_redirect, first_redirect_len); second_is_symlink = false; }
+            else { if result_count == 3 { third_len = first_redirect_len; third_is_redirect = false; third_is_node_modules = module_specifier_contains_node_modules(first_redirect, first_redirect_len); third_is_symlink = false; }; }; };
+        } else { filtered_ignored_count = filtered_ignored_count + 1; };
+    };
+    if second_redirect_len > 0 {
+        if module_specifier_file_name_enum_keep(second_redirect, second_redirect_len, real_filter) {
+            result_count = result_count + 1;
+            real_count = real_count + 1;
+            if result_count == 1 { first_len = second_redirect_len; first_is_redirect = false; first_is_node_modules = module_specifier_contains_node_modules(second_redirect, second_redirect_len); first_is_symlink = false; }
+            else { if result_count == 2 { second_len = second_redirect_len; second_is_redirect = false; second_is_node_modules = module_specifier_contains_node_modules(second_redirect, second_redirect_len); second_is_symlink = false; }
+            else { if result_count == 3 { third_len = second_redirect_len; third_is_redirect = false; third_is_node_modules = module_specifier_contains_node_modules(second_redirect, second_redirect_len); third_is_symlink = false; }; }; };
+        } else { filtered_ignored_count = filtered_ignored_count + 1; };
+    };
+
+    if prefer_symlinks != true { if symlink_matches { if symlink_file_len > 0 {
+        result_count = result_count + 1;
+        symlink_count = symlink_count + 1;
+        if result_count == 1 { first_len = symlink_file_len; first_is_redirect = symlink_from_reference_redirect; first_is_node_modules = module_specifier_contains_node_modules(symlink_file, symlink_file_len); first_is_symlink = true; }
+        else { if result_count == 2 { second_len = symlink_file_len; second_is_redirect = symlink_from_reference_redirect; second_is_node_modules = module_specifier_contains_node_modules(symlink_file, symlink_file_len); second_is_symlink = true; }
+        else { if result_count == 3 { third_len = symlink_file_len; third_is_redirect = symlink_from_reference_redirect; third_is_node_modules = module_specifier_contains_node_modules(symlink_file, symlink_file_len); third_is_symlink = true; }; }; };
+    }; }; };
+
+    return module_specifier_file_name_enum_result(result_count, target_count, symlink_count, real_count, ignored_target_count, filtered_ignored_count, effective_filter_ignored_paths, prefer_symlinks, reference_redirect_len, first_len, first_is_redirect, first_is_node_modules, first_is_symlink, second_len, second_is_redirect, second_is_node_modules, second_is_symlink, third_len, third_is_redirect, third_is_node_modules, third_is_symlink);
+}
+
+fn module_specifier_local_bucket_summary(local: ptr, local_len: int, module_is_redirect: bool, module_is_in_node_modules: bool, imported_file_is_in_node_modules: bool, for_auto_import: bool) -> ModuleSpecifierLocalBucketSummary {
+    if local_len <= 0 {
+        return ModuleSpecifierLocalBucketSummary { result_kind: SPECIFIER_NONE, admitted: false, candidate_len: 0, is_bare: false, is_redirect: module_is_redirect, demoted_node_modules_bare: false, withheld_non_portable_relative: false };
+    };
+    if module_is_redirect {
+        return ModuleSpecifierLocalBucketSummary { result_kind: SPECIFIER_REDIRECT, admitted: true, candidate_len: local_len, is_bare: module_specifier_path_is_bare(local, local_len), is_redirect: true, demoted_node_modules_bare: false, withheld_non_portable_relative: false };
+    };
+    let is_bare = module_specifier_path_is_bare(local, local_len);
+    if is_bare {
+        if module_specifier_contains_node_modules(local, local_len) {
+            return ModuleSpecifierLocalBucketSummary { result_kind: SPECIFIER_RELATIVE, admitted: true, candidate_len: local_len, is_bare: true, is_redirect: false, demoted_node_modules_bare: true, withheld_non_portable_relative: false };
+        };
+        return ModuleSpecifierLocalBucketSummary { result_kind: SPECIFIER_PATHS, admitted: true, candidate_len: local_len, is_bare: true, is_redirect: false, demoted_node_modules_bare: false, withheld_non_portable_relative: false };
+    };
+
+    let allow_relative = false;
+    if for_auto_import { allow_relative = true; };
+    if imported_file_is_in_node_modules != true { allow_relative = true; };
+    if module_is_in_node_modules { allow_relative = true; };
+    if allow_relative {
+        return ModuleSpecifierLocalBucketSummary { result_kind: SPECIFIER_RELATIVE, admitted: true, candidate_len: local_len, is_bare: false, is_redirect: false, demoted_node_modules_bare: false, withheld_non_portable_relative: false };
+    };
+    return ModuleSpecifierLocalBucketSummary { result_kind: SPECIFIER_NONE, admitted: false, candidate_len: local_len, is_bare: false, is_redirect: false, demoted_node_modules_bare: false, withheld_non_portable_relative: true };
+}
+
+fn module_specifier_compute_single_path_summary(existing: ptr, existing_len: int, preference: int, module_is_redirect: bool, module_is_in_node_modules: bool, imported_file_is_in_node_modules: bool, node_specifier_len: int, local: ptr, local_len: int, for_auto_import: bool) -> ModuleSpecifierGenerationSummary {
+    let ignored_existing = false;
+    if existing_len > 0 {
+        if preference == IMPORT_PREF_NON_RELATIVE {
+            if module_specifier_path_is_relative(existing, existing_len) { ignored_existing = true; };
+        };
+        if ignored_existing != true {
+            return module_specifier_generation_summary(SPECIFIER_NONE, existing_len, 1, 0, 0, 0, 0, true, false, false);
+        };
+    };
+
+    let paths_count = 0;
+    let redirect_paths_count = 0;
+    let node_modules_count = 0;
+    let relative_count = 0;
+    let paths_len = 0;
+    let redirect_len = 0;
+    let node_len = 0;
+    let relative_len = 0;
+
+    if node_specifier_len > 0 {
+        node_modules_count = 1;
+        node_len = node_specifier_len;
+        if module_is_redirect {
+            return module_specifier_generation_summary(SPECIFIER_NODE_MODULES, node_len, 1, 0, 0, 1, 0, false, ignored_existing, true);
+        };
+    };
+
+    if local_len > 0 {
+        if module_is_redirect {
+            redirect_paths_count = 1;
+            redirect_len = local_len;
+        } else {
+            if module_specifier_path_is_bare(local, local_len) {
+                if module_specifier_contains_node_modules(local, local_len) {
+                    relative_count = 1;
+                    relative_len = local_len;
+                } else {
+                    paths_count = 1;
+                    paths_len = local_len;
+                };
+            } else {
+                let allow_relative = false;
+                if for_auto_import { allow_relative = true; };
+                if imported_file_is_in_node_modules != true { allow_relative = true; };
+                if module_is_in_node_modules { allow_relative = true; };
+                if allow_relative {
+                    relative_count = 1;
+                    relative_len = local_len;
+                };
+            };
+        };
+    };
+
+    let total = paths_count + redirect_paths_count + node_modules_count + relative_count;
+    if paths_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_PATHS, paths_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    if redirect_paths_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_REDIRECT, redirect_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    if node_modules_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_NODE_MODULES, node_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    if relative_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_RELATIVE, relative_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    return module_specifier_generation_summary(SPECIFIER_NONE, 0, 0, 0, 0, 0, 0, false, ignored_existing, false);
+}
+
+fn module_specifier_compute_two_path_summary(existing1: ptr, existing1_len: int, existing2: ptr, existing2_len: int, preference: int, first_is_redirect: bool, first_is_in_node_modules: bool, first_node_specifier_len: int, first_local: ptr, first_local_len: int, second_is_redirect: bool, second_is_in_node_modules: bool, second_node_specifier_len: int, second_local: ptr, second_local_len: int, for_auto_import: bool) -> ModuleSpecifierGenerationSummary {
+    let ignored_existing = false;
+    if existing1_len > 0 {
+        let ignore_first = false;
+        if preference == IMPORT_PREF_NON_RELATIVE {
+            if module_specifier_path_is_relative(existing1, existing1_len) { ignore_first = true; };
+        };
+        if ignore_first { ignored_existing = true; };
+        if ignore_first != true {
+            return module_specifier_generation_summary(SPECIFIER_NONE, existing1_len, 1, 0, 0, 0, 0, true, false, false);
+        };
+    };
+    if existing2_len > 0 {
+        let ignore_second = false;
+        if preference == IMPORT_PREF_NON_RELATIVE {
+            if module_specifier_path_is_relative(existing2, existing2_len) { ignore_second = true; };
+        };
+        if ignore_second { ignored_existing = true; };
+        if ignore_second != true {
+            return module_specifier_generation_summary(SPECIFIER_NONE, existing2_len, 1, 0, 0, 0, 0, true, ignored_existing, false);
+        };
+    };
+
+    let imported_file_is_in_node_modules = false;
+    if first_is_in_node_modules { imported_file_is_in_node_modules = true; };
+    if second_is_in_node_modules { imported_file_is_in_node_modules = true; };
+
+    let paths_count = 0;
+    let redirect_paths_count = 0;
+    let node_modules_count = 0;
+    let relative_count = 0;
+    let paths_len = 0;
+    let redirect_len = 0;
+    let node_len = 0;
+    let relative_len = 0;
+
+    if first_node_specifier_len > 0 {
+        if node_modules_count == 0 { node_len = first_node_specifier_len; };
+        node_modules_count = node_modules_count + 1;
+        if first_is_redirect {
+            return module_specifier_generation_summary(SPECIFIER_NODE_MODULES, node_len, node_modules_count, 0, 0, node_modules_count, 0, false, ignored_existing, true);
+        };
+    };
+    if first_local_len > 0 {
+        if first_is_redirect {
+            if redirect_paths_count == 0 { redirect_len = first_local_len; };
+            redirect_paths_count = redirect_paths_count + 1;
+        } else {
+            if module_specifier_path_is_bare(first_local, first_local_len) {
+                if module_specifier_contains_node_modules(first_local, first_local_len) {
+                    if relative_count == 0 { relative_len = first_local_len; };
+                    relative_count = relative_count + 1;
+                } else {
+                    if paths_count == 0 { paths_len = first_local_len; };
+                    paths_count = paths_count + 1;
+                };
+            } else {
+                let allow_first_relative = false;
+                if for_auto_import { allow_first_relative = true; };
+                if imported_file_is_in_node_modules != true { allow_first_relative = true; };
+                if first_is_in_node_modules { allow_first_relative = true; };
+                if allow_first_relative {
+                    if relative_count == 0 { relative_len = first_local_len; };
+                    relative_count = relative_count + 1;
+                };
+            };
+        };
+    };
+
+    if second_node_specifier_len > 0 {
+        if node_modules_count == 0 { node_len = second_node_specifier_len; };
+        node_modules_count = node_modules_count + 1;
+        if second_is_redirect {
+            return module_specifier_generation_summary(SPECIFIER_NODE_MODULES, node_len, node_modules_count, 0, 0, node_modules_count, 0, false, ignored_existing, true);
+        };
+    };
+    if second_local_len > 0 {
+        if second_is_redirect {
+            if redirect_paths_count == 0 { redirect_len = second_local_len; };
+            redirect_paths_count = redirect_paths_count + 1;
+        } else {
+            if module_specifier_path_is_bare(second_local, second_local_len) {
+                if module_specifier_contains_node_modules(second_local, second_local_len) {
+                    if relative_count == 0 { relative_len = second_local_len; };
+                    relative_count = relative_count + 1;
+                } else {
+                    if paths_count == 0 { paths_len = second_local_len; };
+                    paths_count = paths_count + 1;
+                };
+            } else {
+                let allow_second_relative = false;
+                if for_auto_import { allow_second_relative = true; };
+                if imported_file_is_in_node_modules != true { allow_second_relative = true; };
+                if second_is_in_node_modules { allow_second_relative = true; };
+                if allow_second_relative {
+                    if relative_count == 0 { relative_len = second_local_len; };
+                    relative_count = relative_count + 1;
+                };
+            };
+        };
+    };
+
+    let total = paths_count + redirect_paths_count + node_modules_count + relative_count;
+    if paths_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_PATHS, paths_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    if redirect_paths_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_REDIRECT, redirect_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    if node_modules_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_NODE_MODULES, node_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    if relative_count > 0 {
+        return module_specifier_generation_summary(SPECIFIER_RELATIVE, relative_len, total, paths_count, redirect_paths_count, node_modules_count, relative_count, false, ignored_existing, false);
+    };
+    return module_specifier_generation_summary(SPECIFIER_NONE, 0, 0, 0, 0, 0, 0, false, ignored_existing, false);
+}
+
+fn module_specifier_count_path_components(path: ptr, len: int) -> int {
+    let start = 0;
+    if module_specifier_starts_with_dot_slash(path, len) { start = 2; };
+    let count = 0;
+    let i = start;
+    while i < len {
+        if SLA_BYTE_AT(path, i) == 47 { count = count + 1; };
+        i = i + 1;
+    }
+    return count;
+}
+
+fn module_specifier_possibly_reexports_importing_file(candidate: ModuleSpecifierCandidate) -> bool {
+    if candidate.is_re_export != true { return false; };
+    if module_specifier_is_index_file_name(candidate.module_file, candidate.module_file_len) != true { return false; };
+    let dir_len = module_specifier_directory_len(candidate.module_file, candidate.module_file_len);
+    if dir_len <= 0 { return false; };
+    return module_specifier_has_prefix(candidate.importing_file, candidate.importing_file_len, candidate.module_file, dir_len);
+}
+
+fn module_specifier_compare_relativity(a: ModuleSpecifierCandidate, b: ModuleSpecifierCandidate, preference: int) -> int {
+    if preference == IMPORT_PREF_NON_RELATIVE { return module_specifier_compare_bool(a.result_kind == SPECIFIER_RELATIVE, b.result_kind == SPECIFIER_RELATIVE); };
+    if preference == IMPORT_PREF_PROJECT_RELATIVE { return module_specifier_compare_bool(a.result_kind == SPECIFIER_RELATIVE, b.result_kind == SPECIFIER_RELATIVE); };
+    return 0;
+}
+
+// node_uri_preference: 1 prefers `node:fs`, 2 prefers `fs`, 0 leaves them tied.
+fn module_specifier_compare_node_core(a: ModuleSpecifierCandidate, b: ModuleSpecifierCandidate, node_uri_preference: int) -> int {
+    let an = module_specifier_starts_with_node_colon(a.specifier, a.specifier_len);
+    let bn = module_specifier_starts_with_node_colon(b.specifier, b.specifier_len);
+    if an == true { if bn != true {
+        if node_uri_preference == 1 { return -1; };
+        if node_uri_preference == 2 { return 1; };
+        return 0;
+    }; };
+    if bn == true { if an != true {
+        if node_uri_preference == 1 { return 1; };
+        if node_uri_preference == 2 { return -1; };
+        return 0;
+    }; };
+    return 0;
+}
+
+fn module_specifier_compare_for_ranking(a: ModuleSpecifierCandidate, b: ModuleSpecifierCandidate, preference: int, node_uri_preference: int) -> int {
+    let rel = module_specifier_compare_relativity(a, b, preference);
+    if rel != 0 { return rel; };
+    if a.result_kind == SPECIFIER_AMBIENT { if b.result_kind == SPECIFIER_AMBIENT {
+        let node = module_specifier_compare_node_core(a, b, node_uri_preference);
+        if node != 0 { return node; };
+    }; };
+    if a.result_kind == SPECIFIER_RELATIVE { if b.result_kind == SPECIFIER_RELATIVE {
+        let re = module_specifier_compare_bool(module_specifier_possibly_reexports_importing_file(a), module_specifier_possibly_reexports_importing_file(b));
+        if re != 0 { return re; };
+    }; };
+    return module_specifier_compare_separator_count(a, b);
+}
+
+fn module_specifier_compare_for_sorting(a: ModuleSpecifierCandidate, b: ModuleSpecifierCandidate, preference: int, node_uri_preference: int) -> int {
+    let rank = module_specifier_compare_for_ranking(a, b, preference, node_uri_preference);
+    if rank != 0 { return rank; };
+    let ad = module_specifier_starts_with_dot_slash(a.specifier, a.specifier_len);
+    let bd = module_specifier_starts_with_dot_slash(b.specifier, b.specifier_len);
+    if ad == true { if bd != true { return -1; }; };
+    if bd == true { if ad != true { return 1; }; };
+    let text = module_specifier_text_compare(a.specifier, a.specifier_len, b.specifier, b.specifier_len);
+    if text != 0 { return text; };
+    let import_kind = module_specifier_compare_import_kind(a.import_kind, b.import_kind);
+    if import_kind != 0 { return import_kind; };
+    return 0;
+}
+
+fn module_specifier_compare_import_kind(a_import_kind: int, b_import_kind: int) -> int {
+    if a_import_kind < b_import_kind { return -1; };
+    if a_import_kind > b_import_kind { return 1; };
+    return 0;
+}
+
+fn module_specifier_best_from_comparison(comparison: int) -> int {
+    if comparison < 0 { return 1; };
+    if comparison > 0 { return 2; };
+    return 0;
+}
+
+fn module_specifier_fix_sort_summary(a_fix_kind: int, b_fix_kind: int, a: ModuleSpecifierCandidate, b: ModuleSpecifierCandidate, preference: int, node_uri_preference: int) -> ModuleSpecifierFixSortSummary {
+    let fix_kind = a_fix_kind - b_fix_kind;
+    if fix_kind != 0 {
+        return ModuleSpecifierFixSortSummary { comparison: fix_kind, best: module_specifier_best_from_comparison(fix_kind), fix_kind_comparison: fix_kind, module_comparison: 0, used_module_specifier_sort: false };
+    };
+    let module = module_specifier_compare_for_sorting(a, b, preference, node_uri_preference);
+    return ModuleSpecifierFixSortSummary { comparison: module, best: module_specifier_best_from_comparison(module), fix_kind_comparison: 0, module_comparison: module, used_module_specifier_sort: true };
+}
+
+fn node_module_path_parts_none() -> NodeModulePathParts {
+    return NodeModulePathParts { present: false, top_level_node_modules_index: 0, top_level_package_name_index: 0, package_root_index: 0, file_name_index: 0 };
+}
+
+fn module_specifier_slice_none() -> ModuleSpecifierSlice {
+    return ModuleSpecifierSlice { present: false, start: 0, len: 0 };
+}
+
+fn module_specifier_match_node_modules_at(path: ptr, len: int, index: int) -> bool {
+    let needle = "/node_modules/";
+    let n = STR_LEN(needle);
+    if index + n > len { return false; };
+    let i = 0;
+    while i < n {
+        if SLA_BYTE_AT(path, index + i) != SLA_BYTE_AT(STR_PTR(needle), i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn module_specifier_find_first_node_modules(path: ptr, len: int) -> int {
+    let i = 0;
+    while i < len {
+        if module_specifier_match_node_modules_at(path, len, i) { return i; };
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn module_specifier_contains_node_modules(path: ptr, len: int) -> bool {
+    return module_specifier_find_first_node_modules(path, len) >= 0;
+}
+
+fn module_specifier_contains_ignored_path(path: ptr, len: int) -> bool {
+    if module_specifier_contains(path, len, STR_PTR("/node_modules/."), STR_LEN("/node_modules/.")) { return true; };
+    if module_specifier_contains(path, len, STR_PTR("/.git"), STR_LEN("/.git")) { return true; };
+    if module_specifier_contains(path, len, STR_PTR(".#"), STR_LEN(".#")) { return true; };
+    return false;
+}
+
+fn module_specifier_next_slash(path: ptr, len: int, start: int) -> int {
+    let i = start;
+    while i < len {
+        if SLA_BYTE_AT(path, i) == 47 { return i; };
+        i = i + 1;
+    }
+    return len;
+}
+
+fn module_specifier_last_slash(path: ptr, len: int) -> int {
+    let i = len;
+    while i > 0 {
+        if SLA_BYTE_AT(path, i - 1) == 47 { return i - 1; };
+        i = i - 1;
+    }
+    return -1;
+}
+
+fn module_specifier_find_d_marker_in_base_name(path: ptr, len: int, base_start: int) -> int {
+    let i = base_start;
+    while i + 2 < len {
+        if SLA_BYTE_AT(path, i) == 46 {
+            if SLA_BYTE_AT(path, i + 1) == 100 { if SLA_BYTE_AT(path, i + 2) == 46 { return i; }; };
+        };
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn module_specifier_last_dot_before(path: ptr, end: int) -> int {
+    let i = end;
+    while i > 0 {
+        if SLA_BYTE_AT(path, i - 1) == 46 { return i - 1; };
+        i = i - 1;
+    }
+    return -1;
+}
+
+fn module_specifier_non_js_declaration_real_file_name_result(matched: bool, reject_reason: int, original_len: int, real_file_len: int, base_name_start: int, base_name_len: int, d_marker_index: int, last_dot_index: int, mapped_extension_len: int, has_ts_extension: bool, has_d_marker: bool, standard_dts: bool) -> ModuleSpecifierNonJSDeclarationRealFileNameSummary {
+    return ModuleSpecifierNonJSDeclarationRealFileNameSummary { matched: matched, reject_reason: reject_reason, original_len: original_len, real_file_len: real_file_len, base_name_start: base_name_start, base_name_len: base_name_len, d_marker_index: d_marker_index, last_dot_index: last_dot_index, mapped_extension_len: mapped_extension_len, has_ts_extension: has_ts_extension, has_d_marker: has_d_marker, standard_dts: standard_dts };
+}
+
+fn module_specifier_non_js_declaration_real_file_name_summary(file_name: ptr, file_name_len: int) -> ModuleSpecifierNonJSDeclarationRealFileNameSummary {
+    let slash = module_specifier_last_slash(file_name, file_name_len);
+    let base_start = slash + 1;
+    let base_len = file_name_len - base_start;
+    let has_ts = module_specifier_has_suffix(file_name, file_name_len, STR_PTR(".ts"), STR_LEN(".ts"));
+    if has_ts != true { return module_specifier_non_js_declaration_real_file_name_result(false, NON_JS_DECL_REAL_REJECT_NOT_TS, file_name_len, 0, base_start, base_len, -1, -1, 0, false, false, false); };
+
+    let d_marker = module_specifier_find_d_marker_in_base_name(file_name, file_name_len, base_start);
+    let has_marker = d_marker >= 0;
+    if has_marker != true { return module_specifier_non_js_declaration_real_file_name_result(false, NON_JS_DECL_REAL_REJECT_NO_D_MARKER, file_name_len, 0, base_start, base_len, -1, -1, 0, true, false, false); };
+
+    let standard_dts = module_specifier_has_suffix(file_name, file_name_len, STR_PTR(".d.ts"), STR_LEN(".d.ts"));
+    if standard_dts { return module_specifier_non_js_declaration_real_file_name_result(false, NON_JS_DECL_REAL_REJECT_STANDARD_DTS, file_name_len, 0, base_start, base_len, d_marker, -1, 0, true, true, true); };
+
+    let no_ts_len = file_name_len - STR_LEN(".ts");
+    let last_dot = module_specifier_last_dot_before(file_name, no_ts_len);
+    let mapped_extension_len = no_ts_len - last_dot;
+    let real_file_len = d_marker + mapped_extension_len;
+    return module_specifier_non_js_declaration_real_file_name_result(true, NON_JS_DECL_REAL_REJECT_NONE, file_name_len, real_file_len, base_start, base_len, d_marker, last_dot, mapped_extension_len, true, true, false);
+}
+
+fn module_specifier_get_node_module_path_parts(path: ptr, len: int) -> NodeModulePathParts {
+    let nm = module_specifier_find_first_node_modules(path, len);
+    if nm < 0 { return node_module_path_parts_none(); };
+    let package_start = nm + STR_LEN("/node_modules/");
+    if package_start >= len { return node_module_path_parts_none(); };
+    let first_end = module_specifier_next_slash(path, len, package_start);
+    if first_end <= package_start { return node_module_path_parts_none(); };
+    let package_root = first_end;
+    if SLA_BYTE_AT(path, package_start) == 64 {
+        if first_end >= len { return node_module_path_parts_none(); };
+        let second_start = first_end + 1;
+        if second_start >= len { return node_module_path_parts_none(); };
+        let second_end = module_specifier_next_slash(path, len, second_start);
+        if second_end <= second_start { return node_module_path_parts_none(); };
+        package_root = second_end;
+    };
+    let file_index = module_specifier_last_slash(path, len) + 1;
+    if file_index <= 0 { file_index = package_start; };
+    return NodeModulePathParts { present: true, top_level_node_modules_index: nm, top_level_package_name_index: package_start, package_root_index: package_root, file_name_index: file_index };
+}
+
+fn module_specifier_package_name_from_directory(path: ptr, len: int) -> ModuleSpecifierSlice {
+    let parts = module_specifier_get_node_module_path_parts(path, len);
+    if parts.present != true { return module_specifier_slice_none(); };
+    let start = parts.top_level_package_name_index;
+    if SLA_BYTE_AT(path, start) == 46 { return module_specifier_slice_none(); };
+    let end = parts.package_root_index;
+    if end <= start { return module_specifier_slice_none(); };
+    return ModuleSpecifierSlice { present: true, start: start, len: end - start };
+}
+
+fn module_specifier_node_module_info_none() -> NodeModuleSpecifierInfo {
+    return NodeModuleSpecifierInfo { present: false, specifier_start: 0, specifier_len: 0, raw_specifier_len: 0, package_name_len: 0, is_package_root: false, ending_action: ENTRYPOINT_ACTION_KEEP, source_accessible: false, blocked_by_redirect: false, blocked_by_global_typings_cache: false, types_package: false, unmangled_scoped_package: false };
+}
+
+fn module_specifier_try_node_module_specifier(path: ptr, path_len: int, source_dir: ptr, source_dir_len: int, preferred_ending: int, package_name_only: bool) -> NodeModuleSpecifierInfo {
+    let empty = "";
+    return module_specifier_try_node_module_specifier_summary(path, path_len, source_dir, source_dir_len, STR_PTR(empty), 0, preferred_ending, package_name_only, false, false);
+}
+
+fn module_specifier_find_double_underscore(text: ptr, start: int, len: int) -> int {
+    let i = 0;
+    while i + 1 < len {
+        if SLA_BYTE_AT(text, start + i) == 95 { if SLA_BYTE_AT(text, start + i + 1) == 95 { return i; }; };
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn module_specifier_types_package_result_len(path: ptr, package_start: int, raw_len: int) -> int {
+    let types_prefix = "@types/";
+    if raw_len <= STR_LEN(types_prefix) { return raw_len; };
+    if module_specifier_range_eq(path, package_start, STR_PTR(types_prefix), 0, STR_LEN(types_prefix)) != true { return raw_len; };
+    return raw_len - STR_LEN(types_prefix);
+}
+
+fn module_specifier_types_package_is_scoped(path: ptr, package_start: int, raw_package_name_len: int) -> bool {
+    let types_prefix = "@types/";
+    if raw_package_name_len <= STR_LEN(types_prefix) { return false; };
+    if module_specifier_range_eq(path, package_start, STR_PTR(types_prefix), 0, STR_LEN(types_prefix)) != true { return false; };
+    let inner_start = package_start + STR_LEN(types_prefix);
+    let inner_len = raw_package_name_len - STR_LEN(types_prefix);
+    return module_specifier_find_double_underscore(path, inner_start, inner_len) >= 0;
+}
+
+fn module_specifier_try_node_module_specifier_summary(path: ptr, path_len: int, source_dir: ptr, source_dir_len: int, global_typings_cache: ptr, global_typings_cache_len: int, preferred_ending: int, package_name_only: bool, is_redirect: bool, package_root_selected: bool) -> NodeModuleSpecifierInfo {
+    let parts = module_specifier_get_node_module_path_parts(path, path_len);
+    if parts.present != true { return module_specifier_node_module_info_none(); };
+    let top_level_prefix_len = parts.top_level_node_modules_index;
+    let source_accessible = module_specifier_has_prefix(source_dir, source_dir_len, path, top_level_prefix_len);
+    if source_accessible != true { return module_specifier_node_module_info_none(); };
+    if global_typings_cache_len > 0 {
+        if module_specifier_has_prefix(global_typings_cache, global_typings_cache_len, path, top_level_prefix_len) {
+            return NodeModuleSpecifierInfo { present: false, specifier_start: 0, specifier_len: 0, raw_specifier_len: 0, package_name_len: 0, is_package_root: false, ending_action: ENTRYPOINT_ACTION_KEEP, source_accessible: true, blocked_by_redirect: false, blocked_by_global_typings_cache: true, types_package: false, unmangled_scoped_package: false };
+        };
+    };
+    let raw_package_name_len = parts.package_root_index - parts.top_level_package_name_index;
+    if raw_package_name_len <= 0 { return module_specifier_node_module_info_none(); };
+    let package_name_len = module_specifier_types_package_result_len(path, parts.top_level_package_name_index, raw_package_name_len);
+    let types_package = package_name_len != raw_package_name_len;
+    let unmangled_scoped = module_specifier_types_package_is_scoped(path, parts.top_level_package_name_index, raw_package_name_len);
+    if package_name_only {
+        return NodeModuleSpecifierInfo { present: true, specifier_start: parts.top_level_package_name_index, specifier_len: package_name_len, raw_specifier_len: raw_package_name_len, package_name_len: package_name_len, is_package_root: true, ending_action: ENTRYPOINT_ACTION_KEEP, source_accessible: true, blocked_by_redirect: false, blocked_by_global_typings_cache: false, types_package: types_package, unmangled_scoped_package: unmangled_scoped };
+    };
+    let ending = module_specifier_process_entrypoint_ending(path, path_len, ENTRYPOINT_ENDING_CHANGEABLE, preferred_ending);
+    let raw_spec_len = ending.output_len - parts.top_level_package_name_index;
+    if raw_spec_len < raw_package_name_len { raw_spec_len = raw_package_name_len; };
+    let root = false;
+    if ending.output_len <= parts.package_root_index { root = true; };
+    if package_root_selected { root = true; };
+    if is_redirect { if root != true {
+        return NodeModuleSpecifierInfo { present: false, specifier_start: 0, specifier_len: 0, raw_specifier_len: raw_spec_len, package_name_len: package_name_len, is_package_root: false, ending_action: ending.action, source_accessible: true, blocked_by_redirect: true, blocked_by_global_typings_cache: false, types_package: types_package, unmangled_scoped_package: unmangled_scoped };
+    }; };
+    let spec_len = module_specifier_types_package_result_len(path, parts.top_level_package_name_index, raw_spec_len);
+    if spec_len < package_name_len { spec_len = package_name_len; };
+    return NodeModuleSpecifierInfo { present: true, specifier_start: parts.top_level_package_name_index, specifier_len: spec_len, raw_specifier_len: raw_spec_len, package_name_len: package_name_len, is_package_root: root, ending_action: ending.action, source_accessible: true, blocked_by_redirect: false, blocked_by_global_typings_cache: false, types_package: types_package, unmangled_scoped_package: unmangled_scoped };
+}
+
+fn module_specifier_declaration_extension_len(specifier: ptr, len: int) -> int {
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".d.ts"), STR_LEN(".d.ts")) { return STR_LEN(".d.ts"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".d.mts"), STR_LEN(".d.mts")) { return STR_LEN(".d.mts"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".d.cts"), STR_LEN(".d.cts")) { return STR_LEN(".d.cts"); };
+    return 0;
+}
+
+fn module_specifier_ts_extension_len(specifier: ptr, len: int) -> int {
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".tsx"), STR_LEN(".tsx")) { return STR_LEN(".tsx"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".mts"), STR_LEN(".mts")) { return STR_LEN(".mts"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".cts"), STR_LEN(".cts")) { return STR_LEN(".cts"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".ts"), STR_LEN(".ts")) { return STR_LEN(".ts"); };
+    return 0;
+}
+
+fn module_specifier_js_extension_len(specifier: ptr, len: int) -> int {
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".jsx"), STR_LEN(".jsx")) { return STR_LEN(".jsx"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".mjs"), STR_LEN(".mjs")) { return STR_LEN(".mjs"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".cjs"), STR_LEN(".cjs")) { return STR_LEN(".cjs"); };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".js"), STR_LEN(".js")) { return STR_LEN(".js"); };
+    return 0;
+}
+
+fn module_specifier_extensionless_resolution_unsupported(specifier: ptr, len: int) -> bool {
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".mts"), STR_LEN(".mts")) { return true; };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".d.mts"), STR_LEN(".d.mts")) { return true; };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".mjs"), STR_LEN(".mjs")) { return true; };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".cts"), STR_LEN(".cts")) { return true; };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".d.cts"), STR_LEN(".d.cts")) { return true; };
+    if module_specifier_suffix_eq(specifier, len, STR_PTR(".cjs"), STR_LEN(".cjs")) { return true; };
+    return false;
+}
+
+fn module_specifier_import_inference_kind(specifier: ptr, len: int, resolution_is_commonjs: bool, module_resolution_is_nodenext: bool) -> int {
+    if module_specifier_path_is_relative(specifier, len) != true { return IMPORT_INFERENCE_KIND_NONE; };
+    if module_resolution_is_nodenext { if resolution_is_commonjs { return IMPORT_INFERENCE_KIND_CJS_NODENEXT_SKIP; }; };
+    if module_specifier_extensionless_resolution_unsupported(specifier, len) { return IMPORT_INFERENCE_KIND_UNSUPPORTED_EXTENSION; };
+    if module_specifier_ts_extension_len(specifier, len) > 0 { return IMPORT_INFERENCE_KIND_TS_EXTENSION; };
+    if module_specifier_js_extension_len(specifier, len) > 0 { return IMPORT_INFERENCE_KIND_JS_EXTENSION; };
+    return IMPORT_INFERENCE_KIND_NONE;
+}
+
+fn module_specifier_ending_preference_result(ending: int, source: int, inferred_ending: int, ending_preference: int, allow_importing_ts_extension: bool, module_resolution_is_nodenext: bool, resolution_is_esm: bool, resolution_is_commonjs: bool, old_import_js_extension: bool, old_import_index: bool, used_infer_preference: bool, uses_extensions_on_imports: bool, saw_ts_extension: bool, saw_js_extension: bool, skipped_unsupported_count: int, skipped_cjs_nodenext_count: int) -> ModuleSpecifierEndingPreferenceSummary {
+    return ModuleSpecifierEndingPreferenceSummary { ending: ending, source: source, inferred_ending: inferred_ending, ending_preference: ending_preference, allow_importing_ts_extension: allow_importing_ts_extension, module_resolution_is_nodenext: module_resolution_is_nodenext, resolution_is_esm: resolution_is_esm, resolution_is_commonjs: resolution_is_commonjs, old_import_js_extension: old_import_js_extension, old_import_index: old_import_index, used_infer_preference: used_infer_preference, uses_extensions_on_imports: uses_extensions_on_imports, saw_ts_extension: saw_ts_extension, saw_js_extension: saw_js_extension, skipped_unsupported_count: skipped_unsupported_count, skipped_cjs_nodenext_count: skipped_cjs_nodenext_count };
+}
+
+fn module_specifier_infer_ending_from_imports(import_count: int, first_import: ptr, first_import_len: int, second_import: ptr, second_import_len: int, third_import: ptr, third_import_len: int, ending_preference: int, allow_importing_ts_extension: bool, resolution_is_esm: bool, resolution_is_commonjs: bool, module_resolution_is_nodenext: bool, old_import_js_extension: bool, old_import_index: bool) -> ModuleSpecifierEndingPreferenceSummary {
+    let saw_js = false;
+    let skipped_unsupported = 0;
+    let skipped_cjs = 0;
+
+    if import_count > 0 {
+        let first_kind = module_specifier_import_inference_kind(first_import, first_import_len, resolution_is_commonjs, module_resolution_is_nodenext);
+        if first_kind == IMPORT_INFERENCE_KIND_CJS_NODENEXT_SKIP { skipped_cjs = skipped_cjs + 1; };
+        if first_kind == IMPORT_INFERENCE_KIND_UNSUPPORTED_EXTENSION { skipped_unsupported = skipped_unsupported + 1; };
+        if first_kind == IMPORT_INFERENCE_KIND_TS_EXTENSION { return module_specifier_ending_preference_result(ENDING_TS, ENDING_SELECTION_SOURCE_INFERRED, ENDING_TS, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_import_js_extension, old_import_index, true, true, true, saw_js, skipped_unsupported, skipped_cjs); };
+        if first_kind == IMPORT_INFERENCE_KIND_JS_EXTENSION { saw_js = true; };
+    };
+    if import_count > 1 {
+        let second_kind = module_specifier_import_inference_kind(second_import, second_import_len, resolution_is_commonjs, module_resolution_is_nodenext);
+        if second_kind == IMPORT_INFERENCE_KIND_CJS_NODENEXT_SKIP { skipped_cjs = skipped_cjs + 1; };
+        if second_kind == IMPORT_INFERENCE_KIND_UNSUPPORTED_EXTENSION { skipped_unsupported = skipped_unsupported + 1; };
+        if second_kind == IMPORT_INFERENCE_KIND_TS_EXTENSION { return module_specifier_ending_preference_result(ENDING_TS, ENDING_SELECTION_SOURCE_INFERRED, ENDING_TS, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_import_js_extension, old_import_index, true, true, true, saw_js, skipped_unsupported, skipped_cjs); };
+        if second_kind == IMPORT_INFERENCE_KIND_JS_EXTENSION { saw_js = true; };
+    };
+    if import_count > 2 {
+        let third_kind = module_specifier_import_inference_kind(third_import, third_import_len, resolution_is_commonjs, module_resolution_is_nodenext);
+        if third_kind == IMPORT_INFERENCE_KIND_CJS_NODENEXT_SKIP { skipped_cjs = skipped_cjs + 1; };
+        if third_kind == IMPORT_INFERENCE_KIND_UNSUPPORTED_EXTENSION { skipped_unsupported = skipped_unsupported + 1; };
+        if third_kind == IMPORT_INFERENCE_KIND_TS_EXTENSION { return module_specifier_ending_preference_result(ENDING_TS, ENDING_SELECTION_SOURCE_INFERRED, ENDING_TS, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_import_js_extension, old_import_index, true, true, true, saw_js, skipped_unsupported, skipped_cjs); };
+        if third_kind == IMPORT_INFERENCE_KIND_JS_EXTENSION { saw_js = true; };
+    };
+    if saw_js {
+        return module_specifier_ending_preference_result(ENDING_JS, ENDING_SELECTION_SOURCE_INFERRED, ENDING_JS, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_import_js_extension, old_import_index, true, true, false, true, skipped_unsupported, skipped_cjs);
+    };
+    return module_specifier_ending_preference_result(ENDING_MINIMAL, ENDING_SELECTION_SOURCE_INFERRED, ENDING_MINIMAL, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_import_js_extension, old_import_index, true, false, false, false, skipped_unsupported, skipped_cjs);
+}
+
+fn module_specifier_ending_preference_summary(ending_preference: int, allow_importing_ts_extension: bool, resolution_is_esm: bool, resolution_is_commonjs: bool, module_resolution_is_nodenext: bool, old_import: ptr, old_import_len: int, import_count: int, first_import: ptr, first_import_len: int, second_import: ptr, second_import_len: int, third_import: ptr, third_import_len: int) -> ModuleSpecifierEndingPreferenceSummary {
+    let old_js = false;
+    let old_index = false;
+    if old_import_len > 0 {
+        if module_specifier_js_extension_len(old_import, old_import_len) > 0 { old_js = true; };
+        if module_specifier_suffix_eq(old_import, old_import_len, STR_PTR("/index"), STR_LEN("/index")) { old_index = true; };
+        if old_js { return module_specifier_ending_preference_result(ENDING_JS, ENDING_SELECTION_SOURCE_OLD_IMPORT_JS, ENDING_AUTO, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, true, old_index, false, false, false, false, 0, 0); };
+        if old_index { return module_specifier_ending_preference_result(ENDING_INDEX, ENDING_SELECTION_SOURCE_OLD_IMPORT_INDEX, ENDING_AUTO, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, true, false, false, false, false, 0, 0); };
+    };
+
+    let extensions_required = false;
+    if ending_preference == ENDING_PREF_JS { extensions_required = true; };
+    if resolution_is_esm { if module_resolution_is_nodenext { extensions_required = true; }; };
+    if extensions_required {
+        if allow_importing_ts_extension != true {
+            return module_specifier_ending_preference_result(ENDING_JS, ENDING_SELECTION_SOURCE_REQUIRED_JS, ENDING_AUTO, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, false, false, false, false, 0, 0);
+        };
+        let inferred_required = module_specifier_infer_ending_from_imports(import_count, first_import, first_import_len, second_import, second_import_len, third_import, third_import_len, ending_preference, allow_importing_ts_extension, resolution_is_esm, resolution_is_commonjs, module_resolution_is_nodenext, old_js, old_index);
+        if inferred_required.ending != ENDING_JS {
+            return module_specifier_ending_preference_result(ENDING_TS, ENDING_SELECTION_SOURCE_REQUIRED_TS, inferred_required.ending, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, true, inferred_required.uses_extensions_on_imports, inferred_required.saw_ts_extension, inferred_required.saw_js_extension, inferred_required.skipped_unsupported_count, inferred_required.skipped_cjs_nodenext_count);
+        };
+        return module_specifier_ending_preference_result(ENDING_JS, ENDING_SELECTION_SOURCE_REQUIRED_JS, inferred_required.ending, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, true, inferred_required.uses_extensions_on_imports, inferred_required.saw_ts_extension, inferred_required.saw_js_extension, inferred_required.skipped_unsupported_count, inferred_required.skipped_cjs_nodenext_count);
+    };
+
+    if ending_preference == ENDING_PREF_MINIMAL { return module_specifier_ending_preference_result(ENDING_MINIMAL, ENDING_SELECTION_SOURCE_EXPLICIT_MINIMAL, ENDING_AUTO, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, false, false, false, false, 0, 0); };
+    if ending_preference == ENDING_PREF_INDEX { return module_specifier_ending_preference_result(ENDING_INDEX, ENDING_SELECTION_SOURCE_EXPLICIT_INDEX, ENDING_AUTO, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, false, false, false, false, 0, 0); };
+
+    let inferred = module_specifier_infer_ending_from_imports(import_count, first_import, first_import_len, second_import, second_import_len, third_import, third_import_len, ending_preference, allow_importing_ts_extension, resolution_is_esm, resolution_is_commonjs, module_resolution_is_nodenext, old_js, old_index);
+    if allow_importing_ts_extension != true {
+        if inferred.uses_extensions_on_imports {
+            return module_specifier_ending_preference_result(ENDING_JS, ENDING_SELECTION_SOURCE_NO_TS_IMPORT_EXTENSIONS, inferred.ending, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, true, inferred.uses_extensions_on_imports, inferred.saw_ts_extension, inferred.saw_js_extension, inferred.skipped_unsupported_count, inferred.skipped_cjs_nodenext_count);
+        };
+        return module_specifier_ending_preference_result(ENDING_MINIMAL, ENDING_SELECTION_SOURCE_NO_TS_MINIMAL, inferred.ending, ending_preference, allow_importing_ts_extension, module_resolution_is_nodenext, resolution_is_esm, resolution_is_commonjs, old_js, old_index, true, inferred.uses_extensions_on_imports, inferred.saw_ts_extension, inferred.saw_js_extension, inferred.skipped_unsupported_count, inferred.skipped_cjs_nodenext_count);
+    };
+    return inferred;
+}
+
+fn module_specifier_js_extension_len_for_source_extension(ext_len: int) -> int {
+    if ext_len == STR_LEN(".tsx") { return STR_LEN(".jsx"); };
+    if ext_len == STR_LEN(".mts") { return STR_LEN(".mjs"); };
+    if ext_len == STR_LEN(".cts") { return STR_LEN(".cjs"); };
+    if ext_len == STR_LEN(".d.mts") { return STR_LEN(".mjs"); };
+    if ext_len == STR_LEN(".d.cts") { return STR_LEN(".cjs"); };
+    return STR_LEN(".js");
+}
+
+fn module_specifier_stem_ends_with_index(specifier: ptr, len: int, ext_len: int) -> bool {
+    if len < ext_len + STR_LEN("/index") { return false; };
+    let stem_len = len - ext_len;
+    return module_specifier_suffix_eq(specifier, stem_len, STR_PTR("/index"), STR_LEN("/index"));
+}
+
+fn module_specifier_process_entrypoint_ending(specifier: ptr, len: int, entrypoint_ending: int, preferred_ending: int) -> EntrypointEndingResult {
+    if entrypoint_ending == ENTRYPOINT_ENDING_FIXED {
+        return EntrypointEndingResult { action: ENTRYPOINT_ACTION_KEEP, output_len: len, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false };
+    };
+    let dts = module_specifier_declaration_extension_len(specifier, len);
+    if dts > 0 {
+        if preferred_ending == ENDING_JS { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION, output_len: len - dts + module_specifier_js_extension_len_for_source_extension(dts), preferred_ending: preferred_ending, mapped_js_extension_len: module_specifier_js_extension_len_for_source_extension(dts), trim_index: false }; };
+        if preferred_ending == ENDING_TS { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION, output_len: len - dts + module_specifier_js_extension_len_for_source_extension(dts), preferred_ending: preferred_ending, mapped_js_extension_len: module_specifier_js_extension_len_for_source_extension(dts), trim_index: false }; };
+        if preferred_ending == ENDING_MINIMAL { if entrypoint_ending == ENTRYPOINT_ENDING_CHANGEABLE {
+            if dts == STR_LEN(".d.ts") {
+                let trim = module_specifier_stem_ends_with_index(specifier, len, dts);
+                let out = len - dts;
+                if trim { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX, output_len: out - STR_LEN("/index"), preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: true }; };
+                return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION, output_len: out, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false };
+            };
+        }; };
+        if preferred_ending == ENDING_INDEX { if entrypoint_ending == ENTRYPOINT_ENDING_CHANGEABLE { if dts == STR_LEN(".d.ts") { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION, output_len: len - dts, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false }; }; }; };
+        return EntrypointEndingResult { action: ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION, output_len: len - dts + module_specifier_js_extension_len_for_source_extension(dts), preferred_ending: preferred_ending, mapped_js_extension_len: module_specifier_js_extension_len_for_source_extension(dts), trim_index: false };
+    };
+    let ts = module_specifier_ts_extension_len(specifier, len);
+    if ts > 0 {
+        if preferred_ending == ENDING_TS { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_KEEP, output_len: len, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false }; };
+        if preferred_ending == ENDING_JS { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION, output_len: len - ts + module_specifier_js_extension_len_for_source_extension(ts), preferred_ending: preferred_ending, mapped_js_extension_len: module_specifier_js_extension_len_for_source_extension(ts), trim_index: false }; };
+        if entrypoint_ending == ENTRYPOINT_ENDING_CHANGEABLE {
+            let trim2 = false;
+            let out2 = len - ts;
+            if preferred_ending == ENDING_MINIMAL { if module_specifier_stem_ends_with_index(specifier, len, ts) { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX, output_len: out2 - STR_LEN("/index"), preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: true }; }; };
+            return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION, output_len: out2, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: trim2 };
+        };
+        return EntrypointEndingResult { action: ENTRYPOINT_ACTION_MAP_TO_JS_EXTENSION, output_len: len - ts + module_specifier_js_extension_len_for_source_extension(ts), preferred_ending: preferred_ending, mapped_js_extension_len: module_specifier_js_extension_len_for_source_extension(ts), trim_index: false };
+    };
+    let js = module_specifier_js_extension_len(specifier, len);
+    if js > 0 {
+        if preferred_ending == ENDING_MINIMAL { if entrypoint_ending == ENTRYPOINT_ENDING_CHANGEABLE {
+            let out3 = len - js;
+            if module_specifier_stem_ends_with_index(specifier, len, js) { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION_AND_INDEX, output_len: out3 - STR_LEN("/index"), preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: true }; };
+            return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION, output_len: out3, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false };
+        }; };
+        if preferred_ending == ENDING_INDEX { if entrypoint_ending == ENTRYPOINT_ENDING_CHANGEABLE { return EntrypointEndingResult { action: ENTRYPOINT_ACTION_DROP_EXTENSION, output_len: len - js, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false }; }; };
+    };
+    return EntrypointEndingResult { action: ENTRYPOINT_ACTION_KEEP, output_len: len, preferred_ending: preferred_ending, mapped_js_extension_len: 0, trim_index: false };
+}
+
+fn module_specifier_local_choice(choice: int, result_kind: int, chosen_len: int, rel_count: int, nonrel_count: int) -> LocalModuleSpecifierChoice {
+    return LocalModuleSpecifierChoice { choice: choice, result_kind: result_kind, chosen_len: chosen_len, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+}
+
+fn module_specifier_choose_local_specifier(relative: ptr, relative_len: int, maybe_non_relative: ptr, maybe_non_relative_len: int, preference: int, relative_excluded: bool, non_relative_excluded: bool) -> LocalModuleSpecifierChoice {
+    let rel_count = module_specifier_count_path_components(relative, relative_len);
+    let nonrel_count = module_specifier_count_path_components(maybe_non_relative, maybe_non_relative_len);
+    if maybe_non_relative_len <= 0 { return module_specifier_local_choice(LOCAL_CHOICE_RELATIVE, SPECIFIER_RELATIVE, relative_len, rel_count, nonrel_count); };
+    if relative_excluded != true { if non_relative_excluded { return module_specifier_local_choice(LOCAL_CHOICE_RELATIVE, SPECIFIER_RELATIVE, relative_len, rel_count, nonrel_count); }; };
+    if relative_excluded { if non_relative_excluded != true { return module_specifier_local_choice(LOCAL_CHOICE_NON_RELATIVE, SPECIFIER_PATHS, maybe_non_relative_len, rel_count, nonrel_count); }; };
+    if preference == IMPORT_PREF_NON_RELATIVE { if module_specifier_path_is_relative(maybe_non_relative, maybe_non_relative_len) != true { return module_specifier_local_choice(LOCAL_CHOICE_NON_RELATIVE, SPECIFIER_PATHS, maybe_non_relative_len, rel_count, nonrel_count); }; };
+    if module_specifier_starts_with_dot_dot(maybe_non_relative, maybe_non_relative_len) { return module_specifier_local_choice(LOCAL_CHOICE_RELATIVE, SPECIFIER_RELATIVE, relative_len, rel_count, nonrel_count); };
+    if rel_count < nonrel_count { return module_specifier_local_choice(LOCAL_CHOICE_RELATIVE, SPECIFIER_RELATIVE, relative_len, rel_count, nonrel_count); };
+    return module_specifier_local_choice(LOCAL_CHOICE_NON_RELATIVE, SPECIFIER_PATHS, maybe_non_relative_len, rel_count, nonrel_count);
+}
+
+fn module_specifier_local_options_summary(has_paths: bool, resolve_package_json_imports: bool, preference: int, paths_only: bool, root_dirs_count: int, root_relative: ptr, root_relative_len: int, fallback_relative: ptr, fallback_relative_len: int, base_url_in_same_volume: bool, package_json_imports: ptr, package_json_imports_len: int, paths_candidate: ptr, paths_candidate_len: int, relative_excluded: bool, non_relative_excluded: bool) -> LocalModuleSpecifierOptionSummary {
+    let root_dirs_attempted = false;
+    let used_root_dirs_relative = false;
+    let used_fallback_relative = false;
+    let relative = fallback_relative;
+    let relative_len = fallback_relative_len;
+
+    if root_dirs_count > 0 {
+        root_dirs_attempted = true;
+        if root_relative_len > 0 {
+            relative = root_relative;
+            relative_len = root_relative_len;
+            used_root_dirs_relative = true;
+        };
+    };
+    if used_root_dirs_relative != true { used_fallback_relative = true; };
+
+    if paths_only {
+        if has_paths != true {
+            return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_NONE, source: LOCAL_OPTION_SOURCE_EMPTY, chosen_len: 0, empty_reason: LOCAL_OPTION_EMPTY_PATHS_ONLY_NO_PATHS, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: true, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+        };
+    };
+
+    let no_non_relative_options = false;
+    if has_paths != true {
+        if resolve_package_json_imports != true { no_non_relative_options = true; };
+    };
+    if no_non_relative_options {
+        if paths_only {
+            return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_NONE, source: LOCAL_OPTION_SOURCE_EMPTY, chosen_len: 0, empty_reason: LOCAL_OPTION_EMPTY_PATHS_ONLY_RELATIVE_PREF, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: true, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+        };
+        return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, empty_reason: LOCAL_OPTION_EMPTY_NONE, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: false, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+    };
+    if preference == IMPORT_PREF_RELATIVE {
+        if paths_only {
+            return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_NONE, source: LOCAL_OPTION_SOURCE_EMPTY, chosen_len: 0, empty_reason: LOCAL_OPTION_EMPTY_PATHS_ONLY_RELATIVE_PREF, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: true, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+        };
+        return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, empty_reason: LOCAL_OPTION_EMPTY_NONE, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: false, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+    };
+
+    if base_url_in_same_volume != true {
+        if paths_only {
+            return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_NONE, source: LOCAL_OPTION_SOURCE_EMPTY, chosen_len: 0, empty_reason: LOCAL_OPTION_EMPTY_PATHS_ONLY_BASE_URL, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: true, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+        };
+        return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, empty_reason: LOCAL_OPTION_EMPTY_NONE, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: false, skipped_package_json_imports: false, considered_paths: false, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+    };
+
+    let considered_package_json_imports = false;
+    let skipped_package_json_imports = false;
+    let package_json_len = 0;
+    if paths_only {
+        skipped_package_json_imports = true;
+    } else {
+        if resolve_package_json_imports {
+            considered_package_json_imports = true;
+            package_json_len = package_json_imports_len;
+        };
+    };
+
+    let considered_paths = false;
+    let paths_len = 0;
+    if has_paths {
+        if paths_only {
+            considered_paths = true;
+            paths_len = paths_candidate_len;
+        } else {
+            if package_json_len == 0 {
+                considered_paths = true;
+                paths_len = paths_candidate_len;
+            };
+        };
+    };
+
+    if paths_only {
+        let paths_result_kind = SPECIFIER_NONE;
+        let paths_source = LOCAL_OPTION_SOURCE_EMPTY;
+        if paths_len > 0 {
+            paths_result_kind = SPECIFIER_PATHS;
+            paths_source = LOCAL_OPTION_SOURCE_PATHS;
+        };
+        return LocalModuleSpecifierOptionSummary { result_kind: paths_result_kind, source: paths_source, chosen_len: paths_len, empty_reason: LOCAL_OPTION_EMPTY_NONE, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: considered_package_json_imports, skipped_package_json_imports: skipped_package_json_imports, considered_paths: considered_paths, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: module_specifier_count_path_components(paths_candidate, paths_len) };
+    };
+
+    let maybe_non_relative = paths_candidate;
+    let maybe_non_relative_len = paths_len;
+    let non_relative_source = LOCAL_OPTION_SOURCE_PATHS;
+    if package_json_len > 0 {
+        maybe_non_relative = package_json_imports;
+        maybe_non_relative_len = package_json_len;
+        non_relative_source = LOCAL_OPTION_SOURCE_PACKAGE_JSON_IMPORTS;
+    };
+    if maybe_non_relative_len == 0 {
+        return LocalModuleSpecifierOptionSummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, empty_reason: LOCAL_OPTION_EMPTY_NONE, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: considered_package_json_imports, skipped_package_json_imports: skipped_package_json_imports, considered_paths: considered_paths, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: module_specifier_count_path_components(relative, relative_len), non_relative_component_count: 0 };
+    };
+
+    let choice = module_specifier_choose_local_specifier(relative, relative_len, maybe_non_relative, maybe_non_relative_len, preference, relative_excluded, non_relative_excluded);
+    let source = LOCAL_OPTION_SOURCE_RELATIVE;
+    if choice.choice == LOCAL_CHOICE_NON_RELATIVE { source = non_relative_source; };
+    return LocalModuleSpecifierOptionSummary { result_kind: choice.result_kind, source: source, chosen_len: choice.chosen_len, empty_reason: LOCAL_OPTION_EMPTY_NONE, root_dirs_attempted: root_dirs_attempted, used_root_dirs_relative: used_root_dirs_relative, used_fallback_relative: used_fallback_relative, considered_package_json_imports: considered_package_json_imports, skipped_package_json_imports: skipped_package_json_imports, considered_paths: considered_paths, base_url_in_same_volume: base_url_in_same_volume, relative_component_count: choice.relative_component_count, non_relative_component_count: choice.non_relative_component_count };
+}
+
+fn module_specifier_external_non_relative_boundary_summary(relative: ptr, relative_len: int, maybe_non_relative: ptr, maybe_non_relative_len: int, non_relative_source: int, relative_excluded: bool, non_relative_excluded: bool, source_is_internal: bool, target_is_internal: bool, same_package: bool) -> LocalModuleSpecifierExternalBoundarySummary {
+    let rel_count = module_specifier_count_path_components(relative, relative_len);
+    let nonrel_count = module_specifier_count_path_components(maybe_non_relative, maybe_non_relative_len);
+    if maybe_non_relative_len <= 0 {
+        return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, chose_non_relative: false, checked_project_boundary: false, crossed_project_boundary: false, checked_package_boundary: false, crossed_package_boundary: false, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+    };
+    if module_specifier_path_is_relative(maybe_non_relative, maybe_non_relative_len) {
+        return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, chose_non_relative: false, checked_project_boundary: false, crossed_project_boundary: false, checked_package_boundary: false, crossed_package_boundary: false, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+    };
+    if relative_excluded != true {
+        if non_relative_excluded {
+            return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, chose_non_relative: false, checked_project_boundary: false, crossed_project_boundary: false, checked_package_boundary: false, crossed_package_boundary: false, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+        };
+    };
+    if relative_excluded {
+        if non_relative_excluded != true {
+            return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_PATHS, source: non_relative_source, chosen_len: maybe_non_relative_len, chose_non_relative: true, checked_project_boundary: false, crossed_project_boundary: false, checked_package_boundary: false, crossed_package_boundary: false, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+        };
+    };
+
+    let crossed_project = false;
+    if source_is_internal {
+        if target_is_internal != true { crossed_project = true; };
+    };
+    if source_is_internal != true {
+        if target_is_internal { crossed_project = true; };
+    };
+    if crossed_project {
+        return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_PATHS, source: non_relative_source, chosen_len: maybe_non_relative_len, chose_non_relative: true, checked_project_boundary: true, crossed_project_boundary: true, checked_package_boundary: false, crossed_package_boundary: false, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+    };
+
+    if same_package != true {
+        return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_PATHS, source: non_relative_source, chosen_len: maybe_non_relative_len, chose_non_relative: true, checked_project_boundary: true, crossed_project_boundary: false, checked_package_boundary: true, crossed_package_boundary: true, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+    };
+
+    return LocalModuleSpecifierExternalBoundarySummary { result_kind: SPECIFIER_RELATIVE, source: LOCAL_OPTION_SOURCE_RELATIVE, chosen_len: relative_len, chose_non_relative: false, checked_project_boundary: true, crossed_project_boundary: false, checked_package_boundary: true, crossed_package_boundary: false, relative_component_count: rel_count, non_relative_component_count: nonrel_count };
+}

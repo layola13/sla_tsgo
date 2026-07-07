@@ -1,0 +1,44 @@
+@import "../members/core/src/runtime_layout.sla"
+@import "../members/core/src/compat.sla"
+
+@test "runtime layout defaults to three ready subsystems"() {
+    let layout = runtime_layout();
+    if layout.compiler_ready != true { panic(1); };
+    if layout.project_ready != true { panic(2); };
+    if layout.execute_ready != true { panic(3); };
+    if layout.lsp_ready != false { panic(4); };
+    if layout.api_ready != false { panic(5); };
+    if readiness_score(layout) != 3 { panic(6); };
+}
+
+@test "runtime layout score counts all ready flags"() {
+    let layout = RuntimeLayout {
+        compiler_ready: true,
+        project_ready: true,
+        execute_ready: true,
+        lsp_ready: true,
+        api_ready: true,
+    };
+    if readiness_score(layout) != 5 { panic(10); };
+}
+
+@test "decode command tag preserves supported dispatch tags"() {
+    if decode_command_tag(COMMAND_CLI) != COMMAND_CLI { panic(20); };
+    if decode_command_tag(COMMAND_BUILD) != COMMAND_BUILD { panic(21); };
+    if decode_command_tag(COMMAND_LSP) != COMMAND_LSP { panic(22); };
+    if decode_command_tag(COMMAND_API) != COMMAND_API { panic(23); };
+}
+
+@test "command mode tag maps each command to the expected mode"() {
+    if command_mode_tag(COMMAND_CLI) != MODE_COMPILE { panic(30); };
+    if command_mode_tag(COMMAND_BUILD) != MODE_BUILD { panic(31); };
+    if command_mode_tag(COMMAND_LSP) != MODE_LSP { panic(32); };
+    if command_mode_tag(COMMAND_API) != MODE_API { panic(33); };
+}
+
+@test "command summary tag maps each command to the expected summary"() {
+    if command_summary_tag(COMMAND_CLI) != 100 { panic(40); };
+    if command_summary_tag(COMMAND_BUILD) != 200 { panic(41); };
+    if command_summary_tag(COMMAND_LSP) != 300 { panic(42); };
+    if command_summary_tag(COMMAND_API) != 400 { panic(43); };
+}

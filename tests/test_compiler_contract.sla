@@ -1,0 +1,231 @@
+@import "../members/compiler/src/compiler.sla"
+@import "sa_std/string.sa"
+
+@test "file state initializes correctly"() {
+    let fs = file_state_new(5);
+    if fs.file_index != 5 { panic(1); };
+    if fs.phase != PHASE_PARSE { panic(2); };
+    if fs.parse_nodes != 0 { panic(3); };
+}
+
+@test "program state initializes correctly"() {
+    let p = program_state_new();
+    if p.file_count != 0 { panic(10); };
+    if p.current_phase != PHASE_PARSE { panic(11); };
+    if p.has_errors != false { panic(12); };
+}
+
+@test "program options default mirrors go shell"() {
+    let opts = program_options_default();
+    if opts.root_file_count != 0 { panic(16); };
+    if opts.config_file_count != 0 { panic(17); };
+    if opts.use_source_of_project_reference != false { panic(18); };
+    if opts.options.error_count != 0 { panic(19); };
+    if opts.use_case_sensitive_file_names != true { panic(151); };
+}
+
+@test "program single file retains source file"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    if program.source_file_count != 1 { panic(152); };
+    if program.has_primary_source_file != true { panic(153); };
+    if program.primary_source_file.file_name_len != STR_LEN("/repo/a.ts") { panic(154); };
+    if program.primary_source_file.node_count < 1 { panic(155); };
+    let lookup = program_get_source_file(program, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if lookup.found != true { panic(156); };
+    if lookup.file.declaration_count != 1 { panic(157); };
+}
+
+@test "program source file lookup respects case sensitivity"() {
+    let text = "let retained = 1;";
+    let base = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let sensitive = program_new_single_file(base, STR_PTR("/repo/A.ts"), STR_LEN("/repo/A.ts"), STR_PTR(text), STR_LEN(text));
+    let miss = program_get_source_file_by_path(sensitive, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if miss.found != false { panic(158); };
+
+    let insensitive_opts = program_options_with_case_sensitivity(program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options()), false);
+    let insensitive = program_new_single_file(insensitive_opts, STR_PTR("/repo/A.ts"), STR_LEN("/repo/A.ts"), STR_PTR(text), STR_LEN(text));
+    let hit = program_get_source_file_by_path(insensitive, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if hit.found != true { panic(159); };
+}
+
+@test "program two files preserve source file order and lookup"() {
+    let first = "let first = 1;";
+    let second = "let second = 2;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 2, default_compiler_options());
+    let program = program_new_two_files(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(first), STR_LEN(first), STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"), STR_PTR(second), STR_LEN(second));
+    if program_source_file_capacity() != 2 { panic(160); };
+    if program.source_file_count != 2 { panic(161); };
+    if program.has_primary_source_file != true { panic(162); };
+    if program.primary_source_file.file_name_len != STR_LEN("/repo/a.ts") { panic(163); };
+    let second_lookup = program_get_source_file_by_path(program, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"));
+    if second_lookup.found != true { panic(164); };
+    if second_lookup.file.file_name_len != STR_LEN("/repo/b.ts") { panic(165); };
+}
+
+@test "program two files lookup can be case insensitive but file name equality is exact"() {
+    let first = "let first = 1;";
+    let second = "let second = 2;";
+    let insensitive_opts = program_options_with_case_sensitivity(program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 2, default_compiler_options()), false);
+    let lookup_program = program_new_two_files(insensitive_opts, STR_PTR("/repo/A.ts"), STR_LEN("/repo/A.ts"), STR_PTR(first), STR_LEN(first), STR_PTR("/repo/B.ts"), STR_LEN("/repo/B.ts"), STR_PTR(second), STR_LEN(second));
+    let lookup = program_get_source_file_by_path(lookup_program, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"));
+    if lookup.found != true { panic(166); };
+
+    let left_opts = program_options_with_case_sensitivity(program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 2, default_compiler_options()), false);
+    let right_opts = program_options_with_case_sensitivity(program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 2, default_compiler_options()), false);
+    let left = program_new_two_files(left_opts, STR_PTR("/repo/A.ts"), STR_LEN("/repo/A.ts"), STR_PTR(first), STR_LEN(first), STR_PTR("/repo/B.ts"), STR_LEN("/repo/B.ts"), STR_PTR(second), STR_LEN(second));
+    let right = program_new_two_files(right_opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(first), STR_LEN(first), STR_PTR("/repo/B.ts"), STR_LEN("/repo/B.ts"), STR_PTR(second), STR_LEN(second));
+    if program_has_same_file_names(left, right) != false { panic(167); };
+}
+
+@test "file state defaults"() {
+    let fs = file_state_new(3);
+    if fs.status != STATUS_OK { panic(13); };
+    if fs.phase != PHASE_PARSE { panic(14); };
+    if fs.diag_errors != 0 { panic(15); };
+}
+
+@test "compile parse file"() {
+    let text = "let x = 42;";
+    let fs = compile_parse_file(STR_PTR(text), STR_LEN(text));
+    if fs.phase != PHASE_BIND { panic(20); };
+    if fs.parse_nodes < 1 { panic(21); };
+}
+
+@test "compile parse file with errors"() {
+    let text = "function bad( {";
+    let fs = compile_parse_file(STR_PTR(text), STR_LEN(text));
+    if fs.diag_errors == 0 { panic(22); };
+}
+
+@test "compile check file"() {
+    let text = "let x = 42;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let fs = file_state_new(0);
+    let fs2 = compile_check_file(fs, parse, bind);
+    if fs2.phase != PHASE_EMIT { panic(30); };
+    if fs2.check_types < 1 { panic(31); };
+}
+
+@test "compile emit file"() {
+    let fs = file_state_new(0);
+    let fs2 = compile_emit_file(fs);
+    if fs2.phase != PHASE_DONE { panic(40); };
+    if fs2.emit_files != 1 { panic(41); };
+    if fs2.emit_transformed_nodes != 1 { panic(42); };
+    if fs2.emit_printed_nodes != 1 { panic(43); };
+    if fs2.emit_source_map_mappings != 1 { panic(44); };
+}
+
+@test "compile emit file with declaration options"() {
+    let fs = file_state_new(0);
+    let opts = default_compiler_options();
+    let decl_opts = CompilerOptions { target: opts.target, module_system: opts.module_system, strict: opts.strict, out_dir: opts.out_dir, out_dir_len: opts.out_dir_len, declaration: true, source_map: opts.source_map, skip_lib_check: opts.skip_lib_check, no_emit: opts.no_emit, no_implicit_any: opts.no_implicit_any, strict_null_checks: opts.strict_null_checks, allow_js: opts.allow_js, composite: opts.composite, incremental: opts.incremental, remove_comments: opts.remove_comments, preserve_const_enums: opts.preserve_const_enums, isolated_modules: opts.isolated_modules, error_count: opts.error_count };
+    let fs2 = compile_emit_file_with_options(fs, decl_opts);
+    if fs2.phase != PHASE_DONE { panic(145); };
+    if fs2.emit_output_paths < 4 { panic(146); };
+}
+
+@test "compile bind file"() {
+    let text = "let x = 42;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let fs = compile_parse_file(STR_PTR(text), STR_LEN(text));
+    let fs2 = compile_bind_file(fs, parse);
+    if fs2.phase != PHASE_CHECK { panic(45); };
+    if fs2.bind_symbols < 1 { panic(46); };
+}
+
+@test "compile bind file with parse errors"() {
+    let text = "function bad( {";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let fs = compile_parse_file(STR_PTR(text), STR_LEN(text));
+    let fs2 = compile_bind_file(fs, parse);
+    if fs2.diag_errors == 0 { panic(47); };
+}
+
+@test "compile file full pipeline"() {
+    let text = "let x = 42;";
+    let fs = compile_file_full(STR_PTR(text), STR_LEN(text));
+    if fs.phase != PHASE_DONE { panic(50); };
+    if fs.parse_nodes < 1 { panic(51); };
+    if fs.check_types < 1 { panic(52); };
+    if fs.emit_files != 1 { panic(53); };
+    if fs.emit_transformed_nodes != 1 { panic(54); };
+    if fs.emit_printed_nodes != 1 { panic(55); };
+    if fs.emit_source_map_mappings != 1 { panic(56); };
+}
+
+@test "compile file full pipeline with errors"() {
+    let text = "function bad( {";
+    let fs = compile_file_full(STR_PTR(text), STR_LEN(text));
+    if fs.diag_errors == 0 { panic(57); };
+}
+
+@test "compile file full pipeline with declaration options"() {
+    let text = "let x = 42;";
+    let opts = default_compiler_options();
+    let decl_opts = CompilerOptions { target: opts.target, module_system: opts.module_system, strict: opts.strict, out_dir: opts.out_dir, out_dir_len: opts.out_dir_len, declaration: true, source_map: opts.source_map, skip_lib_check: opts.skip_lib_check, no_emit: opts.no_emit, no_implicit_any: opts.no_implicit_any, strict_null_checks: opts.strict_null_checks, allow_js: opts.allow_js, composite: opts.composite, incremental: opts.incremental, remove_comments: opts.remove_comments, preserve_const_enums: opts.preserve_const_enums, isolated_modules: opts.isolated_modules, error_count: opts.error_count };
+    let fs = compile_file_full_with_options(STR_PTR(text), STR_LEN(text), decl_opts);
+    if fs.phase != PHASE_DONE { panic(58); };
+    if fs.emit_output_paths < 4 { panic(59); };
+}
+
+@test "program from session"() {
+    let session = empty_session();
+    let prog = program_from_session(session);
+    if prog.file_count != 0 { panic(60); };
+    if prog.has_errors != false { panic(61); };
+}
+
+@test "program retained wrapper from session"() {
+    let text = "let retained = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), session.open_file_count, default_compiler_options());
+    let program = program_new_from_session(session, opts);
+    if program.opts.current_directory_len != STR_LEN("/repo") { panic(63); };
+    if program.source_file_count != 1 { panic(64); };
+    if program.has_checker_pool != true { panic(65); };
+    if program.has_module_resolver != true { panic(66); };
+    let state = program_state_view(program);
+    if state.file_count != 1 { panic(62); };
+}
+
+@test "program compile"() {
+    let prog = program_state_new();
+    let compiled = program_compile(prog);
+    if compiled.current_phase != PHASE_DONE { panic(70); };
+}
+
+@test "program from session with errors"() {
+    let session = empty_session();
+    let prog = program_from_session(session);
+    if prog.total_errors < 0 { panic(71); };
+}
+
+@test "program from session propagates parse errors"() {
+    let session = SessionState { snapshot_id: 0, project_count: 0, open_file_count: 0, overlay_count: 0, tsconfig_found: false, tsconfig_parse_ok: false, tsconfig_file_count: 0, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 2 };
+    let prog = program_from_session(session);
+    if prog.total_errors <= 0 { panic(72); };
+    if prog.has_errors != true { panic(73); };
+}
+
+@test "program is success"() {
+    let prog = program_state_new();
+    let compiled = program_compile(prog);
+    if program_is_success(compiled) != true { panic(80); };
+}
+
+@test "program is success false"() {
+    let prog = ProgramState { file_count: 0, current_phase: PHASE_CHECK, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: 1, total_warnings: 0, options: default_compiler_options(), has_errors: true };
+    if program_is_success(prog) != false { panic(81); };
+}
+
+@test "program compile preserves existing state fields"() {
+    let prog = program_state_new();
+    let compiled = program_compile(prog);
+    if compiled.file_count != prog.file_count { panic(82); };
+    if compiled.total_symbols != prog.total_symbols { panic(83); };
+    if compiled.total_flow_nodes != prog.total_flow_nodes { panic(84); };
+}

@@ -1,0 +1,50 @@
+@import "../members/documenthighlights/src/documenthighlights.sla"
+@import "sa_std/string.sa"
+
+@test "document highlights for declaration"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = document_highlights_for_position(parse, 1);
+    if r.status != 0 { panic(1); };
+    if r.highlight_count < 1 { panic(2); };
+    if r.highlight_kind != HIGHLIGHT_READ { panic(3); };
+}
+
+@test "document highlights invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = document_highlights_for_position(parse, -1);
+    if r.status == 0 { panic(10); };
+}
+
+@test "multi file highlights"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = document_highlights_multi_file(parse, 1, 3);
+    if r.status != 0 { panic(20); };
+    if r.file_count != 3 { panic(21); };
+    if r.highlight_count < 3 { panic(22); };
+}
+
+@test "document highlights none helper"() {
+    let r = document_highlights_none(7);
+    if r.status != 7 { panic(30); };
+    if r.highlight_count != 0 { panic(31); };
+    if r.highlight_kind != HIGHLIGHT_TEXT { panic(32); };
+    if r.file_count != 0 { panic(33); };
+}
+
+@test "document highlights missing token returns none"() {
+    let parse = parse_tokens("", 0);
+    let r = document_highlights_for_position(parse, 99);
+    if r.status == 0 { panic(40); };
+    if r.highlight_count != 0 { panic(41); };
+}
+
+@test "document highlights multi file empty search falls back current file"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = document_highlights_multi_file(parse, 1, 0);
+    if r.status != 0 { panic(50); };
+    if r.highlight_count < 1 { panic(51); };
+    if r.file_count != 1 { panic(52); };
+}

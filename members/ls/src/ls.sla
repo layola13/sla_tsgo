@@ -1,0 +1,448 @@
+// Language service facade. Ported from tsgo/internal/ls.
+
+@import "../../ast/src/parser.sla"
+@import "../../astnav/src/astnav.sla"
+@import "../../checker/src/checker.sla"
+@import "../../compiler/src/compiler.sla"
+@import "../../format/src/format.sla"
+@import "../../diagnostics/src/diagnostics.sla"
+@import "../../documenthighlights/src/documenthighlights.sla"
+@import "../../codeactions/src/codeactions.sla"
+@import "../../modulespecifiers/src/modulespecifiers.sla"
+@import "../../lsutil/src/lsutil.sla"
+@import "../../documentsymbols/src/documentsymbols.sla"
+@import "../../navigation/src/navigation.sla"
+@import "../../selectionrange/src/selectionrange.sla"
+@import "../../linkedediting/src/linkedediting.sla"
+@import "../../foldingrange/src/foldingrange.sla"
+@import "../../codelens/src/codelens.sla"
+@import "../../inlayhints/src/inlayhints.sla"
+@import "../../semantictokens/src/semantictokens.sla"
+@import "../../rename/src/rename.sla"
+@import "../../signaturehelp/src/signaturehelp.sla"
+@import "../../hover/src/hover.sla"
+@import "../../autoinsert/src/autoinsert.sla"
+
+const LS_OK: int = 0;
+const LS_NO_SOURCE_FILE: int = 1;
+const LS_NO_TOKEN_AT_POSITION: int = 2;
+const LS_NO_COMPLETION_DATA: int = 3;
+
+// Go-aligned shell for internal/ls.LanguageService. Existing parse-result
+// helpers remain as compatibility facades while feature implementations move
+// behind this retained program owner.
+struct LanguageService {
+    project_path: ptr,
+    project_path_len: int,
+    active_file: ptr,
+    active_file_len: int,
+    program: Program,
+    has_host: bool,
+    active_config_loaded: bool,
+    document_position_mapper_count: int,
+}
+
+struct LanguageServiceResult {
+    status: int,
+    symbol_count: int,
+    type_kind: int,
+    diagnostic_count: int,
+    text_change_count: int,
+    highlight_count: int,
+    module_specifier_kind: int,
+    code_action_kind: int,
+    code_action_count: int,
+    call_hierarchy_item_count: int,
+    call_hierarchy_incoming_count: int,
+    call_hierarchy_outgoing_count: int,
+    call_hierarchy_range_count: int,
+    navigation_result_count: int,
+    navigation_file_count: int,
+    navigation_kind: int,
+    navigation_link_count: int,
+    document_symbol_response_kind: int,
+    document_symbol_container_name_count: int,
+    selection_range_count: int,
+    selection_range_parent_count: int,
+    selection_range_position_count: int,
+    linked_editing_range_count: int,
+    linked_editing_word_pattern_kind: int,
+    folding_range_count: int,
+    folding_node_range_count: int,
+    folding_import_range_count: int,
+    folding_comment_range_count: int,
+    folding_region_range_count: int,
+    folding_adjusted_end_count: int,
+    folding_collapsed_text_count: int,
+    code_lens_count: int,
+    code_lens_reference_count: int,
+    code_lens_implementation_count: int,
+    code_lens_resolved_count: int,
+    code_lens_command_count: int,
+    code_lens_location_count: int,
+    inlay_hint_count: int,
+    inlay_hint_type_count: int,
+    inlay_hint_parameter_count: int,
+    inlay_hint_enum_value_count: int,
+    inlay_hint_label_part_count: int,
+    inlay_hint_padding_left_count: int,
+    inlay_hint_padding_right_count: int,
+    semantic_token_count: int,
+    semantic_token_data_count: int,
+    semantic_token_legend_type_count: int,
+    semantic_token_legend_modifier_count: int,
+    semantic_token_full_request_count: int,
+    semantic_token_range_request_count: int,
+    rename_edit_count: int,
+    rename_file_count: int,
+    rename_range_count: int,
+    rename_placeholder_count: int,
+    rename_rename_file_count: int,
+    rename_prepare_count: int,
+    signature_help_signature_count: int,
+    signature_help_parameter_count: int,
+    signature_help_active_signature: int,
+    signature_help_active_parameter: int,
+    signature_help_label_count: int,
+    signature_help_documentation_count: int,
+    signature_help_trigger_character_count: int,
+    signature_help_retrigger_character_count: int,
+    signature_help_trigger_kind: int,
+    hover_count: int,
+    hover_contents_kind: int,
+    hover_quick_info_count: int,
+    hover_documentation_count: int,
+    hover_range_count: int,
+    hover_can_increase_verbosity: int,
+    hover_truncated_count: int,
+    hover_verbosity_level: int,
+    hover_content_format_count: int,
+    auto_insert_edit_count: int,
+    auto_insert_range_count: int,
+    auto_insert_snippet_format_count: int,
+    auto_insert_trigger_character_count: int,
+    auto_insert_closing_text_kind: int,
+    auto_insert_snippet_prefix_count: int,
+    completion_resolve_count: int,
+    completion_resolve_detail_count: int,
+    completion_resolve_documentation_count: int,
+    completion_resolve_additional_text_edit_count: int,
+    completion_resolve_data_file_count: int,
+    completion_resolve_data_position_count: int,
+}
+
+fn language_service_new(project_path: ptr, project_path_len: int, program: Program, active_file: ptr, active_file_len: int) -> LanguageService {
+    return LanguageService {
+        project_path: project_path,
+        project_path_len: project_path_len,
+        active_file: active_file,
+        active_file_len: active_file_len,
+        program: program,
+        has_host: true,
+        active_config_loaded: true,
+        document_position_mapper_count: 0,
+    };
+}
+
+fn language_service_get_program_state(service: LanguageService) -> ProgramState {
+    return program_state_view(service.program);
+}
+
+fn language_service_source_file_count(service: LanguageService) -> int {
+    return program_source_file_count(service.program);
+}
+
+fn language_service_try_get_source_file(service: LanguageService, file_name: ptr, file_name_len: int) -> ProgramSourceFileLookup {
+    return program_get_source_file(service.program, file_name, file_name_len);
+}
+
+fn language_service_try_get_active_source_file(service: LanguageService) -> ProgramSourceFileLookup {
+    return program_get_source_file(service.program, service.active_file, service.active_file_len);
+}
+
+fn ls_result_ok(symbols: int, type_kind: int, diagnostics: int, changes: int) -> LanguageServiceResult {
+    return LanguageServiceResult { status: LS_OK, symbol_count: symbols, type_kind: type_kind, diagnostic_count: diagnostics, text_change_count: changes, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_code_actions(symbols: int, type_kind: int, diagnostics: int, changes: int, kind: int, count: int) -> LanguageServiceResult {
+    return LanguageServiceResult { status: LS_OK, symbol_count: symbols, type_kind: type_kind, diagnostic_count: diagnostics, text_change_count: changes, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: kind, code_action_count: count, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_error(status: int) -> LanguageServiceResult {
+    return LanguageServiceResult { status: status, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_extended(symbols: int, type_kind: int, diagnostics: int, changes: int, highlights: int, specifier_kind: int) -> LanguageServiceResult {
+    return LanguageServiceResult { status: LS_OK, symbol_count: symbols, type_kind: type_kind, diagnostic_count: diagnostics, text_change_count: changes, highlight_count: highlights, module_specifier_kind: specifier_kind, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_navigation(nav: NavigationResult) -> LanguageServiceResult {
+    if nav.status != NAV_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: nav.result_count, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: nav.result_count, navigation_file_count: nav.file_count, navigation_kind: nav.navigation_kind, navigation_link_count: nav.link_count, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_document_symbols(summary: DocumentSymbolProtocolSummary) -> LanguageServiceResult {
+    if summary.status != 0 { return ls_result_error(LS_NO_SOURCE_FILE); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: summary.item_count, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: summary.response_kind, document_symbol_container_name_count: summary.container_name_count, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_selection_ranges(selection: SelectionRangeResult) -> LanguageServiceResult {
+    if selection.status == SELECTION_RANGE_NO_SOURCE { return ls_result_error(LS_NO_SOURCE_FILE); };
+    if selection.status != SELECTION_RANGE_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: selection.range_count, selection_range_parent_count: selection.parent_count, selection_range_position_count: selection.position_count, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_linked_editing(linked: LinkedEditingRangeResult) -> LanguageServiceResult {
+    if linked.status == LINKED_EDITING_NO_SOURCE { return ls_result_error(LS_NO_SOURCE_FILE); };
+    if linked.status != LINKED_EDITING_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: linked.range_count, linked_editing_word_pattern_kind: linked.word_pattern_kind, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_folding_ranges(folding: FoldingRangeResult) -> LanguageServiceResult {
+    if folding.status != FOLDING_RANGE_OK { return ls_result_error(LS_NO_SOURCE_FILE); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: folding.range_count, folding_node_range_count: folding.node_range_count, folding_import_range_count: folding.import_range_count, folding_comment_range_count: folding.comment_range_count, folding_region_range_count: folding.region_range_count, folding_adjusted_end_count: folding.adjusted_end_count, folding_collapsed_text_count: folding.collapsed_text_count, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_code_lenses(lenses: CodeLensResult) -> LanguageServiceResult {
+    if lenses.status != CODE_LENS_OK { return ls_result_error(LS_NO_SOURCE_FILE); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: lenses.lens_count, code_lens_reference_count: lenses.reference_lens_count, code_lens_implementation_count: lenses.implementation_lens_count, code_lens_resolved_count: lenses.resolved_count, code_lens_command_count: lenses.command_count, code_lens_location_count: lenses.location_count, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_inlay_hints(hints: InlayHintResult) -> LanguageServiceResult {
+    if hints.status != INLAY_HINT_OK { return ls_result_error(LS_NO_SOURCE_FILE); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: hints.hint_count, inlay_hint_type_count: hints.type_hint_count, inlay_hint_parameter_count: hints.parameter_hint_count, inlay_hint_enum_value_count: hints.enum_value_hint_count, inlay_hint_label_part_count: hints.label_part_count, inlay_hint_padding_left_count: hints.padding_left_count, inlay_hint_padding_right_count: hints.padding_right_count, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_semantic_tokens(tokens: SemanticTokensResult) -> LanguageServiceResult {
+    if tokens.status != SEMANTIC_TOKENS_OK { return ls_result_error(LS_NO_SOURCE_FILE); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: tokens.token_count, semantic_token_data_count: tokens.data_count, semantic_token_legend_type_count: tokens.legend_token_type_count, semantic_token_legend_modifier_count: tokens.legend_token_modifier_count, semantic_token_full_request_count: tokens.full_request_count, semantic_token_range_request_count: tokens.range_request_count, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_rename(rename: RenameResult) -> LanguageServiceResult {
+    if rename.status == RENAME_NO_SOURCE { return ls_result_error(LS_NO_SOURCE_FILE); };
+    if rename.status != RENAME_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: rename.edit_count, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: rename.edit_count, rename_file_count: rename.file_count, rename_range_count: rename.range_count, rename_placeholder_count: rename.placeholder_count, rename_rename_file_count: rename.rename_file_count, rename_prepare_count: rename.prepare_count, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_signature_help(help: SignatureHelpResult) -> LanguageServiceResult {
+    if help.status == SIGNATURE_HELP_NO_SOURCE { return ls_result_error(LS_NO_SOURCE_FILE); };
+    if help.status != SIGNATURE_HELP_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: help.signature_count, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: help.signature_count, signature_help_parameter_count: help.parameter_count, signature_help_active_signature: help.active_signature, signature_help_active_parameter: help.active_parameter, signature_help_label_count: help.label_count, signature_help_documentation_count: help.documentation_count, signature_help_trigger_character_count: help.trigger_character_count, signature_help_retrigger_character_count: help.retrigger_character_count, signature_help_trigger_kind: help.trigger_kind, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_hover(hover: HoverResult) -> LanguageServiceResult {
+    if hover.status == HOVER_NO_SOURCE { return ls_result_error(LS_NO_SOURCE_FILE); };
+    if hover.status != HOVER_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: hover.quick_info_count, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: hover.hover_count, hover_contents_kind: hover.contents_kind, hover_quick_info_count: hover.quick_info_count, hover_documentation_count: hover.documentation_count, hover_range_count: hover.range_count, hover_can_increase_verbosity: hover.can_increase_verbosity, hover_truncated_count: hover.truncated_count, hover_verbosity_level: hover.verbosity_level, hover_content_format_count: hover.content_format_count, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_auto_insert(insert: AutoInsertResult) -> LanguageServiceResult {
+    if insert.status == AUTO_INSERT_NO_SOURCE { return ls_result_error(LS_NO_SOURCE_FILE); };
+    if insert.status != AUTO_INSERT_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return LanguageServiceResult { status: LS_OK, symbol_count: 0, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: insert.edit_count, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: insert.edit_count, auto_insert_range_count: insert.range_count, auto_insert_snippet_format_count: insert.snippet_format_count, auto_insert_trigger_character_count: insert.trigger_character_count, auto_insert_closing_text_kind: insert.closing_text_kind, auto_insert_snippet_prefix_count: insert.snippet_prefix_count, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+}
+
+fn ls_result_with_completion_resolve(documentation_count: int, additional_text_edit_count: int) -> LanguageServiceResult {
+    return LanguageServiceResult { status: LS_OK, symbol_count: 1, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: additional_text_edit_count, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: 0, call_hierarchy_incoming_count: 0, call_hierarchy_outgoing_count: 0, call_hierarchy_range_count: 0, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 1, completion_resolve_detail_count: 1, completion_resolve_documentation_count: documentation_count, completion_resolve_additional_text_edit_count: additional_text_edit_count, completion_resolve_data_file_count: 1, completion_resolve_data_position_count: 1 };
+}
+
+fn ls_get_code_actions(parse: ParseResult) -> LanguageServiceResult {
+    let actions = code_action_for_diagnostics(parse);
+    if actions.status != 0 { return ls_result_error(actions.status); };
+    return ls_result_with_code_actions(0, TYPE_ANY, actions.diagnostic_count, 0, actions.action_kind, actions.action_count);
+}
+
+fn ls_get_symbol_at_position(parse: ParseResult, position: int) -> LanguageServiceResult {
+    let tok = astnav_get_token_at_position(parse, position);
+    if tok.found != true { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_ok(tok.enclosing_node_count, TYPE_ANY, 0, 0);
+}
+
+fn ls_get_quick_info(parse: ParseResult, position: int) -> LanguageServiceResult {
+    let tok = astnav_get_token_at_position(parse, position);
+    if tok.found != true { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    let inferred = infer_type_from_node_kind(tok.token_kind);
+    return ls_result_ok(1, inferred.type_kind, 0, 0);
+}
+
+fn ls_get_hover(parse: ParseResult, position: int, markdown_support: bool, documentation_support: bool, hover_verbosity_level_support: bool, verbosity_level: int, maximum_hover_length: int) -> LanguageServiceResult {
+    return ls_result_with_hover(hover_items(parse, position, markdown_support, documentation_support, hover_verbosity_level_support, verbosity_level, maximum_hover_length));
+}
+
+fn ls_on_auto_insert(parse: ParseResult, position: int, typed_greater_than: bool, close_fragment: bool) -> LanguageServiceResult {
+    return ls_result_with_auto_insert(auto_insert_for_jsx(auto_insert_source_summary(parse.node_count, parse.expression_count), position, typed_greater_than, close_fragment));
+}
+
+fn ls_get_diagnostics(parse: ParseResult) -> LanguageServiceResult {
+    return ls_result_ok(0, TYPE_ANY, parse.error_count, 0);
+}
+
+fn ls_format_document(parse: ParseResult) -> LanguageServiceResult {
+    let opts = format_options_default();
+    let change = format_span(0, parse.node_count, FORMAT_DOCUMENT, opts);
+    return ls_result_ok(0, TYPE_ANY, 0, change.change_count);
+}
+
+fn ls_get_completions(parse: ParseResult, position: int) -> LanguageServiceResult {
+    let tok = astnav_get_token_at_position(parse, position);
+    if tok.found != true { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_ok(parse.declaration_count + 1, TYPE_ANY, 0, 0);
+}
+
+fn ls_resolve_completion(parse: ParseResult, position: int, has_item_data: bool, documentation_support: bool, auto_import_edit: bool) -> LanguageServiceResult {
+    if has_item_data != true { return ls_result_error(LS_NO_COMPLETION_DATA); };
+    let tok = astnav_get_token_at_position(parse, position);
+    if tok.found != true { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    if documentation_support == true {
+        if auto_import_edit == true { return ls_result_with_completion_resolve(1, 1); };
+        return ls_result_with_completion_resolve(1, 0);
+    };
+    if auto_import_edit == true { return ls_result_with_completion_resolve(0, 1); };
+    return ls_result_with_completion_resolve(0, 0);
+}
+
+fn ls_get_signature_help(parse: ParseResult, position: int, trigger_kind: int, is_retrigger: bool, parameter_information_label_support: bool, documentation_support: bool) -> LanguageServiceResult {
+    return ls_result_with_signature_help(signature_help_items(parse, position, trigger_kind, is_retrigger, parameter_information_label_support, documentation_support));
+}
+
+fn ls_get_document_highlights(parse: ParseResult, position: int) -> LanguageServiceResult {
+    let highlights = document_highlights_for_position(parse, position);
+    if highlights.status != 0 { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_extended(0, TYPE_ANY, 0, 0, highlights.highlight_count, SPECIFIER_NONE);
+}
+
+fn ls_get_multi_document_highlights(parse: ParseResult, position: int, files_to_search_count: int) -> LanguageServiceResult {
+    let highlights = document_highlights_multi_file(parse, position, files_to_search_count);
+    if highlights.status != 0 { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_extended(0, TYPE_ANY, 0, 0, highlights.highlight_count, SPECIFIER_NONE);
+}
+
+fn ls_get_document_symbols(parse: ParseResult) -> LanguageServiceResult {
+    return ls_get_document_symbols_with_capability(parse, true);
+}
+
+fn ls_get_document_symbols_with_capability(parse: ParseResult, hierarchical_support: bool) -> LanguageServiceResult {
+    return ls_result_with_document_symbols(document_symbol_protocol_summary(parse, hierarchical_support));
+}
+
+fn ls_get_selection_ranges(parse: ParseResult, position_count: int) -> LanguageServiceResult {
+    return ls_result_with_selection_ranges(selection_ranges_for_positions(parse, position_count));
+}
+
+fn ls_get_selection_range(parse: ParseResult, position: int) -> LanguageServiceResult {
+    return ls_result_with_selection_ranges(selection_ranges_for_position(parse, position));
+}
+
+fn ls_get_linked_editing_range(parse: ParseResult, position: int) -> LanguageServiceResult {
+    return ls_result_with_linked_editing(linked_editing_for_position(parse, position));
+}
+
+fn ls_get_folding_ranges(parse: ParseResult, line_folding_only: bool, collapsed_text_support: bool) -> LanguageServiceResult {
+    return ls_result_with_folding_ranges(folding_ranges_for_file(parse, line_folding_only, collapsed_text_support));
+}
+
+fn ls_get_code_lenses(parse: ParseResult, references_enabled: bool, implementations_enabled: bool) -> LanguageServiceResult {
+    return ls_result_with_code_lenses(code_lenses_for_file(parse, references_enabled, implementations_enabled));
+}
+
+fn ls_resolve_code_lens(parse: ParseResult, references_enabled: bool, implementations_enabled: bool, show_locations_command: bool) -> LanguageServiceResult {
+    let lenses = code_lenses_for_file(parse, references_enabled, implementations_enabled);
+    return ls_result_with_code_lenses(code_lens_resolve(lenses, show_locations_command));
+}
+
+fn ls_get_inlay_hints(parse: ParseResult, parameter_name_hints: bool, type_hints: bool, enum_value_hints: bool) -> LanguageServiceResult {
+    return ls_result_with_inlay_hints(inlay_hints_for_file(parse, parameter_name_hints, type_hints, enum_value_hints));
+}
+
+fn ls_get_semantic_tokens(parse: ParseResult, supported_token_types: int, supported_token_modifiers: int) -> LanguageServiceResult {
+    return ls_result_with_semantic_tokens(semantic_tokens_for_file(parse, supported_token_types, supported_token_modifiers));
+}
+
+fn ls_get_semantic_tokens_range(parse: ParseResult, range_token_limit: int, supported_token_types: int, supported_token_modifiers: int) -> LanguageServiceResult {
+    return ls_result_with_semantic_tokens(semantic_tokens_for_range(parse, range_token_limit, supported_token_types, supported_token_modifiers));
+}
+
+fn ls_prepare_rename(parse: ParseResult, position: int) -> LanguageServiceResult {
+    return ls_result_with_rename(rename_prepare(parse, position));
+}
+
+fn ls_rename_symbol(parse: ParseResult, position: int, file_count: int) -> LanguageServiceResult {
+    return ls_result_with_rename(rename_symbol(parse, position, file_count));
+}
+
+fn ls_rename_file(parse: ParseResult, file_count: int, include_rename_file: bool) -> LanguageServiceResult {
+    return ls_result_with_rename(rename_file_summary(parse, file_count, include_rename_file));
+}
+
+fn ls_get_navigation_tree(parse: ParseResult, position: int) -> LanguageServiceResult {
+    let symbols = document_symbols_at_position(parse, position);
+    if symbols.status != 0 { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_ok(symbols.symbol_count, TYPE_ANY, 0, 0);
+}
+
+fn ls_get_definition(parse: ParseResult, position: int) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_definition_at_position(parse, position));
+}
+
+fn ls_get_definition_with_capability(parse: ParseResult, position: int, link_support: bool) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_definition_at_position_with_links(parse, position, link_support));
+}
+
+fn ls_get_type_definition(parse: ParseResult, position: int, link_support: bool) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_type_definition_at_position(parse, position, link_support));
+}
+
+fn ls_get_source_definition(parse: ParseResult, position: int, link_support: bool) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_source_definition_at_position(parse, position, link_support));
+}
+
+fn ls_get_implementation(parse: ParseResult, position: int, file_count: int, link_support: bool) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_implementation_at_position(parse, position, file_count, link_support));
+}
+
+fn ls_get_references(parse: ParseResult, position: int) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_references_at_position(parse, position, true));
+}
+
+fn ls_get_vs_references(parse: ParseResult, position: int, file_count: int) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_vs_references_at_position(parse, position, file_count));
+}
+
+fn ls_find_references(parse: ParseResult, position: int) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_references_at_position(parse, position, false));
+}
+
+fn ls_get_workspace_symbols(parse: ParseResult, file_count: int) -> LanguageServiceResult {
+    return ls_result_with_navigation(navigation_workspace_symbols(parse, file_count));
+}
+
+fn ls_get_code_actions_at_position(parse: ParseResult, position: int) -> LanguageServiceResult {
+    let actions = code_action_for_position(parse, position);
+    if actions.status != 0 { return ls_result_error(actions.status); };
+    return ls_result_with_code_actions(0, TYPE_ANY, actions.diagnostic_count, 0, actions.action_kind, actions.action_count);
+}
+
+fn ls_get_module_specifier(path_len: int, in_node_modules: bool, prefer_relative: bool) -> LanguageServiceResult {
+    let specifier = module_specifier_for_path(path_len, in_node_modules, prefer_relative);
+    return ls_result_extended(0, TYPE_ANY, 0, 0, 0, specifier.result_kind);
+}
+
+fn ls_format_with_lsp_options(parse: ParseResult, tab_size: int, insert_spaces: bool) -> LanguageServiceResult {
+    let settings = lsutil_format_from_lsp(tab_size, insert_spaces);
+    let change = format_span(0, parse.node_count, FORMAT_DOCUMENT, FormatOptions { indent_size: settings.indent_size, tab_size: settings.tab_size, convert_tabs_to_spaces: settings.convert_tabs_to_spaces, new_line_kind: 2 });
+    return ls_result_ok(0, TYPE_ANY, 0, change.change_count);
+}
+
+fn ls_format_range_with_lsp_options(parse: ParseResult, start: int, len: int, tab_size: int, insert_spaces: bool) -> LanguageServiceResult {
+    let settings = lsutil_format_from_lsp(tab_size, insert_spaces);
+    let change = format_span(start, len, FORMAT_SELECTION, FormatOptions { indent_size: settings.indent_size, tab_size: settings.tab_size, convert_tabs_to_spaces: settings.convert_tabs_to_spaces, new_line_kind: 2 });
+    return ls_result_ok(0, TYPE_ANY, 0, change.change_count);
+}
+
+fn ls_format_on_type_with_lsp_options(parse: ParseResult, position: int, format_kind: int, tab_size: int, insert_spaces: bool) -> LanguageServiceResult {
+    let settings = lsutil_format_from_lsp(tab_size, insert_spaces);
+    let span_len = 1;
+    if parse.node_count > 1 { span_len = parse.node_count - position; };
+    let change = format_span(position, span_len, format_kind, FormatOptions { indent_size: settings.indent_size, tab_size: settings.tab_size, convert_tabs_to_spaces: settings.convert_tabs_to_spaces, new_line_kind: 2 });
+    return ls_result_ok(0, TYPE_ANY, 0, change.change_count);
+}

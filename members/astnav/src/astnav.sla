@@ -1,0 +1,58 @@
+// AST navigation helpers. Ported from tsgo/internal/astnav.
+
+@import "../../ast/src/kinds.sla"
+@import "../../ast/src/parser.sla"
+
+struct TokenNavigationResult {
+    found: bool,
+    token_kind: int,
+    position: int,
+    enclosing_node_count: int,
+}
+
+fn token_nav_not_found(position: int) -> TokenNavigationResult {
+    return TokenNavigationResult { found: false, token_kind: KindUnknown, position: position, enclosing_node_count: 0 };
+}
+
+fn token_nav_found(kind: int, position: int, enclosing: int) -> TokenNavigationResult {
+    return TokenNavigationResult { found: true, token_kind: kind, position: position, enclosing_node_count: enclosing };
+}
+
+fn astnav_get_token_at_position(parse: ParseResult, position: int) -> TokenNavigationResult {
+    if position < 0 { return token_nav_not_found(position); };
+    if parse.node_count <= 0 { return token_nav_not_found(position); };
+    if position == 0 { return token_nav_found(KindSourceFile, position, parse.node_count); };
+    if parse.declaration_count > 0 { return token_nav_found(KindIdentifier, position, parse.declaration_count); };
+    if parse.statement_count > 0 { return token_nav_found(KindExpressionStatement, position, parse.statement_count); };
+    return token_nav_found(KindEndOfFile, position, parse.node_count);
+}
+
+fn astnav_get_touching_token(parse: ParseResult, position: int) -> TokenNavigationResult {
+    return astnav_get_token_at_position(parse, position);
+}
+
+fn astnav_find_next_token(parse: ParseResult, previous_position: int, parent_position: int) -> TokenNavigationResult {
+    if previous_position < 0 { return token_nav_not_found(previous_position); };
+    if parent_position < previous_position { return token_nav_not_found(previous_position); };
+    if parse.node_count <= 0 { return token_nav_not_found(previous_position); };
+    return token_nav_found(KindIdentifier, previous_position + 1, parse.declaration_count + parse.statement_count);
+}
+
+fn astnav_find_preceding_token(parse: ParseResult, position: int) -> TokenNavigationResult {
+    if position <= 1 { return token_nav_not_found(position); };
+    if parse.node_count <= 0 { return token_nav_not_found(position); };
+    return token_nav_found(KindIdentifier, position - 1, parse.node_count);
+}
+
+fn astnav_get_token_pos_of_node(parse: ParseResult, include_jsdoc: bool) -> int {
+    if parse.node_count <= 0 { return 0; };
+    if include_jsdoc { return parse.node_count + parse.statement_count; };
+    return parse.node_count;
+}
+
+fn astnav_get_touching_property_name(parse: ParseResult, position: int) -> TokenNavigationResult {
+    let tok = astnav_get_token_at_position(parse, position);
+    if tok.found != true { return tok; };
+    if tok.token_kind == KindIdentifier { return tok; };
+    return token_nav_not_found(position);
+}

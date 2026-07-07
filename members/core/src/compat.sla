@@ -1,0 +1,30 @@
+const COMMAND_CLI: int = 1;
+const COMMAND_BUILD: int = 2;
+const COMMAND_LSP: int = 3;
+const COMMAND_API: int = 4;
+
+const MODE_COMPILE: int = 10;
+const MODE_BUILD: int = 20;
+const MODE_LSP: int = 30;
+const MODE_API: int = 40;
+
+fn decode_command_tag(first_tag: int) -> int {
+    if first_tag == COMMAND_LSP { return COMMAND_LSP; };
+    if first_tag == COMMAND_API { return COMMAND_API; };
+    if first_tag == COMMAND_BUILD { return COMMAND_BUILD; };
+    return COMMAND_CLI;
+}
+
+fn command_mode_tag(command_tag: int) -> int {
+    if command_tag == COMMAND_BUILD { return MODE_BUILD; };
+    if command_tag == COMMAND_LSP { return MODE_LSP; };
+    if command_tag == COMMAND_API { return MODE_API; };
+    return MODE_COMPILE;
+}
+
+fn command_summary_tag(command_tag: int) -> int {
+    if command_tag == COMMAND_BUILD { return 200; };
+    if command_tag == COMMAND_LSP { return 300; };
+    if command_tag == COMMAND_API { return 400; };
+    return 100;
+}

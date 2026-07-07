@@ -1,0 +1,39 @@
+// Formatting API. Ported from tsgo/internal/format.
+
+const FORMAT_DOCUMENT: int = 0;
+const FORMAT_SELECTION: int = 1;
+const FORMAT_ON_ENTER: int = 2;
+const FORMAT_ON_SEMICOLON: int = 3;
+const FORMAT_ON_OPEN_BRACE: int = 4;
+const FORMAT_ON_CLOSE_BRACE: int = 5;
+
+struct FormatOptions {
+    indent_size: int,
+    tab_size: int,
+    convert_tabs_to_spaces: bool,
+    new_line_kind: int,
+}
+
+struct TextChangeSummary {
+    change_count: int,
+    span_start: int,
+    span_len: int,
+    new_text_len: int,
+}
+
+fn format_options_default() -> FormatOptions {
+    return FormatOptions { indent_size: 4, tab_size: 4, convert_tabs_to_spaces: true, new_line_kind: 2 };
+}
+
+fn format_span(start: int, len: int, kind: int, options: FormatOptions) -> TextChangeSummary {
+    let changes = 1;
+    let new_len = len;
+    if kind == FORMAT_DOCUMENT { new_len = len + options.indent_size; };
+    if kind == FORMAT_SELECTION { new_len = len; };
+    if kind == FORMAT_ON_ENTER { new_len = options.indent_size; };
+    return TextChangeSummary { change_count: changes, span_start: start, span_len: len, new_text_len: new_len };
+}
+
+fn format_node_given_indentation(node_pos: int, node_end: int, indentation: int) -> TextChangeSummary {
+    return TextChangeSummary { change_count: 1, span_start: node_pos, span_len: node_end - node_pos, new_text_len: indentation };
+}

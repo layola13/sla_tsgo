@@ -1,0 +1,27 @@
+struct RuntimeLayout {
+    compiler_ready: bool,
+    project_ready: bool,
+    execute_ready: bool,
+    lsp_ready: bool,
+    api_ready: bool,
+}
+
+fn runtime_layout() -> RuntimeLayout {
+    return RuntimeLayout {
+        compiler_ready: true,
+        project_ready: true,
+        execute_ready: true,
+        lsp_ready: false,
+        api_ready: false,
+    };
+}
+
+fn readiness_score(layout: RuntimeLayout) -> int {
+    let total = 0;
+    if layout.compiler_ready { total = total + 1; };
+    if layout.project_ready { total = total + 1; };
+    if layout.execute_ready { total = total + 1; };
+    if layout.lsp_ready { total = total + 1; };
+    if layout.api_ready { total = total + 1; };
+    return total;
+}

@@ -1,0 +1,4 @@
+workspace {
+  members ["members/core", "members/protocol", "members/platform", "members/syntax", "members/project", "members/execute", "members/ast", "members/cli", "members/tsoptions", "members/binder", "members/diagnostics", "members/compiler", "members/module", "members/emitter", "members/checker", "members/transformer", "members/printer", "members/sourcemap", "members/tspath", "members/outputpaths", "members/packagejson", "members/vfs", "members/astnav", "members/format", "members/ls", "members/lsutil", "members/modulespecifiers", "members/documenthighlights", "members/codeactions", "members/documentsymbols", "members/callhierarchy", "members/navigation", "members/selectionrange", "members/linkedediting", "members/foldingrange", "members/codelens", "members/inlayhints", "members/semantictokens", "members/rename", "members/signaturehelp", "members/hover", "members/autoinsert"]
+  default_member "members/cli"
+}

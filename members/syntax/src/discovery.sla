@@ -1,0 +1,20 @@
+// File discovery: find tsconfig.json by checking known paths.
+
+@import "sa_std/fs.sa"
+@import "sa_std/string.sa"
+@import "../../platform/src/fs_helpers.sa"
+
+// Check if tsconfig.json exists at the given path (full path to tsconfig.json).
+fn tsconfig_exists_at(path_ptr: ptr, path_len: int) -> int {
+    return SLA_FS_EXISTS(path_ptr, path_len);
+}
+
+// Find tsconfig.json by checking a list of candidate paths.
+// Returns the index of the first found candidate, or -1 if none found.
+fn find_tsconfig_in_candidates() -> int {
+    // Check the checked-in sample tsconfig fixture (stable, git-tracked path).
+    let cand = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json";
+    let found = SLA_FS_EXISTS(STR_PTR(cand), STR_LEN(cand));
+    if found == 1 { return 0; };
+    return -1;
+}

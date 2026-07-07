@@ -1,0 +1,66 @@
+// Folding range summaries. Ported from tsgo/internal/ls/folding.go.
+//
+// Upstream builds ranges for syntax nodes, grouped imports, comments, and
+// #region blocks, then adjusts end lines for lineFoldingOnly clients. The SLA
+// parser currently exposes parse counts rather than retained source spans, so
+// this facade reports the protocol-visible shape and range-kind counts.
+
+@import "../../ast/src/parser.sla"
+@import "../../ast/src/kinds.sla"
+
+const FOLDING_RANGE_OK: int = 0;
+const FOLDING_RANGE_NO_SOURCE: int = 1;
+
+const FOLDING_RANGE_KIND_NONE: int = 0;
+const FOLDING_RANGE_KIND_COMMENT: int = 1;
+const FOLDING_RANGE_KIND_IMPORTS: int = 2;
+const FOLDING_RANGE_KIND_REGION: int = 3;
+
+struct FoldingRangeResult {
+    status: int,
+    range_count: int,
+    node_range_count: int,
+    import_range_count: int,
+    comment_range_count: int,
+    region_range_count: int,
+    adjusted_end_count: int,
+    collapsed_text_count: int,
+    primary_kind: int,
+}
+
+fn folding_ranges_none(status: int) -> FoldingRangeResult {
+    return FoldingRangeResult { status: status, range_count: 0, node_range_count: 0, import_range_count: 0, comment_range_count: 0, region_range_count: 0, adjusted_end_count: 0, collapsed_text_count: 0, primary_kind: FOLDING_RANGE_KIND_NONE };
+}
+
+fn folding_range_node_count(parse: ParseResult) -> int {
+    let count = parse.statement_count + parse.declaration_count + parse.expression_count;
+    if count <= 0 { count = 1; };
+    return count;
+}
+
+fn folding_ranges_for_summary(parse: ParseResult, import_group_count: int, comment_range_count: int, region_range_count: int, line_folding_only: bool, collapsed_text_support: bool) -> FoldingRangeResult {
+    if parse.node_count <= 0 { return folding_ranges_none(FOLDING_RANGE_NO_SOURCE); };
+    let node_ranges = folding_range_node_count(parse);
+    let imports = import_group_count;
+    if imports < 0 { imports = 0; };
+    let comments = comment_range_count;
+    if comments < 0 { comments = 0; };
+    let regions = region_range_count;
+    if regions < 0 { regions = 0; };
+    let total = node_ranges + imports + comments + regions;
+    let adjusted = 0;
+    if line_folding_only { adjusted = total; };
+    let collapsed = 0;
+    if collapsed_text_support { collapsed = regions; };
+    let primary = FOLDING_RANGE_KIND_NONE;
+    if regions > 0 { primary = FOLDING_RANGE_KIND_REGION; }
+    else { if comments > 0 { primary = FOLDING_RANGE_KIND_COMMENT; }
+    else { if imports > 0 { primary = FOLDING_RANGE_KIND_IMPORTS; }; }; };
+    return FoldingRangeResult { status: FOLDING_RANGE_OK, range_count: total, node_range_count: node_ranges, import_range_count: imports, comment_range_count: comments, region_range_count: regions, adjusted_end_count: adjusted, collapsed_text_count: collapsed, primary_kind: primary };
+}
+
+fn folding_ranges_for_file(parse: ParseResult, line_folding_only: bool, collapsed_text_support: bool) -> FoldingRangeResult {
+    let imports = 0;
+    if parse.declaration_count > 1 { imports = 1; };
+    return folding_ranges_for_summary(parse, imports, 0, 0, line_folding_only, collapsed_text_support);
+}

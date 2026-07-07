@@ -1,0 +1,456 @@
+// TypeScript scanner/lexer with keyword recognition.
+
+@import "kinds.sla"
+@import "sa_std/string.sa"
+@import "../../platform/src/ptr_helpers.sa"
+
+struct ScannerState {
+    text: ptr,
+    text_len: int,
+    pos: int,
+    token_kind: int,
+    token_start: int,
+}
+
+fn scanner_new(text: ptr, text_len: int) -> ScannerState {
+    return ScannerState { text: text, text_len: text_len, pos: 0, token_kind: KindUnknown, token_start: 0 };
+}
+
+fn scanner_pos(s: ScannerState) -> int { return s.pos; }
+fn scanner_eof(s: ScannerState) -> bool { return s.pos >= s.text_len; }
+fn scanner_token_kind(s: ScannerState) -> int { return s.token_kind; }
+fn scanner_token_start(s: ScannerState) -> int { return s.token_start; }
+
+fn ms(t: ptr, tl: int, p: int, k: int, s: int) -> ScannerState {
+    return ScannerState { text: t, text_len: tl, pos: p, token_kind: k, token_start: s };
+}
+
+fn is_ws(ch: int) -> bool {
+    if ch == 32 { return true; };
+    if ch == 9 { return true; };
+    if ch == 10 { return true; };
+    if ch == 13 { return true; };
+    return false;
+}
+
+fn is_digit(ch: int) -> bool {
+    if ch < 48 { return false; };
+    if ch > 57 { return false; };
+    return true;
+}
+
+fn is_letter(ch: int) -> bool {
+    if ch >= 97 { if ch <= 122 { return true; }; };
+    if ch >= 65 { if ch <= 90 { return true; }; };
+    if ch == 95 { return true; };
+    if ch == 36 { return true; };
+    return false;
+}
+
+// Byte comparison helper for keyword matching.
+fn check_kw(t: ptr, s: int, kw: ptr, kwn: int) -> bool {
+    let i = 0;
+    while i < kwn {
+        let off = s + i;
+        let src = SLA_BYTE_AT(t, off);
+        let kwb = SLA_BYTE_AT(kw, i);
+        if src != kwb {
+            return false;
+        };
+        i = i + 1;
+    }
+    return true;
+}
+
+// Look up identifier text against TypeScript keywords.
+// Returns the keyword Kind if matched, KindIdentifier otherwise.
+fn lookup_keyword(t: ptr, start: int, len: int) -> int {
+    if len == 2 {
+        if check_kw(t, start, STR_PTR("as"), 2) { return KindAsKeyword; };
+        if check_kw(t, start, STR_PTR("do"), 2) { return KindDoKeyword; };
+        if check_kw(t, start, STR_PTR("if"), 2) { return KindIfKeyword; };
+        if check_kw(t, start, STR_PTR("in"), 2) { return KindInKeyword; };
+        if check_kw(t, start, STR_PTR("is"), 2) { return KindIsKeyword; };
+        if check_kw(t, start, STR_PTR("of"), 2) { return KindOfKeyword; };
+        return KindIdentifier;
+    };
+    if len == 3 {
+        if check_kw(t, start, STR_PTR("any"), 3) { return KindAnyKeyword; };
+        if check_kw(t, start, STR_PTR("for"), 3) { return KindForKeyword; };
+        if check_kw(t, start, STR_PTR("get"), 3) { return KindGetKeyword; };
+        if check_kw(t, start, STR_PTR("let"), 3) { return KindLetKeyword; };
+        if check_kw(t, start, STR_PTR("new"), 3) { return KindNewKeyword; };
+        if check_kw(t, start, STR_PTR("out"), 3) { return KindOutKeyword; };
+        if check_kw(t, start, STR_PTR("set"), 3) { return KindSetKeyword; };
+        if check_kw(t, start, STR_PTR("try"), 3) { return KindTryKeyword; };
+        if check_kw(t, start, STR_PTR("var"), 3) { return KindVarKeyword; };
+        return KindIdentifier;
+    };
+    if len == 4 {
+        if check_kw(t, start, STR_PTR("case"), 4) { return KindCaseKeyword; };
+        if check_kw(t, start, STR_PTR("else"), 4) { return KindElseKeyword; };
+        if check_kw(t, start, STR_PTR("enum"), 4) { return KindEnumKeyword; };
+        if check_kw(t, start, STR_PTR("from"), 4) { return KindFromKeyword; };
+        if check_kw(t, start, STR_PTR("null"), 4) { return KindNullKeyword; };
+        if check_kw(t, start, STR_PTR("this"), 4) { return KindThisKeyword; };
+        if check_kw(t, start, STR_PTR("true"), 4) { return KindTrueKeyword; };
+        if check_kw(t, start, STR_PTR("type"), 4) { return KindTypeKeyword; };
+        if check_kw(t, start, STR_PTR("void"), 4) { return KindVoidKeyword; };
+        return KindIdentifier;
+    };
+    if len == 5 {
+        if check_kw(t, start, STR_PTR("async"), 5) { return KindAsyncKeyword; };
+        if check_kw(t, start, STR_PTR("await"), 5) { return KindAwaitKeyword; };
+        if check_kw(t, start, STR_PTR("break"), 5) { return KindBreakKeyword; };
+        if check_kw(t, start, STR_PTR("catch"), 5) { return KindCatchKeyword; };
+        if check_kw(t, start, STR_PTR("class"), 5) { return KindClassKeyword; };
+        if check_kw(t, start, STR_PTR("const"), 5) { return KindConstKeyword; };
+        if check_kw(t, start, STR_PTR("false"), 5) { return KindFalseKeyword; };
+        if check_kw(t, start, STR_PTR("infer"), 5) { return KindInferKeyword; };
+        if check_kw(t, start, STR_PTR("never"), 5) { return KindNeverKeyword; };
+        if check_kw(t, start, STR_PTR("super"), 5) { return KindSuperKeyword; };
+        if check_kw(t, start, STR_PTR("throw"), 5) { return KindThrowKeyword; };
+        if check_kw(t, start, STR_PTR("using"), 5) { return KindUsingKeyword; };
+        if check_kw(t, start, STR_PTR("while"), 5) { return KindWhileKeyword; };
+        if check_kw(t, start, STR_PTR("yield"), 5) { return KindYieldKeyword; };
+        return KindIdentifier;
+    };
+    if len == 6 {
+        if check_kw(t, start, STR_PTR("delete"), 6) { return KindDeleteKeyword; };
+        if check_kw(t, start, STR_PTR("export"), 6) { return KindExportKeyword; };
+        if check_kw(t, start, STR_PTR("import"), 6) { return KindImportKeyword; };
+        if check_kw(t, start, STR_PTR("module"), 6) { return KindModuleKeyword; };
+        if check_kw(t, start, STR_PTR("number"), 6) { return KindNumberKeyword; };
+        if check_kw(t, start, STR_PTR("object"), 6) { return KindObjectKeyword; };
+        if check_kw(t, start, STR_PTR("public"), 6) { return KindPublicKeyword; };
+        if check_kw(t, start, STR_PTR("return"), 6) { return KindReturnKeyword; };
+        if check_kw(t, start, STR_PTR("static"), 6) { return KindStaticKeyword; };
+        if check_kw(t, start, STR_PTR("string"), 6) { return KindStringKeyword; };
+        if check_kw(t, start, STR_PTR("switch"), 6) { return KindSwitchKeyword; };
+        if check_kw(t, start, STR_PTR("symbol"), 6) { return KindSymbolKeyword; };
+        if check_kw(t, start, STR_PTR("typeof"), 6) { return KindTypeOfKeyword; };
+        return KindIdentifier;
+    };
+    if len == 7 {
+        if check_kw(t, start, STR_PTR("boolean"), 7) { return KindBooleanKeyword; };
+        if check_kw(t, start, STR_PTR("declare"), 7) { return KindDeclareKeyword; };
+        if check_kw(t, start, STR_PTR("default"), 7) { return KindDefaultKeyword; };
+        if check_kw(t, start, STR_PTR("extends"), 7) { return KindExtendsKeyword; };
+        if check_kw(t, start, STR_PTR("finally"), 7) { return KindFinallyKeyword; };
+        if check_kw(t, start, STR_PTR("package"), 7) { return KindPackageKeyword; };
+        if check_kw(t, start, STR_PTR("private"), 7) { return KindPrivateKeyword; };
+        if check_kw(t, start, STR_PTR("require"), 7) { return KindRequireKeyword; };
+        if check_kw(t, start, STR_PTR("unknown"), 7) { return KindUnknownKeyword; };
+        return KindIdentifier;
+    };
+    if len == 8 {
+        if check_kw(t, start, STR_PTR("abstract"), 8) { return KindAbstractKeyword; };
+        if check_kw(t, start, STR_PTR("accessor"), 8) { return KindAccessorKeyword; };
+        if check_kw(t, start, STR_PTR("continue"), 8) { return KindContinueKeyword; };
+        if check_kw(t, start, STR_PTR("debugger"), 8) { return KindDebuggerKeyword; };
+        if check_kw(t, start, STR_PTR("function"), 8) { return KindFunctionKeyword; };
+        if check_kw(t, start, STR_PTR("override"), 8) { return KindOverrideKeyword; };
+        if check_kw(t, start, STR_PTR("readonly"), 8) { return KindReadonlyKeyword; };
+        return KindIdentifier;
+    };
+    if len == 9 {
+        if check_kw(t, start, STR_PTR("interface"), 9) { return KindInterfaceKeyword; };
+        if check_kw(t, start, STR_PTR("namespace"), 9) { return KindNamespaceKeyword; };
+        if check_kw(t, start, STR_PTR("protected"), 9) { return KindProtectedKeyword; };
+        if check_kw(t, start, STR_PTR("satisfies"), 9) { return KindSatisfiesKeyword; };
+        if check_kw(t, start, STR_PTR("undefined"), 9) { return KindUndefinedKeyword; };
+        return KindIdentifier;
+    };
+    if len == 10 {
+        if check_kw(t, start, STR_PTR("implements"), 10) { return KindImplementsKeyword; };
+        if check_kw(t, start, STR_PTR("instanceof"), 10) { return KindInstanceOfKeyword; };
+        return KindIdentifier;
+    };
+    if len == 11 {
+        if check_kw(t, start, STR_PTR("constructor"), 11) { return KindConstructorKeyword; };
+        return KindIdentifier;
+    };
+    return KindIdentifier;
+}
+
+fn scan_string(t: ptr, tl: int, p: int, q: int, st: int) -> ScannerState {
+    let i = p + 1;
+    while i < tl {
+        let c = SLA_BYTE_AT(t, i);
+        if c == q {
+            return ms(t, tl, i + 1, KindStringLiteral, st);
+        };
+        if c == 92 {
+            i = i + 2;
+        } else {
+            i = i + 1;
+        };
+    }
+    return ms(t, tl, i, KindStringLiteral, st);
+}
+
+fn scan_template(t: ptr, tl: int, p: int, st: int) -> ScannerState {
+    let i = p + 1;
+    let depth = 0;
+    while i < tl {
+        let c = SLA_BYTE_AT(t, i);
+        if c == 96 {
+            if depth == 0 {
+                return ms(t, tl, i + 1, KindStringLiteral, st);
+            };
+            i = i + 1;
+        } else {
+            if c == 92 {
+                i = i + 2;
+            } else {
+                if c == 36 {
+                    if i + 1 < tl {
+                        if SLA_BYTE_AT(t, i + 1) == 123 {
+                            depth = depth + 1;
+                            i = i + 2;
+                        } else {
+                            i = i + 1;
+                        };
+                    } else {
+                        i = i + 1;
+                    };
+                } else {
+                    if c == 125 {
+                        if depth > 0 { depth = depth - 1; };
+                        i = i + 1;
+                    } else {
+                        i = i + 1;
+                    };
+                };
+            };
+        };
+    }
+    return ms(t, tl, i, KindStringLiteral, st);
+}
+
+fn scan_number(t: ptr, tl: int, pos: int, start: int) -> ScannerState {
+    let i = pos + 1;
+    while i < tl {
+        if is_digit(SLA_BYTE_AT(t, i)) {
+            i = i + 1;
+        } else {
+            return ms(t, tl, i, KindNumericLiteral, start);
+        };
+    }
+    return ms(t, tl, i, KindNumericLiteral, start);
+}
+
+fn scan_ident(t: ptr, tl: int, pos: int, start: int) -> ScannerState {
+    let i = pos + 1;
+    while i < tl {
+        if is_letter(SLA_BYTE_AT(t, i)) {
+            i = i + 1;
+        } else {
+            if is_digit(SLA_BYTE_AT(t, i)) {
+                i = i + 1;
+            } else {
+                let id_len = i - start;
+                let kw = lookup_keyword(t, start, id_len);
+                return ms(t, tl, i, kw, start);
+            };
+        };
+    }
+    let id_len = i - start;
+    let kw = lookup_keyword(t, start, id_len);
+    return ms(t, tl, i, kw, start);
+}
+
+fn scanner_next_token(state: ScannerState) -> ScannerState {
+    let t = state.text;
+    let tl = state.text_len;
+    let pos = state.pos;
+
+    // Skip whitespace and comments.
+    while pos < tl {
+        if is_ws(SLA_BYTE_AT(t, pos)) {
+            pos = pos + 1;
+        } else {
+            if SLA_BYTE_AT(t, pos) == 47 {
+                if pos + 1 < tl {
+                    if SLA_BYTE_AT(t, pos + 1) == 47 {
+                        pos = pos + 2;
+                        while pos < tl {
+                            let c = SLA_BYTE_AT(t, pos);
+                            if c == 10 { break; };
+                            if c == 13 { break; };
+                            pos = pos + 1;
+                        }
+                    } else {
+                        if SLA_BYTE_AT(t, pos + 1) == 42 {
+                            pos = pos + 2;
+                            while pos + 1 < tl {
+                                if SLA_BYTE_AT(t, pos) == 42 {
+                                    if SLA_BYTE_AT(t, pos + 1) == 47 {
+                                        pos = pos + 2;
+                                        break;
+                                    };
+                                };
+                                pos = pos + 1;
+                            }
+                        } else {
+                            break;
+                        };
+                    };
+                } else {
+                    break;
+                };
+            } else {
+                break;
+            };
+        };
+    }
+
+    if pos >= tl { return ms(t, tl, pos, KindEndOfFile, pos); };
+    let ch = SLA_BYTE_AT(t, pos);
+    let start = pos;
+
+    if ch == 123 { return ms(t, tl, pos + 1, KindOpenBraceToken, start); };
+    if ch == 125 { return ms(t, tl, pos + 1, KindCloseBraceToken, start); };
+    if ch == 40 { return ms(t, tl, pos + 1, KindOpenParenToken, start); };
+    if ch == 41 { return ms(t, tl, pos + 1, KindCloseParenToken, start); };
+    if ch == 91 { return ms(t, tl, pos + 1, KindOpenBracketToken, start); };
+    if ch == 93 { return ms(t, tl, pos + 1, KindCloseBracketToken, start); };
+    if ch == 59 { return ms(t, tl, pos + 1, KindSemicolonToken, start); };
+    if ch == 44 { return ms(t, tl, pos + 1, KindCommaToken, start); };
+    if ch == 58 { return ms(t, tl, pos + 1, KindColonToken, start); };
+    if ch == 64 { return ms(t, tl, pos + 1, KindAtToken, start); };
+    if ch == 126 { return ms(t, tl, pos + 1, KindTildeToken, start); };
+    if ch == 94 { return ms(t, tl, pos + 1, KindCaretToken, start); };
+    if ch == 47 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindSlashEqualsToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindSlashToken, start);
+    };
+    if ch == 37 { return ms(t, tl, pos + 1, KindPercentToken, start); };
+
+    if ch == 46 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 46 {
+                if pos + 2 < tl {
+                    if SLA_BYTE_AT(t, pos + 2) == 46 {
+                        return ms(t, tl, pos + 3, KindDotDotDotToken, start);
+                    };
+                };
+            };
+        };
+        return ms(t, tl, pos + 1, KindDotToken, start);
+    };
+
+    if ch == 63 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 46 { return ms(t, tl, pos + 2, KindQuestionDotToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 63 { return ms(t, tl, pos + 2, KindQuestionQuestionToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindQuestionToken, start);
+    };
+
+    if ch == 61 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 61 {
+                if pos + 2 < tl {
+                    if SLA_BYTE_AT(t, pos + 2) == 61 {
+                        return ms(t, tl, pos + 3, KindEqualsEqualsEqualsToken, start);
+                    };
+                };
+                return ms(t, tl, pos + 2, KindEqualsEqualsToken, start);
+            };
+            if SLA_BYTE_AT(t, pos + 1) == 62 { return ms(t, tl, pos + 2, KindEqualsGreaterThanToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindEqualsToken, start);
+    };
+
+    if ch == 33 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 61 {
+                if pos + 2 < tl {
+                    if SLA_BYTE_AT(t, pos + 2) == 61 {
+                        return ms(t, tl, pos + 3, KindExclamationEqualsEqualsToken, start);
+                    };
+                };
+                return ms(t, tl, pos + 2, KindExclamationEqualsToken, start);
+            };
+        };
+        return ms(t, tl, pos + 1, KindExclamationToken, start);
+    };
+
+    if ch == 60 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindLessThanEqualsToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 60 { return ms(t, tl, pos + 2, KindLessThanLessThanToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindLessThanToken, start);
+    };
+
+    if ch == 62 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindGreaterThanEqualsToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 62 {
+                if pos + 2 < tl {
+                    if SLA_BYTE_AT(t, pos + 2) == 62 {
+                        if pos + 3 < tl {
+                            if SLA_BYTE_AT(t, pos + 3) == 61 { return ms(t, tl, pos + 4, KindGreaterThanGreaterThanGreaterThanEqualsToken, start); };
+                        };
+                        return ms(t, tl, pos + 3, KindGreaterThanGreaterThanGreaterThanToken, start);
+                    };
+                    if SLA_BYTE_AT(t, pos + 2) == 61 { return ms(t, tl, pos + 3, KindGreaterThanGreaterThanEqualsToken, start); };
+                };
+                return ms(t, tl, pos + 2, KindGreaterThanGreaterThanToken, start);
+            };
+        };
+        return ms(t, tl, pos + 1, KindGreaterThanToken, start);
+    };
+
+    if ch == 43 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 43 { return ms(t, tl, pos + 2, KindPlusPlusToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindPlusEqualsToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindPlusToken, start);
+    };
+
+    if ch == 45 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 45 { return ms(t, tl, pos + 2, KindMinusMinusToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindMinusEqualsToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindMinusToken, start);
+    };
+
+    if ch == 42 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 42 { return ms(t, tl, pos + 2, KindAsteriskAsteriskToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindAsteriskEqualsToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindAsteriskToken, start);
+    };
+
+    if ch == 38 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 38 { return ms(t, tl, pos + 2, KindAmpersandAmpersandToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindAmpersandEqualsToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindAmpersandToken, start);
+    };
+
+    if ch == 124 {
+        if pos + 1 < tl {
+            if SLA_BYTE_AT(t, pos + 1) == 124 { return ms(t, tl, pos + 2, KindBarBarToken, start); };
+            if SLA_BYTE_AT(t, pos + 1) == 61 { return ms(t, tl, pos + 2, KindBarEqualsToken, start); };
+        };
+        return ms(t, tl, pos + 1, KindBarToken, start);
+    };
+
+    if ch == 34 { return scan_string(t, tl, pos, 34, start); };
+    if ch == 39 { return scan_string(t, tl, pos, 39, start); };
+    if ch == 96 { return scan_template(t, tl, pos, start); };
+    if is_digit(ch) { return scan_number(t, tl, pos, start); };
+    if is_letter(ch) { return scan_ident(t, tl, pos, start); };
+
+    return ms(t, tl, pos + 1, KindUnknown, start);
+}

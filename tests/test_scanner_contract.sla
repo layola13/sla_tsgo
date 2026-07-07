@@ -1,0 +1,387 @@
+@import "../members/ast/src/scanner.sla"
+@import "sa_std/string.sa"
+
+@test "scan identifier"() {
+    let text = "hello";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindIdentifier { panic(1); };
+}
+
+@test "scan number"() {
+    let text = "42";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindNumericLiteral { panic(2); };
+}
+
+@test "scan string double quote"() {
+    let text = "\"hello\"";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindStringLiteral { panic(3); };
+}
+
+@test "scan string single quote"() {
+    let text = "'world'";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindStringLiteral { panic(4); };
+}
+
+@test "scan open brace"() {
+    let text = "{";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindOpenBraceToken { panic(5); };
+}
+
+@test "scan semicolon"() {
+    let text = ";";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindSemicolonToken { panic(6); };
+}
+
+@test "scan at token"() {
+    let text = "@";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindAtToken { panic(6); };
+}
+
+@test "scan arrow"() {
+    let text = "=>";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindEqualsGreaterThanToken { panic(7); };
+}
+
+@test "scan equals"() {
+    let text = "=";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindEqualsToken { panic(8); };
+}
+
+@test "scan not equals equals"() {
+    let text = "!==";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindExclamationEqualsEqualsToken { panic(80); };
+}
+
+@test "scan eqeqeq"() {
+    let text = "===";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindEqualsEqualsEqualsToken { panic(9); };
+}
+
+@test "scan let keyword"() {
+    let text = "let";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindLetKeyword { panic(10); };
+}
+
+@test "scan const keyword"() {
+    let text = "const";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindConstKeyword { panic(11); };
+}
+
+@test "scan function keyword"() {
+    let text = "function";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindFunctionKeyword { panic(12); };
+}
+
+@test "scan if keyword"() {
+    let text = "if";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindIfKeyword { panic(13); };
+}
+
+@test "scan return keyword"() {
+    let text = "return";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindReturnKeyword { panic(14); };
+}
+
+@test "scan class keyword"() {
+    let text = "class";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindClassKeyword { panic(15); };
+}
+
+@test "scan interface keyword"() {
+    let text = "interface";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindInterfaceKeyword { panic(16); };
+}
+
+@test "scan using keyword"() {
+    let text = "using";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindUsingKeyword { panic(17); };
+}
+
+@test "scan declare keyword"() {
+    let text = "declare";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindDeclareKeyword { panic(18); };
+}
+
+@test "scan abstract keyword"() {
+    let text = "abstract";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindAbstractKeyword { panic(19); };
+}
+
+@test "scan satisfies keyword"() {
+    let text = "satisfies";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindSatisfiesKeyword { panic(20); };
+}
+
+@test "scan is keyword"() {
+    let text = "is";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindIsKeyword { panic(21); };
+}
+
+@test "scan default keyword"() {
+    let text = "default";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindDefaultKeyword { panic(22); };
+}
+
+@test "scan multiple tokens with keywords"() {
+    let text = "let x = 42;";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s1 = scanner_next_token(s);
+    if scanner_token_kind(s1) != KindLetKeyword { panic(20); };
+    let s2 = scanner_next_token(s1);
+    if scanner_token_kind(s2) != KindIdentifier { panic(21); };
+    let s3 = scanner_next_token(s2);
+    if scanner_token_kind(s3) != KindEqualsToken { panic(22); };
+    let s4 = scanner_next_token(s3);
+    if scanner_token_kind(s4) != KindNumericLiteral { panic(23); };
+    let s5 = scanner_next_token(s4);
+    if scanner_token_kind(s5) != KindSemicolonToken { panic(24); };
+    let s6 = scanner_next_token(s5);
+    if scanner_token_kind(s6) != KindEndOfFile { panic(25); };
+}
+
+@test "scan eof"() {
+    let text = "";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindEndOfFile { panic(30); };
+}
+
+@test "scan whitespace skip"() {
+    let text = "  x";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindIdentifier { panic(31); };
+    if scanner_token_start(s2) != 2 { panic(32); };
+}
+
+@test "scan comparison operators"() {
+    let text = "<=";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindLessThanEqualsToken { panic(40); };
+}
+
+@test "scan right shift operators"() {
+    let text = ">> >>> >>= >>>=";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s1 = scanner_next_token(s);
+    if scanner_token_kind(s1) != KindGreaterThanGreaterThanToken { panic(43); };
+    let s2 = scanner_next_token(s1);
+    if scanner_token_kind(s2) != KindGreaterThanGreaterThanGreaterThanToken { panic(44); };
+    let s3 = scanner_next_token(s2);
+    if scanner_token_kind(s3) != KindGreaterThanGreaterThanEqualsToken { panic(45); };
+    let s4 = scanner_next_token(s3);
+    if scanner_token_kind(s4) != KindGreaterThanGreaterThanGreaterThanEqualsToken { panic(46); };
+}
+
+@test "scan compound assignment operators"() {
+    let text = "+= -= *= |=";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s1 = scanner_next_token(s);
+    if scanner_token_kind(s1) != KindPlusEqualsToken { panic(47); };
+    let s2 = scanner_next_token(s1);
+    if scanner_token_kind(s2) != KindMinusEqualsToken { panic(48); };
+    let s3 = scanner_next_token(s2);
+    if scanner_token_kind(s3) != KindAsteriskEqualsToken { panic(49); };
+    let s4 = scanner_next_token(s3);
+    if scanner_token_kind(s4) != KindBarEqualsToken { panic(50); };
+}
+
+@test "scan slash equals"() {
+    let text = "/=";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindSlashEqualsToken { panic(51); };
+}
+
+@test "scan logical and"() {
+    let text = "&&";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindAmpersandAmpersandToken { panic(41); };
+}
+
+@test "scan logical or"() {
+    let text = "||";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindBarBarToken { panic(42); };
+}
+
+@test "scan instanceof keyword"() {
+    let text = "instanceof";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindInstanceOfKeyword { panic(50); };
+}
+
+@test "scan constructor keyword"() {
+    let text = "constructor";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindConstructorKeyword { panic(51); };
+}
+
+@test "scan typeof keyword"() {
+    let text = "typeof";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindTypeOfKeyword { panic(52); };
+}
+
+@test "scan new keyword"() {
+    let text = "new";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindNewKeyword { panic(53); };
+}
+
+@test "scan var keyword"() {
+    let text = "var";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindVarKeyword { panic(54); };
+}
+
+@test "scan while keyword"() {
+    let text = "while";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindWhileKeyword { panic(55); };
+}
+
+@test "scan import keyword"() {
+    let text = "import";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindImportKeyword { panic(56); };
+}
+
+@test "scan export keyword"() {
+    let text = "export";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindExportKeyword { panic(57); };
+}
+
+@test "scan async keyword"() {
+    let text = "async";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindAsyncKeyword { panic(58); };
+}
+
+@test "scan enum keyword"() {
+    let text = "enum";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindEnumKeyword { panic(59); };
+}
+
+@test "scan extends keyword"() {
+    let text = "extends";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let s2 = scanner_next_token(s);
+    if scanner_token_kind(s2) != KindExtendsKeyword { panic(60); };
+}
+
+@test "scanner state helpers"() {
+    let text = "abc";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    if scanner_pos(s) != 0 { panic(61); };
+    if scanner_eof(s) != false { panic(62); };
+    if scanner_token_start(s) != 0 { panic(63); };
+}
+
+@test "scanner ms helper"() {
+    let text = "abc";
+    let s = ms(STR_PTR(text), STR_LEN(text), 2, KindIdentifier, 1);
+    if scanner_pos(s) != 2 { panic(64); };
+    if scanner_token_kind(s) != KindIdentifier { panic(65); };
+    if scanner_token_start(s) != 1 { panic(66); };
+}
+
+@test "scanner char helpers"() {
+    if is_ws(32) != true { panic(64); };
+    if is_ws(120) != false { panic(65); };
+    if is_digit(48) != true { panic(66); };
+    if is_digit(47) != false { panic(67); };
+    if is_letter(65) != true { panic(68); };
+    if is_letter(95) != true { panic(69); };
+    if is_letter(57) != false { panic(70); };
+}
+
+@test "scanner keyword helpers"() {
+    let text = "using var";
+    if check_kw(STR_PTR(text), 0, STR_PTR("using"), 5) != true { panic(71); };
+    if check_kw(STR_PTR(text), 0, STR_PTR("async"), 5) != false { panic(72); };
+    if lookup_keyword(STR_PTR(text), 0, 5) != KindUsingKeyword { panic(73); };
+    if lookup_keyword(STR_PTR(text), 6, 3) != KindVarKeyword { panic(74); };
+    if lookup_keyword(STR_PTR(text), 0, 4) != KindIdentifier { panic(75); };
+}
+
+@test "scanner string and number helpers"() {
+    let text = "\"abc\" 42";
+    let s = scanner_new(STR_PTR(text), STR_LEN(text));
+    let str = scan_string(STR_PTR(text), STR_LEN(text), 0, 34, 0);
+    let num = scan_number(STR_PTR(text), STR_LEN(text), 7, 7);
+    if scanner_token_kind(str) != KindStringLiteral { panic(76); };
+    if scanner_token_start(str) != 0 { panic(77); };
+    if scanner_token_kind(num) != KindNumericLiteral { panic(78); };
+    if scanner_token_start(num) != 7 { panic(79); };
+}
+
+@test "scanner ident helper"() {
+    let text = "class foo";
+    let kw = scan_ident(STR_PTR(text), STR_LEN(text), 0, 0);
+    let id = scan_ident(STR_PTR(text), STR_LEN(text), 6, 6);
+    if scanner_token_kind(kw) != KindClassKeyword { panic(80); };
+    if scanner_token_kind(id) != KindIdentifier { panic(81); };
+}

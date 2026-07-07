@@ -1,0 +1,535 @@
+@import "../members/ls/src/ls.sla"
+@import "../members/ls/src/callhierarchy.sla"
+@import "sa_std/string.sa"
+
+@test "ls symbol at position"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_symbol_at_position(parse, 1);
+    if r.status != LS_OK { panic(1); };
+    if r.symbol_count < 1 { panic(2); };
+}
+
+@test "ls quick info"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_quick_info(parse, 1);
+    if r.status != LS_OK { panic(10); };
+}
+
+@test "ls diagnostics"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_diagnostics(parse);
+    if r.status != LS_OK { panic(20); };
+    if r.diagnostic_count != parse.error_count { panic(21); };
+}
+
+@test "ls language service retains program"() {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let service = language_service_new(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), program, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if service.project_path_len != STR_LEN("/repo/tsconfig.json") { panic(22); };
+    if service.active_file_len != STR_LEN("/repo/a.ts") { panic(23); };
+    if service.has_host != true { panic(24); };
+    if service.program.state.file_count != 1 { panic(25); };
+    let lookup = language_service_try_get_active_source_file(service);
+    if lookup.found != true { panic(26); };
+    if lookup.file.declaration_count != 1 { panic(27); };
+}
+
+@test "ls language service active file can use second retained source"() {
+    let first = "let first = 1;";
+    let second = "let second = 2;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 2, default_compiler_options());
+    let program = program_new_two_files(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(first), STR_LEN(first), STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"), STR_PTR(second), STR_LEN(second));
+    let service = language_service_new(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), program, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"));
+    if service.program.source_file_count != 2 { panic(28); };
+    let lookup = language_service_try_get_active_source_file(service);
+    if lookup.found != true { panic(29); };
+    if lookup.file.file_name_len != STR_LEN("/repo/b.ts") { panic(32); };
+}
+
+@test "ls format document"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_format_document(parse);
+    if r.status != LS_OK { panic(30); };
+    if r.text_change_count != 1 { panic(31); };
+}
+
+@test "ls completions"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_completions(parse, 1);
+    if r.status != LS_OK { panic(40); };
+    if r.symbol_count < 1 { panic(41); };
+}
+
+@test "ls completion resolve"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_resolve_completion(parse, 1, true, true, true);
+    if r.status != LS_OK { panic(232); };
+    if r.completion_resolve_count != 1 { panic(233); };
+    if r.completion_resolve_detail_count != 1 { panic(234); };
+    if r.completion_resolve_documentation_count != 1 { panic(235); };
+    if r.completion_resolve_additional_text_edit_count != 1 { panic(236); };
+    if r.completion_resolve_data_file_count != 1 { panic(237); };
+    if r.completion_resolve_data_position_count != 1 { panic(238); };
+}
+
+@test "ls signature help"() {
+    let parse = ParseResult { node_count: 6, statement_count: 2, declaration_count: 2, expression_count: 3, error_count: 0, eof: true };
+    let r = ls_get_signature_help(parse, 1, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
+    if r.status != LS_OK { panic(205); };
+    if r.signature_help_signature_count != 2 { panic(206); };
+    if r.signature_help_parameter_count != 3 { panic(207); };
+    if r.signature_help_trigger_character_count != SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT { panic(208); };
+    if r.signature_help_retrigger_character_count != SIGNATURE_HELP_RETRIGGER_CHARACTER_COUNT { panic(209); };
+}
+
+@test "ls signature help invalid source"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_signature_help(parse, 0, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
+    if r.status == LS_OK { panic(210); };
+    if r.signature_help_signature_count != 0 { panic(211); };
+}
+
+@test "ls hover"() {
+    let parse = ParseResult { node_count: 6, statement_count: 2, declaration_count: 2, expression_count: 3, error_count: 0, eof: true };
+    let r = ls_get_hover(parse, 1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r.status != LS_OK { panic(212); };
+    if r.hover_count != 1 { panic(213); };
+    if r.hover_contents_kind != HOVER_MARKUP_MARKDOWN { panic(214); };
+    if r.hover_quick_info_count != 2 { panic(215); };
+    if r.hover_documentation_count != 1 { panic(216); };
+    if r.hover_range_count != 1 { panic(217); };
+}
+
+@test "ls hover invalid source"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_hover(parse, 0, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+    if r.status == LS_OK { panic(218); };
+    if r.hover_count != 0 { panic(219); };
+}
+
+@test "ls invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_symbol_at_position(parse, -1);
+    if r.status != LS_NO_TOKEN_AT_POSITION { panic(50); };
+}
+
+@test "ls document highlights"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_document_highlights(parse, 1);
+    if r.status != LS_OK { panic(60); };
+    if r.highlight_count < 1 { panic(61); };
+}
+
+@test "ls multi document highlights"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_multi_document_highlights(parse, 1, 0);
+    if r.status != LS_OK { panic(239); };
+    if r.highlight_count < 1 { panic(240); };
+}
+
+@test "ls document highlights invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_document_highlights(parse, -1);
+    if r.status != LS_NO_TOKEN_AT_POSITION { panic(62); };
+}
+
+@test "ls module specifier relative"() {
+    let r = ls_get_module_specifier(10, false, true);
+    if r.status != LS_OK { panic(70); };
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(71); };
+}
+
+@test "ls module specifier node modules"() {
+    let r = ls_get_module_specifier(10, true, false);
+    if r.status != LS_OK { panic(72); };
+    if r.module_specifier_kind != SPECIFIER_NODE_MODULES { panic(73); };
+}
+
+@test "ls format with lsp options"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_format_with_lsp_options(parse, 2, false);
+    if r.status != LS_OK { panic(80); };
+    if r.text_change_count != 1 { panic(81); };
+}
+
+@test "ls format range with lsp options"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_format_range_with_lsp_options(parse, 1, 3, 2, true);
+    if r.status != LS_OK { panic(228); };
+    if r.text_change_count != 1 { panic(229); };
+}
+
+@test "ls format on type with lsp options"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_format_on_type_with_lsp_options(parse, 1, FORMAT_ON_CLOSE_BRACE, 2, true);
+    if r.status != LS_OK { panic(230); };
+    if r.text_change_count != 1 { panic(231); };
+}
+
+@test "ls code actions"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_code_actions(parse);
+    if r.status != LS_OK { panic(82); };
+    if r.code_action_kind == CODE_ACTION_NONE { panic(83); };
+    if r.code_action_count < 1 { panic(84); };
+}
+
+@test "ls code actions at position"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_code_actions_at_position(parse, 1);
+    if r.status != LS_OK { panic(85); };
+    if r.code_action_kind == CODE_ACTION_NONE { panic(86); };
+}
+
+@test "ls result ok helper"() {
+    let r = ls_result_ok(2, TYPE_STRING, 1, 3);
+    if r.status != LS_OK { panic(90); };
+    if r.symbol_count != 2 { panic(91); };
+    if r.type_kind != TYPE_STRING { panic(92); };
+    if r.diagnostic_count != 1 { panic(93); };
+    if r.text_change_count != 3 { panic(94); };
+}
+
+@test "ls result error helper"() {
+    let r = ls_result_error(7);
+    if r.status != 7 { panic(95); };
+    if r.type_kind != TYPE_ANY { panic(96); };
+    if r.code_action_kind != CODE_ACTION_NONE { panic(97); };
+}
+
+@test "ls result extended helper"() {
+    let r = ls_result_extended(1, TYPE_NUMBER, 2, 3, 4, SPECIFIER_RELATIVE);
+    if r.highlight_count != 4 { panic(98); };
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(99); };
+    if r.code_action_count != 0 { panic(100); };
+}
+
+@test "ls result with code actions helper"() {
+    let r = ls_result_with_code_actions(5, TYPE_BOOLEAN, 6, 7, CODE_ACTION_FIX, 8);
+    if r.symbol_count != 5 { panic(101); };
+    if r.code_action_kind != CODE_ACTION_FIX { panic(102); };
+    if r.code_action_count != 8 { panic(103); };
+}
+
+@test "ls result with call hierarchy helper"() {
+    let ch = CallHierarchyResult { status: CALL_HIERARCHY_OK, item_count: 1, incoming_call_count: 2, outgoing_call_count: 3, from_range_count: 4, root_kind: SYMBOL_KIND_FUNCTION, file_count: 2 };
+    let r = ls_result_with_call_hierarchy(ch);
+    if r.status != LS_OK { panic(104); };
+    if r.call_hierarchy_item_count != 1 { panic(105); };
+    if r.call_hierarchy_incoming_count != 2 { panic(106); };
+    if r.call_hierarchy_outgoing_count != 3 { panic(107); };
+    if r.call_hierarchy_range_count != 4 { panic(108); };
+}
+
+@test "ls result with navigation helper"() {
+    let nav = NavigationResult { status: NAV_OK, result_count: 3, file_count: 2, navigation_kind: NAV_KIND_REFERENCES, symbol_kind: SYMBOL_KIND_VARIABLE, link_count: 1 };
+    let r = ls_result_with_navigation(nav);
+    if r.status != LS_OK { panic(122); };
+    if r.navigation_result_count != 3 { panic(123); };
+    if r.navigation_file_count != 2 { panic(124); };
+    if r.navigation_kind != NAV_KIND_REFERENCES { panic(125); };
+    if r.navigation_link_count != 1 { panic(192); };
+}
+
+@test "ls get document symbols"() {
+    let text = "class C { } function f() { }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_document_symbols(parse);
+    if r.status != LS_OK { panic(110); };
+    if r.symbol_count < 1 { panic(111); };
+    if r.document_symbol_response_kind != DOCUMENT_SYMBOL_RESPONSE_HIERARCHICAL { panic(118); };
+    if r.document_symbol_container_name_count != 0 { panic(119); };
+}
+
+@test "ls get document symbols flat capability"() {
+    let text = "class C { m() { return 1; } }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_document_symbols_with_capability(parse, false);
+    if r.status != LS_OK { panic(116); };
+    if r.symbol_count < 1 { panic(117); };
+    if r.document_symbol_response_kind != DOCUMENT_SYMBOL_RESPONSE_FLAT { panic(118); };
+}
+
+@test "ls get document symbols empty errors"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_document_symbols(parse);
+    if r.status == LS_OK { panic(112); };
+}
+
+@test "ls get selection ranges"() {
+    let text = "function f() { return 1; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_selection_ranges(parse, 2);
+    if r.status != LS_OK { panic(133); };
+    if r.selection_range_position_count != 2 { panic(134); };
+    if r.selection_range_count < 2 { panic(135); };
+    if r.selection_range_parent_count > r.selection_range_count { panic(136); };
+}
+
+@test "ls get selection range invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_selection_range(parse, -1);
+    if r.status == LS_OK { panic(137); };
+    if r.selection_range_count != 0 { panic(138); };
+}
+
+@test "ls get linked editing range"() {
+    let text = "let view = <div></div>;";
+    let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_linked_editing_range(parse, 2);
+    if r.status != LS_OK { panic(139); };
+    if r.linked_editing_range_count != 2 { panic(140); };
+    if r.linked_editing_word_pattern_kind != LINKED_EDITING_WORD_PATTERN_JSX_TAG { panic(141); };
+}
+
+@test "ls get linked editing invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_linked_editing_range(parse, 1);
+    if r.status == LS_OK { panic(142); };
+    if r.linked_editing_range_count != 0 { panic(143); };
+}
+
+@test "ls on auto insert jsx closing text"() {
+    let text = "let view = <div></div>;";
+    let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
+    let r = ls_on_auto_insert(parse, 2, true, false);
+    if r.status != LS_OK { panic(246); };
+    if r.auto_insert_edit_count != 1 { panic(247); };
+    if r.auto_insert_range_count != 1 { panic(248); };
+    if r.auto_insert_snippet_format_count != AUTO_INSERT_TEXT_FORMAT_SNIPPET { panic(249); };
+    if r.auto_insert_trigger_character_count != AUTO_INSERT_TRIGGER_CHARACTER_COUNT { panic(250); };
+    if r.auto_insert_closing_text_kind != AUTO_INSERT_CLOSING_TAG { panic(251); };
+    let fragment = ls_on_auto_insert(parse, 2, true, true);
+    if fragment.status != LS_OK { panic(252); };
+    if fragment.auto_insert_closing_text_kind != AUTO_INSERT_CLOSING_FRAGMENT { panic(253); };
+}
+
+@test "ls get folding ranges"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = ls_get_folding_ranges(parse, true, false);
+    if r.status != LS_OK { panic(144); };
+    if r.folding_range_count < 1 { panic(145); };
+    if r.folding_adjusted_end_count != r.folding_range_count { panic(146); };
+    if r.folding_import_range_count != 1 { panic(147); };
+}
+
+@test "ls get folding ranges empty source"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_folding_ranges(parse, false, false);
+    if r.status == LS_OK { panic(148); };
+    if r.folding_range_count != 0 { panic(149); };
+}
+
+@test "ls get code lenses"() {
+    let parse = ParseResult { node_count: 7, statement_count: 2, declaration_count: 4, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_code_lenses(parse, true, true);
+    if r.status != LS_OK { panic(150); };
+    if r.code_lens_reference_count != 4 { panic(151); };
+    if r.code_lens_implementation_count != 2 { panic(152); };
+    if r.code_lens_count != 6 { panic(153); };
+}
+
+@test "ls resolve code lens"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = ls_resolve_code_lens(parse, true, false, true);
+    if r.status != LS_OK { panic(154); };
+    if r.code_lens_resolved_count != r.code_lens_count { panic(155); };
+    if r.code_lens_command_count != r.code_lens_count { panic(156); };
+    if r.code_lens_location_count != r.code_lens_count { panic(157); };
+}
+
+@test "ls code lenses empty source"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_code_lenses(parse, true, true);
+    if r.status == LS_OK { panic(158); };
+    if r.code_lens_count != 0 { panic(159); };
+}
+
+@test "ls get inlay hints"() {
+    let parse = ParseResult { node_count: 9, statement_count: 3, declaration_count: 4, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_get_inlay_hints(parse, true, true, true);
+    if r.status != LS_OK { panic(160); };
+    if r.inlay_hint_count < 1 { panic(161); };
+    if r.inlay_hint_type_count < 1 { panic(162); };
+    if r.inlay_hint_parameter_count != 2 { panic(163); };
+    if r.inlay_hint_label_part_count < r.inlay_hint_count { panic(164); };
+}
+
+@test "ls inlay hints empty source"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_inlay_hints(parse, true, true, true);
+    if r.status == LS_OK { panic(165); };
+    if r.inlay_hint_count != 0 { panic(166); };
+}
+
+@test "ls get semantic tokens"() {
+    let parse = ParseResult { node_count: 7, statement_count: 2, declaration_count: 3, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_get_semantic_tokens(parse, SEMANTIC_TOKEN_TYPE_COUNT, SEMANTIC_TOKEN_MODIFIER_COUNT);
+    if r.status != LS_OK { panic(167); };
+    if r.semantic_token_count != 5 { panic(168); };
+    if r.semantic_token_data_count != 25 { panic(169); };
+    if r.semantic_token_legend_type_count != SEMANTIC_TOKEN_TYPE_COUNT { panic(170); };
+    if r.semantic_token_full_request_count != 1 { panic(171); };
+}
+
+@test "ls get semantic tokens range"() {
+    let parse = ParseResult { node_count: 7, statement_count: 2, declaration_count: 3, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_get_semantic_tokens_range(parse, 2, 10, 5);
+    if r.status != LS_OK { panic(172); };
+    if r.semantic_token_count != 2 { panic(173); };
+    if r.semantic_token_data_count != 10 { panic(174); };
+    if r.semantic_token_range_request_count != 1 { panic(175); };
+}
+
+@test "ls semantic tokens empty source"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_semantic_tokens(parse, 23, 11);
+    if r.status == LS_OK { panic(176); };
+    if r.semantic_token_data_count != 0 { panic(177); };
+}
+
+@test "ls prepare rename"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_prepare_rename(parse, 1);
+    if r.status != LS_OK { panic(178); };
+    if r.rename_prepare_count != 1 { panic(179); };
+    if r.rename_placeholder_count != 1 { panic(180); };
+    if r.rename_range_count != 1 { panic(181); };
+}
+
+@test "ls rename symbol"() {
+    let parse = ParseResult { node_count: 8, statement_count: 2, declaration_count: 3, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_rename_symbol(parse, 2, 3);
+    if r.status != LS_OK { panic(182); };
+    if r.rename_edit_count != 5 { panic(183); };
+    if r.text_change_count != 5 { panic(184); };
+    if r.rename_file_count != 3 { panic(185); };
+}
+
+@test "ls rename file"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_rename_file(parse, 2, true);
+    if r.status != LS_OK { panic(186); };
+    if r.rename_rename_file_count != 2 { panic(187); };
+    if r.rename_file_count != 2 { panic(188); };
+}
+
+@test "ls will rename files"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_rename_file(parse, 2, false);
+    if r.status != LS_OK { panic(189); };
+    if r.rename_file_count != 2 { panic(190); };
+    if r.rename_rename_file_count != 0 { panic(191); };
+}
+
+@test "ls get navigation tree"() {
+    let text = "class C { } function f() { }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = ls_get_navigation_tree(parse, 1);
+    if r.status != LS_OK { panic(113); };
+    if r.symbol_count < 1 { panic(114); };
+}
+
+@test "ls get navigation tree invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = ls_get_navigation_tree(parse, -1);
+    if r.status == LS_OK { panic(115); };
+}
+
+@test "ls prepare call hierarchy"() {
+    let parse = ParseResult { node_count: 3, statement_count: 1, declaration_count: 1, expression_count: 0, error_count: 0, eof: true };
+    let r = ls_prepare_call_hierarchy(parse, 1);
+    if r.status != LS_OK { panic(116); };
+    if r.call_hierarchy_item_count != 1 { panic(117); };
+}
+
+@test "ls call hierarchy incoming"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_call_hierarchy_incoming(parse, 1, 2);
+    if r.status != LS_OK { panic(118); };
+    if r.call_hierarchy_incoming_count != 2 { panic(119); };
+}
+
+@test "ls call hierarchy outgoing"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_call_hierarchy_outgoing(parse, 1);
+    if r.status != LS_OK { panic(120); };
+    if r.call_hierarchy_outgoing_count < 1 { panic(121); };
+}
+
+@test "ls navigation definitions"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_definition(parse, 1);
+    if r.status != LS_OK { panic(126); };
+    if r.navigation_kind != NAV_KIND_DEFINITION { panic(127); };
+}
+
+@test "ls navigation definition links"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_definition_with_capability(parse, 1, true);
+    if r.status != LS_OK { panic(193); };
+    if r.navigation_link_count != r.navigation_result_count { panic(194); };
+}
+
+@test "ls navigation type definition"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_type_definition(parse, 1, true);
+    if r.status != LS_OK { panic(195); };
+    if r.navigation_kind != NAV_KIND_TYPE_DEFINITION { panic(196); };
+    if r.navigation_link_count != r.navigation_result_count { panic(197); };
+}
+
+@test "ls navigation source definition"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = ls_get_source_definition(parse, 1, false);
+    if r.status != LS_OK { panic(198); };
+    if r.navigation_kind != NAV_KIND_SOURCE_DEFINITION { panic(199); };
+    if r.navigation_link_count != 0 { panic(200); };
+}
+
+@test "ls navigation implementation"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_get_implementation(parse, 1, 2, true);
+    if r.status != LS_OK { panic(201); };
+    if r.navigation_kind != NAV_KIND_IMPLEMENTATION { panic(202); };
+    if r.navigation_file_count != 2 { panic(203); };
+    if r.navigation_link_count != r.navigation_result_count { panic(204); };
+}
+
+@test "ls navigation references"() {
+    let parse = ParseResult { node_count: 5, statement_count: 3, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_get_references(parse, 1);
+    if r.status != LS_OK { panic(128); };
+    if r.navigation_result_count != 3 { panic(129); };
+}
+
+@test "ls navigation vs references"() {
+    let parse = ParseResult { node_count: 5, statement_count: 3, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = ls_get_vs_references(parse, 1, 2);
+    if r.status != LS_OK { panic(241); };
+    if r.navigation_kind != NAV_KIND_VS_REFERENCES { panic(242); };
+    if r.navigation_result_count != 3 { panic(243); };
+    if r.navigation_link_count != 1 { panic(244); };
+    if r.navigation_file_count != 2 { panic(245); };
+}
+
+@test "ls navigation workspace symbols"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = ls_get_workspace_symbols(parse, 2);
+    if r.status != LS_OK { panic(130); };
+    if r.navigation_kind != NAV_KIND_WORKSPACE_SYMBOL { panic(131); };
+    if r.navigation_file_count != 2 { panic(132); };
+}

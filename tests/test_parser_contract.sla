@@ -1,0 +1,1512 @@
+@import "../members/ast/src/parser.sla"
+@import "sa_std/string.sa"
+@import "../members/platform/src/fs_helpers.sa"
+
+@test "parse empty file"() {
+    let text = "";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.node_count != 0 { panic(1); };
+    if r.error_count != 0 { panic(2); };
+    if r.eof != true { panic(3); };
+}
+
+@test "parse helper counts"() {
+    let ok = "let x = 1; let y = 2;";
+    let bad = "switch (x) { case 1: y;";
+    if parse_count_statements(STR_PTR(ok), STR_LEN(ok)) < 2 { panic(4); };
+    if parse_has_errors(STR_PTR(ok), STR_LEN(ok)) != false { panic(5); };
+    if parse_has_errors(STR_PTR(bad), STR_LEN(bad)) != true { panic(6); };
+}
+
+@test "parse single identifier"() {
+    let text = "x;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(4); };
+    if r.error_count != 0 { panic(5); };
+}
+
+@test "parse variable declaration"() {
+    let text = "let x = 42;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(10); };
+    if r.error_count != 0 { panic(11); };
+}
+
+@test "parse const declaration"() {
+    let text = "const y = \"hello\";";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(12); };
+    if r.error_count != 0 { panic(13); };
+}
+
+@test "parse var declaration"() {
+    let text = "var z;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(14); };
+    if r.error_count != 0 { panic(15); };
+}
+
+@test "parse binary expression"() {
+    let text = "x + y;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(20); };
+    if r.node_count < 3 { panic(21); };
+    if r.error_count != 0 { panic(22); };
+}
+
+@test "parse not equals expression"() {
+    let text = "x != y;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(26); };
+    if r.error_count != 0 { panic(27); };
+}
+
+@test "parse compound assignment expression"() {
+    let text = "x += y;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(27); };
+    if r.error_count != 0 { panic(28); };
+}
+
+@test "parse slash equals compound assignment expression"() {
+    let text = "x /= y;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(29); };
+    if r.error_count != 0 { panic(30); };
+}
+
+@test "parse optional chaining expression"() {
+    let text = "obj?.prop;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(23); };
+    if r.error_count != 0 { panic(24); };
+}
+
+@test "parse unary bitwise not expression"() {
+    let text = "~x;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(25); };
+    if r.error_count != 0 { panic(26); };
+}
+
+@test "parse increment and decrement expressions"() {
+    let text = "++x; y--;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(23); };
+    if r.error_count != 0 { panic(24); };
+}
+
+@test "parse function declaration"() {
+    let text = "function foo() { return 1; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(30); };
+    if r.statement_count < 1 { panic(31); };
+    if r.error_count != 0 { panic(32); };
+}
+
+@test "parse if statement"() {
+    let text = "if (x) { y; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(40); };
+    if r.error_count != 0 { panic(41); };
+}
+
+@test "parse while loop"() {
+    let text = "while (true) { x; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(50); };
+    if r.error_count != 0 { panic(51); };
+}
+
+@test "parse do while loop"() {
+    let text = "do { x; } while (true);";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(52); };
+    if r.error_count != 0 { panic(53); };
+}
+
+@test "parse break and continue statements"() {
+    let text = "break; continue;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 2 { panic(54); };
+    if r.error_count != 0 { panic(55); };
+}
+
+@test "parse try catch finally"() {
+    let text = "try { x; } catch (e) { y; } finally { z; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(56); };
+    if r.error_count != 0 { panic(57); };
+}
+
+@test "parse throw statement"() {
+    let text = "throw x;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(57); };
+    if r.error_count != 0 { panic(58); };
+}
+
+@test "parse malformed for statement"() {
+    let text = "for (let i = 0; i < 10; i++)";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(59); };
+    if r.error_count == 0 { panic(60); };
+}
+
+@test "parse malformed function declaration"() {
+    let text = "function bad( {";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(63); };
+}
+
+@test "parse malformed while statement"() {
+    let text = "while true {}";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(70); };
+}
+
+@test "parse malformed do while statement"() {
+    let text = "do { x; } while true;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(71); };
+}
+
+@test "parse malformed return statement"() {
+    let text = "return ?";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(72); };
+}
+
+@test "parse malformed throw statement"() {
+    let text = "throw";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(73); };
+}
+
+@test "parse malformed class declaration"() {
+    let text = "class Foo";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(66); };
+}
+
+@test "parse malformed interface declaration"() {
+    let text = "interface Box<T>";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(67); };
+}
+
+@test "parse malformed type alias declaration"() {
+    let text = "type Pair<T>";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(68); };
+}
+
+@test "parse malformed class body"() {
+    let text = "class Foo {";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(74); };
+}
+
+@test "parse malformed declare declaration"() {
+    let text = "declare function";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(64); };
+}
+
+@test "parse malformed export declaration"() {
+    let text = "export class Foo";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(65); };
+}
+
+@test "parse malformed module declaration"() {
+    let text = "module A.B";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(69); };
+}
+
+@test "parse malformed module body"() {
+    let text = "module Foo {";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(75); };
+}
+
+@test "parse malformed switch statement"() {
+    let text = "switch (x) { case 1: y;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(61); };
+}
+
+@test "parse debugger and with statements"() {
+    let text = "debugger; with (obj) { x; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 2 { panic(58); };
+    if r.error_count != 0 { panic(59); };
+}
+
+@test "parse yield expression"() {
+    let text = "yield 1;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(60); };
+    if r.error_count != 0 { panic(61); };
+}
+
+@test "parse satisfies expression"() {
+    let text = "value satisfies number;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(62); };
+    if r.error_count != 0 { panic(63); };
+}
+
+@test "parse instanceof and in expressions"() {
+    let text = "x instanceof Foo; key in obj;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(64); };
+    if r.error_count != 0 { panic(65); };
+}
+
+@test "parse is expression"() {
+    let text = "value is string;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(70); };
+    if r.error_count != 0 { panic(71); };
+}
+
+@test "parse nullish coalescing expression"() {
+    let text = "a ?? b;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(72); };
+    if r.error_count != 0 { panic(73); };
+}
+
+@test "parse typeof delete void await expressions"() {
+    let text = "typeof x; delete obj.prop; void value; await promise;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 4 { panic(68); };
+    if r.error_count != 0 { panic(69); };
+}
+
+@test "parse async function and await expression"() {
+    let text = "async function run() { await value; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(66); };
+    if r.error_count != 0 { panic(67); };
+}
+
+@test "parse return statement"() {
+    let text = "return 42;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count != 1 { panic(60); };
+    if r.error_count != 0 { panic(61); };
+}
+
+@test "parse multiple statements"() {
+    let text = "let a = 1; let b = 2; let c = 3;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 3 { panic(70); };
+    if r.error_count != 0 { panic(71); };
+}
+
+@test "parse call expression"() {
+    let text = "foo(1, 2);";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(80); };
+    if r.error_count != 0 { panic(81); };
+}
+
+@test "parse malformed call expression"() {
+    let text = "foo(1, 2";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(82); };
+}
+
+@test "parse property access"() {
+    let text = "obj.prop;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(90); };
+    if r.error_count != 0 { panic(91); };
+}
+
+@test "parse complex expression"() {
+    let text = "x + y * z;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 3 { panic(100); };
+    if r.error_count != 0 { panic(101); };
+}
+
+@test "parse function with body"() {
+    let text = "function add(a, b) { return a + b; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(110); };
+    if r.error_count != 0 { panic(111); };
+}
+
+@test "parse if else"() {
+    let text = "if (x) { y; } else { z; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(120); };
+    if r.error_count != 0 { panic(121); };
+}
+
+@test "parse new expression"() {
+    let text = "new Foo();";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(130); };
+    if r.error_count != 0 { panic(131); };
+}
+
+@test "parse array literal"() {
+    let text = "let arr = [1, 2, 3];";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(140); };
+    if r.error_count != 0 { panic(141); };
+}
+
+@test "parse malformed array literal"() {
+    let text = "[1, 2";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(142); };
+}
+
+@test "parse object literal"() {
+    let text = "let obj = { x: 1, y: 2 };";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(150); };
+    if r.error_count != 0 { panic(151); };
+}
+
+@test "parse malformed object literal"() {
+    let text = "{ x: 1, y: 2";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(152); };
+}
+
+@test "parse type annotation"() {
+    let text = "let x: number = 42;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(160); };
+    if r.error_count != 0 { panic(161); };
+}
+
+@test "parse for loop"() {
+    let text = "for (let i = 0; i < 10; i++) { x; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(170); };
+    if r.error_count != 0 { panic(171); };
+}
+
+@test "parse switch statement"() {
+    let text = "switch (x) { case 1: y; default: z; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count < 1 { panic(172); };
+    if r.error_count != 0 { panic(173); };
+}
+
+@test "parse empty function"() {
+    let text = "function foo() {}";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(180); };
+    if r.error_count != 0 { panic(181); };
+}
+
+@test "ast kind classifiers"() {
+    if ast_is_keyword(KindFunctionKeyword) != true { panic(190); };
+    if ast_is_keyword(KindIdentifier) != false { panic(239); };
+    if ast_is_contextual_keyword(KindSatisfiesKeyword) != true { panic(191); };
+    if ast_is_contextual_keyword(KindFunctionKeyword) != false { panic(240); };
+    if ast_is_identifier_or_keyword(KindIdentifier) != true { panic(192); };
+    if ast_is_literal_kind(KindStringLiteral) != true { panic(193); };
+    if ast_is_binary_operator(KindPlusToken) != true { panic(194); };
+    if ast_is_assignment_operator(KindPlusEqualsToken) != true { panic(195); };
+    if ast_is_type_node_kind(KindNumberKeyword) != true { panic(196); };
+    if ast_is_declaration_kind(KindFunctionDeclaration) != true { panic(197); };
+    if ast_is_expression_kind(KindCallExpression) != true { panic(198); };
+    if ast_is_block_or_expression_kind(KindBlock) != true { panic(199); };
+    if ast_is_left_hand_side_expression_kind(KindIdentifier) != true { panic(200); };
+    if ast_is_unary_expression_kind(KindMinusToken) != true { panic(201); };
+    if ast_is_for_initializer_kind(KindVariableStatement) != true { panic(202); };
+    if ast_is_question_or_exclamation_token(KindQuestionToken) != true { panic(203); };
+    if ast_is_readonly_or_plus_or_minus_token(KindReadonlyKeyword) != true { panic(204); };
+    if ast_is_identifier_or_this_type_kind(KindThisKeyword) != true { panic(205); };
+    if ast_is_template_middle_or_tail_kind(KindStringLiteral) != true { panic(206); };
+    if ast_is_literal_type_literal_kind(KindTrueKeyword) != true { panic(207); };
+    if ast_is_multiplicative_operator_or_higher(KindAsteriskToken) != true { panic(208); };
+    if ast_is_additive_operator_or_higher(KindPlusToken) != true { panic(209); };
+    if ast_is_shift_operator_or_higher(KindGreaterThanGreaterThanToken) != true { panic(210); };
+    if ast_is_outer_expression_kind(KindAsExpression) != true { panic(211); };
+    if ast_skip_outer_expression_kind(KindAsExpression) != KindIdentifier { panic(212); };
+    if ast_is_type_node_kind(KindInferKeyword) != true { panic(213); };
+    if ast_is_type_node_kind(KindKeyOfKeyword) != true { panic(214); };
+    if ast_is_compound_assignment(KindSlashEqualsToken) != true { panic(215); };
+    if ast_is_logical_or_coalescing_operator(KindQuestionQuestionToken) != true { panic(216); };
+    if ast_is_exponentiation_operator(KindAsteriskAsteriskToken) != true { panic(217); };
+    if ast_is_binary_operator(KindCommaToken) != true { panic(218); };
+    if ast_is_binary_operator(KindQuestionToken) != false { panic(243); };
+    if ast_is_statement_kind(KindDebuggerStatement) != true { panic(219); };
+    if ast_is_statement_kind(KindIdentifier) != false { panic(244); };
+    if ast_is_declaration_kind(KindImportDeclaration) != true { panic(220); };
+    if ast_is_declaration_kind(KindIdentifier) != false { panic(245); };
+    if ast_is_logical_binary_operator(KindAmpersandAmpersandToken) != true { panic(221); };
+    if ast_is_relational_operator(KindInstanceOfKeyword) != true { panic(222); };
+    if ast_is_equality_operator(KindEqualsEqualsEqualsToken) != true { panic(223); };
+    if ast_is_bitwise_operator(KindCaretToken) != true { panic(224); };
+    if ast_is_block_or_expression_kind(KindBlock) != true { panic(225); };
+    if ast_is_left_hand_side_expression_kind(KindPrivateIdentifier) != true { panic(226); };
+    if ast_is_unary_expression_kind(KindAwaitKeyword) != true { panic(227); };
+    if ast_is_for_initializer_kind(KindIdentifier) != true { panic(228); };
+    if ast_is_question_or_exclamation_token(KindExclamationToken) != true { panic(229); };
+    if ast_is_readonly_or_plus_or_minus_token(KindPlusToken) != true { panic(230); };
+    if ast_is_identifier_or_this_type_kind(KindIdentifier) != true { panic(231); };
+    if ast_is_identifier_or_this_type_kind(KindThisKeyword) != true { panic(241); };
+    if ast_is_identifier_or_this_type_kind(KindFunctionKeyword) != false { panic(247); };
+    if ast_is_template_middle_or_tail_kind(KindStringLiteral) != true { panic(232); };
+    if ast_is_literal_type_literal_kind(KindNumericLiteral) != true { panic(233); };
+    if ast_is_literal_type_literal_kind(KindIdentifier) != false { panic(248); };
+    if ast_is_multiplicative_operator(KindSlashToken) != true { panic(234); };
+    if ast_is_additive_operator(KindMinusToken) != true { panic(235); };
+    if ast_is_shift_operator(KindGreaterThanGreaterThanGreaterThanToken) != true { panic(236); };
+    if ast_is_outer_expression_kind(KindQuestionDotToken) != true { panic(237); };
+    if ast_skip_outer_expression_kind(KindIdentifier) != KindIdentifier { panic(242); };
+    if ast_is_type_node_kind(KindTypeReference) != true { panic(238); };
+    if ast_is_expression_kind(KindQuestionToken) != false { panic(246); };
+}
+
+@test "ast helper negatives"() {
+    if ast_is_assignment_operator(KindPlusToken) != false { panic(308); };
+    if ast_is_compound_assignment(KindEqualsToken) != false { panic(309); };
+    if ast_is_logical_binary_operator(KindPlusToken) != false { panic(310); };
+    if ast_is_logical_or_coalescing_operator(KindPlusToken) != false { panic(311); };
+    if ast_is_exponentiation_operator(KindPlusToken) != false { panic(312); };
+    if ast_is_multiplicative_operator(KindPlusToken) != false { panic(313); };
+    if ast_is_additive_operator(KindSlashToken) != false { panic(314); };
+    if ast_is_shift_operator(KindPlusToken) != false { panic(315); };
+    if ast_is_relational_operator(KindPlusToken) != false { panic(316); };
+    if ast_is_equality_operator(KindPlusToken) != false { panic(317); };
+    if ast_is_bitwise_operator(KindPlusToken) != false { panic(318); };
+    if ast_is_binary_operator(KindQuestionToken) != false { panic(319); };
+    if ast_is_type_node_kind(KindIdentifier) != false { panic(320); };
+    if ast_is_declaration_kind(KindIdentifier) != false { panic(321); };
+    if ast_is_statement_kind(KindBlock) != true { panic(322); };
+    if ast_is_expression_kind(KindBlock) != false { panic(323); };
+    if ast_is_block_or_expression_kind(KindIdentifier) != true { panic(324); };
+    if ast_is_left_hand_side_expression_kind(KindQuestionToken) != false { panic(325); };
+    if ast_is_unary_expression_kind(KindQuestionToken) != false { panic(326); };
+    if ast_is_for_initializer_kind(KindSemicolonToken) != false { panic(327); };
+    if ast_is_question_or_exclamation_token(KindPlusToken) != false { panic(328); };
+    if ast_is_readonly_or_plus_or_minus_token(KindIdentifier) != false { panic(329); };
+    if ast_is_identifier_or_this_type_kind(KindStringKeyword) != false { panic(330); };
+    if ast_is_template_middle_or_tail_kind(KindIdentifier) != false { panic(331); };
+    if ast_is_literal_type_literal_kind(KindIdentifier) != false { panic(332); };
+    if ast_is_keyword(KindIdentifier) != false { panic(333); };
+    if ast_is_contextual_keyword(KindFunctionKeyword) != false { panic(334); };
+    if ast_is_conditional_expression(KindBinaryExpression) != false { panic(335); };
+    if ast_is_outer_expression_kind(KindQuestionToken) != false { panic(336); };
+    if ast_skip_outer_expression_kind(KindQuestionToken) != KindQuestionToken { panic(337); };
+}
+
+@test "ast expression and type helper tails"() {
+    if ast_is_expression_kind(KindArrayLiteralExpression) != true { panic(338); };
+    if ast_is_expression_kind(KindObjectLiteralExpression) != true { panic(339); };
+    if ast_is_expression_kind(KindNewExpression) != true { panic(340); };
+    if ast_is_expression_kind(KindArrowFunction) != true { panic(341); };
+    if ast_is_expression_kind(KindConditionalExpression) != true { panic(342); };
+    if ast_is_expression_kind(KindAsExpression) != true { panic(343); };
+    if ast_is_expression_kind(KindIdentifier) != true { panic(344); };
+    if ast_is_type_node_kind(KindAnyKeyword) != true { panic(345); };
+    if ast_is_type_node_kind(KindUnknownKeyword) != true { panic(346); };
+    if ast_is_type_node_kind(KindVoidKeyword) != true { panic(347); };
+    if ast_is_type_node_kind(KindNeverKeyword) != true { panic(348); };
+    if ast_is_type_node_kind(KindQuestionToken) != false { panic(349); };
+    if ast_is_left_hand_side_expression_kind(KindOpenParenToken) != false { panic(350); };
+}
+
+@test "ast helper false branches 2"() {
+    if ast_is_identifier_or_keyword(KindQuestionToken) != false { panic(351); };
+    if ast_is_block_or_expression_kind(KindQuestionToken) != false { panic(352); };
+    if ast_is_for_initializer_kind(KindQuestionToken) != false { panic(353); };
+    if ast_is_unary_expression_kind(KindQuestionToken) != false { panic(354); };
+    if ast_is_question_or_exclamation_token(KindIdentifier) != false { panic(355); };
+    if ast_is_readonly_or_plus_or_minus_token(KindQuestionToken) != false { panic(356); };
+}
+
+@test "parse class declaration"() {
+    let text = "class Foo extends Bar { method() { return 1; } }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(200); };
+    if r.error_count != 0 { panic(201); };
+}
+
+@test "parse decorated class declaration"() {
+    let text = "@sealed class Widget { method() {} }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(202); };
+    if r.error_count != 0 { panic(203); };
+}
+
+@test "parse class implements declaration"() {
+    let text = "class Widget implements Drawable, Serializable { render() {} }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(215); };
+    if r.error_count != 0 { panic(216); };
+}
+
+@test "parse abstract class declaration"() {
+    let text = "abstract class Base { constructor() {} }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(217); };
+    if r.error_count != 0 { panic(218); };
+}
+
+@test "parse interface declaration"() {
+    let text = "interface Box<T> extends Shape { value: T; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(210); };
+    if r.error_count != 0 { panic(211); };
+}
+
+@test "parse type alias declaration"() {
+    let text = "type Pair<T> = [T, T];";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(220); };
+    if r.error_count != 0 { panic(221); };
+}
+
+@test "parse import declarations"() {
+    let text = "import Foo from \"foo\"; import { bar as baz } from \"bar\";";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(230); };
+    if r.error_count != 0 { panic(231); };
+}
+
+@test "parse using declaration"() {
+    let text = "using engine::ecs; using math::vector;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(232); };
+    if r.error_count != 0 { panic(233); };
+}
+
+@test "parse declare function and module declarations"() {
+    let text = "declare function foo(): number; declare module ns { }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(234); };
+    if r.error_count != 0 { panic(235); };
+}
+
+@test "parse declare class and var declarations"() {
+    let text = "declare class Foo { } declare var bar: number;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(236); };
+    if r.error_count != 0 { panic(237); };
+}
+
+@test "parse export default and namespace declarations"() {
+    let text = "export default function run() { } export namespace ns { }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(238); };
+    if r.error_count != 0 { panic(239); };
+}
+
+@test "parse export default and abstract class declarations"() {
+    let text = "export default class Foo { } export abstract class Base { }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(240); };
+    if r.error_count != 0 { panic(241); };
+}
+
+@test "parse top level async function"() {
+    let text = "async function load() { }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(242); };
+    if r.error_count != 0 { panic(243); };
+}
+
+@test "parse conditional malformed branch"() {
+    let text = "x ? y :";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(244); };
+    if r.error_count == 0 { panic(245); };
+}
+
+@test "parse declare declaration"() {
+    let text = "declare function foo(); declare const bar: number;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(234); };
+    if r.error_count != 0 { panic(235); };
+}
+
+@test "parse export declarations"() {
+    let text = "export class Foo {} export type Name = string; export { Foo };";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 3 { panic(240); };
+    if r.error_count != 0 { panic(241); };
+}
+
+@test "parse export abstract class declaration"() {
+    let text = "export abstract class ExportedBase { constructor() {} }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(242); };
+    if r.error_count != 0 { panic(243); };
+}
+
+@test "parse enum declaration"() {
+    let text = "enum Color { Red, Green = 2, Blue }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(250); };
+    if r.error_count != 0 { panic(251); };
+}
+
+@test "parse export enum declaration"() {
+    let text = "export enum Mode { Read, Write }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(260); };
+    if r.error_count != 0 { panic(261); };
+}
+
+@test "parse module declaration"() {
+    let text = "module A.B { export const value = 1; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(270); };
+    if r.error_count != 0 { panic(271); };
+}
+
+@test "parse namespace declaration"() {
+    let text = "namespace Tools { export function run() {} }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(280); };
+    if r.error_count != 0 { panic(281); };
+}
+
+@test "parse ambient external module declaration"() {
+    let text = "module \"pkg\"; module \"pkg2\" {}";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 2 { panic(290); };
+    if r.error_count != 0 { panic(291); };
+}
+
+@test "parse global module declaration"() {
+    let text = "module global.foo { }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(292); };
+    if r.error_count != 0 { panic(293); };
+}
+
+@test "parse source early close brace"() {
+    let text = "}";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.node_count != 0 { panic(294); };
+    if r.eof != false { panic(295); };
+}
+
+@test "parse empty block statement"() {
+    let text = "{}";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.statement_count != 1 { panic(296); };
+    if r.error_count != 0 { panic(297); };
+}
+
+@test "parse malformed empty block eof"() {
+    let text = "{";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(298); };
+}
+
+@test "parse conditional expression"() {
+    let text = "a ? b : c;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 3 { panic(300); };
+    if r.node_count < 4 { panic(301); };
+    if r.error_count != 0 { panic(302); };
+}
+
+@test "parse malformed conditional expression"() {
+    let text = "a ? b;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(306); };
+}
+
+@test "parse malformed if statement"() {
+    let text = "if x { y; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(308); };
+}
+
+@test "parse as assertion"() {
+    let text = "value as number;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(305); };
+    if r.node_count < 2 { panic(307); };
+    if r.error_count != 0 { panic(306); };
+}
+
+@test "parse malformed as assertion eof"() {
+    let text = "value as";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count != 0 { panic(348); };
+}
+
+@test "ast conditional classifier"() {
+    if ast_is_conditional_expression(KindConditionalExpression) != true { panic(303); };
+    if ast_is_conditional_expression(KindBinaryExpression) != false { panic(304); };
+}
+
+@test "ast keyword and declaration edges"() {
+    if ast_is_keyword(KindUsingKeyword) != true { panic(305); };
+    if ast_is_keyword(KindIdentifier) != false { panic(306); };
+    if ast_is_contextual_keyword(KindUsingKeyword) != true { panic(307); };
+    if ast_is_contextual_keyword(KindIdentifier) != false { panic(308); };
+    if ast_is_declaration_kind(KindParameter) != true { panic(309); };
+    if ast_is_declaration_kind(KindQuestionToken) != false { panic(310); };
+    if ast_is_statement_kind(KindTryStatement) != true { panic(311); };
+    if ast_is_statement_kind(KindIdentifier) != false { panic(312); };
+}
+
+@test "ast literal regex edge"() {
+    if ast_is_literal_kind(KindRegularExpressionLiteral) != true { panic(313); };
+}
+
+@test "ast literal kind negatives"() {
+    if ast_is_literal_kind(KindIdentifier) != false { panic(350); };
+    if ast_is_literal_kind(KindQuestionToken) != false { panic(351); };
+}
+
+@test "ast type node and outer expression edges"() {
+    if ast_is_type_node_kind(KindObjectKeyword) != true { panic(352); };
+    if ast_is_type_node_kind(KindSymbolKeyword) != true { panic(353); };
+    if ast_is_outer_expression_kind(KindOpenParenToken) != true { panic(354); };
+    if ast_skip_outer_expression_kind(KindOpenParenToken) != KindIdentifier { panic(355); };
+    if ast_skip_outer_expression_kind(KindQuestionToken) != KindQuestionToken { panic(356); };
+}
+
+@test "parse call expression empty args"() {
+    let text = "foo();";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(314); };
+    if r.error_count != 0 { panic(315); };
+}
+
+@test "parse call expression eof args"() {
+    let text = "foo(";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(316); };
+}
+
+@test "parse malformed parenthesized expression eof"() {
+    let text = "(x";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(346); };
+}
+
+@test "parse primary question error"() {
+    let text = "?;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(317); };
+}
+
+@test "parse malformed property access eof"() {
+    let text = "foo.";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(347); };
+}
+
+@test "parse arrow expression"() {
+    let text = "x => y;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 2 { panic(349); };
+    if r.error_count != 0 { panic(350); };
+}
+
+@test "parse generic arrow expression with conditional return type"() {
+    let text = "export function cast<T>(value: T): { as: <K extends T>() => null extends T ? K | null : undefined extends T ? K | undefined : K; } { return { as: <K extends T>(): null extends T ? K | null : undefined extends T ? K | undefined : K => { return value as K; }, }; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count != 0 { panic(351); };
+    if r.declaration_count < 1 { panic(352); };
+    if r.expression_count < 1 { panic(353); };
+}
+
+@test "parse module semicolon declaration"() {
+    let text = "module foo.bar;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(318); };
+    if r.error_count != 0 { panic(319); };
+}
+
+@test "parse declare function errors"() {
+    let text = "declare function foo";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(320); };
+}
+
+@test "parse malformed class type parameters"() {
+    let text = "class Box<T";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(321); };
+}
+
+@test "parse malformed interface type parameters"() {
+    let text = "interface Box<T";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(322); };
+}
+
+@test "parse malformed type alias type parameters"() {
+    let text = "type Box<T";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(323); };
+}
+
+@test "parse class type parameters eof"() {
+    let text = "class Box<T>";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(324); };
+}
+
+@test "parse export unknown declaration"() {
+    let text = "export foo;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(325); };
+    if r.error_count != 0 { panic(326); };
+}
+
+@test "parse decorated class eof"() {
+    let text = "@sealed class Widget";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(327); };
+}
+
+@test "parse decorated class bare eof"() {
+    let text = "@sealed";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(328); };
+}
+
+@test "parse var declaration with type eof"() {
+    let text = "let value: number";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(329); };
+    if r.error_count != 0 { panic(330); };
+}
+
+@test "parse function declaration missing body"() {
+    let text = "function run()";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(331); };
+    if r.error_count == 0 { panic(332); };
+}
+
+@test "parse async function missing body"() {
+    let text = "async function run()";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(333); };
+    if r.error_count == 0 { panic(334); };
+}
+
+@test "parse module declaration eof"() {
+    let text = "module Foo.Bar";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(336); };
+}
+
+@test "parse declare class missing body"() {
+    let text = "declare class Foo";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(337); };
+}
+
+@test "parse declare module missing body"() {
+    let text = "declare module ns";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.error_count == 0 { panic(338); };
+}
+
+@test "parse export default missing declaration"() {
+    let text = "export default";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(339); };
+    if r.error_count != 0 { panic(340); };
+}
+
+@test "parse import eof without semicolon"() {
+    let text = "import Foo from \"foo\"";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(341); };
+    if r.error_count != 0 { panic(342); };
+}
+
+@test "parse using eof without semicolon"() {
+    let text = "using engine::ecs";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(343); };
+    if r.error_count != 0 { panic(344); };
+}
+
+@test "parse declare function eof without semicolon"() {
+    let text = "declare function foo(): number";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(345); };
+    if r.error_count != 0 { panic(346); };
+}
+
+@test "parse declare interface default branch"() {
+    let text = "declare interface Box { value: number; }";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count != 1 { panic(348); };
+    if r.error_count != 0 { panic(349); };
+}
+
+@test "parser helper skip balanced block"() {
+    let text = "{ { } { } } tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = skip_balanced_block(p);
+    if r.current_kind != KindIdentifier { panic(360); };
+}
+
+@test "parser helper skip type params"() {
+    let text = "<T<U>, V> tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = skip_type_params_if_present(p);
+    if r.current_kind != KindIdentifier { panic(361); };
+}
+
+@test "parser helper skip statement end"() {
+    let text = "foo(bar, [baz]); tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = skip_to_statement_end(p);
+    if r.current_kind != KindIdentifier { panic(362); };
+}
+
+@test "parser helper parse source"() {
+    let text = "let x = 1; let y = 2;";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_source(p);
+    if r.stmts != 2 { panic(363); };
+    if r.decls != 2 { panic(364); };
+    if r.current_kind != KindEndOfFile { panic(365); };
+}
+
+@test "parser helper parse block"() {
+    let text = "{ return 1; } tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_block(p);
+    if r.stmts < 1 { panic(366); };
+    if r.current_kind != KindIdentifier { panic(367); };
+}
+
+@test "parser helper parse return"() {
+    let text = "return 1; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_return(p);
+    if r.stmts != 1 { panic(368); };
+    if r.current_kind != KindIdentifier { panic(369); };
+}
+
+@test "parser helper parse expr stmt"() {
+    let text = "foo(bar); tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_expr_stmt(p);
+    if r.stmts != 1 { panic(370); };
+    if r.current_kind != KindIdentifier { panic(371); };
+}
+
+@test "parser helper parse statement"() {
+    let text = "debugger; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_statement(p);
+    if r.stmts != 1 { panic(372); };
+    if r.current_kind != KindIdentifier { panic(373); };
+}
+
+@test "parser helper parse if"() {
+    let text = "if (x) y; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_if(p);
+    if r.stmts < 1 { panic(374); };
+}
+
+@test "parser helper parse while"() {
+    let text = "while (x) y; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_while(p);
+    if r.stmts < 1 { panic(376); };
+}
+
+@test "parser helper parse do while"() {
+    let text = "do y; while (x); tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_do_while(p);
+    if r.stmts < 1 { panic(378); };
+}
+
+@test "parser helper parse for"() {
+    let text = "for (let i = 0; i < 10; i++) { x; } tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_for(p);
+    if r.stmts < 1 { panic(380); };
+}
+
+@test "parser helper parse switch"() {
+    let text = "switch (x) { case 1: y; default: z; } tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_switch(p);
+    if r.stmts != 1 { panic(382); };
+    if r.current_kind != KindIdentifier { panic(383); };
+}
+
+@test "parser helper parse try"() {
+    let text = "try { x; } catch (e) { y; } finally { z; } tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_try(p);
+    if r.stmts != 1 { panic(384); };
+    if r.current_kind != KindIdentifier { panic(385); };
+}
+
+@test "parser helper parse expression"() {
+    let text = "x + y; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_expression(p);
+    if r.exprs < 2 { panic(386); };
+}
+
+@test "parser helper parse binary"() {
+    let text = "x * y; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_binary(p, 0);
+    if r.exprs < 2 { panic(387); };
+}
+
+@test "parser helper advance and node counters"() {
+    let text = "x tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let a = advance(p);
+    let n = add_node(p);
+    let d = add_decl(p);
+    if a.current_kind != KindIdentifier { panic(396); };
+    if n.nodes != 1 { panic(397); };
+    if d.decls != 1 { panic(398); };
+}
+
+@test "parser helper parse yield"() {
+    let text = "yield 1; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_yield(p);
+    if r.exprs < 1 { panic(399); };
+}
+
+@test "parser helper skip type annotation"() {
+    // `number | string` is a single union type, so the scan continues past `|`
+    // (a type-continuation operator) and stops at the `=` initializer boundary.
+    let text = "number | string = x";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = skip_type_annotation_like(p);
+    if r.current_kind != KindEqualsToken { panic(400); };
+}
+
+@test "parser helper declarations"() {
+    let s1 = scanner_next_token(scanner_new(STR_PTR("class Foo {} tail"), STR_LEN("class Foo {} tail")));
+    let c = mkp(s1, scanner_token_kind(s1), 0, 0, 0, 0, 0);
+    let s2 = scanner_next_token(scanner_new(STR_PTR("interface Box {} tail"), STR_LEN("interface Box {} tail")));
+    let i = mkp(s2, scanner_token_kind(s2), 0, 0, 0, 0, 0);
+    let s3 = scanner_next_token(scanner_new(STR_PTR("type Pair = number; tail"), STR_LEN("type Pair = number; tail")));
+    let t = mkp(s3, scanner_token_kind(s3), 0, 0, 0, 0, 0);
+    let s4 = scanner_next_token(scanner_new(STR_PTR("enum Color {} tail"), STR_LEN("enum Color {} tail")));
+    let e = mkp(s4, scanner_token_kind(s4), 0, 0, 0, 0, 0);
+    if parse_class_decl(c).decls != 1 { panic(401); };
+    if parse_interface_decl(i).decls != 1 { panic(402); };
+    if parse_type_alias_decl(t).decls != 1 { panic(403); };
+    if parse_enum_decl(e).decls != 1 { panic(404); };
+}
+
+@test "parser helper module and import declarations"() {
+    let sm = scanner_next_token(scanner_new(STR_PTR("module A.B {} tail"), STR_LEN("module A.B {} tail")));
+    let m = mkp(sm, scanner_token_kind(sm), 0, 0, 0, 0, 0);
+    let si = scanner_next_token(scanner_new(STR_PTR("import Foo from \"x\"; tail"), STR_LEN("import Foo from \"x\"; tail")));
+    let im = mkp(si, scanner_token_kind(si), 0, 0, 0, 0, 0);
+    let su = scanner_next_token(scanner_new(STR_PTR("using engine::ecs; tail"), STR_LEN("using engine::ecs; tail")));
+    let us = mkp(su, scanner_token_kind(su), 0, 0, 0, 0, 0);
+    if parse_module_decl(m).decls != 1 { panic(405); };
+    if parse_import_decl(im).decls != 1 { panic(406); };
+    if parse_using_decl(us).decls != 1 { panic(407); };
+}
+
+@test "parser helper declare and export declarations"() {
+    let sd = scanner_next_token(scanner_new(STR_PTR("declare function foo(); tail"), STR_LEN("declare function foo(); tail")));
+    let dd = mkp(sd, scanner_token_kind(sd), 0, 0, 0, 0, 0);
+    let sa = scanner_next_token(scanner_new(STR_PTR("declare abstract class Base {} tail"), STR_LEN("declare abstract class Base {} tail")));
+    let da = mkp(sa, scanner_token_kind(sa), 0, 0, 0, 0, 0);
+    let se = scanner_next_token(scanner_new(STR_PTR("export class Foo {} tail"), STR_LEN("export class Foo {} tail")));
+    let de = mkp(se, scanner_token_kind(se), 0, 0, 0, 0, 0);
+    if parse_declare_decl(dd).decls != 1 { panic(408); };
+    if parse_abstract_class_decl(da).decls != 1 { panic(409); };
+    if parse_export_decl(de).decls != 1 { panic(410); };
+}
+
+@test "parser helper function declarations"() {
+    let sf = scanner_next_token(scanner_new(STR_PTR("function run() {} tail"), STR_LEN("function run() {} tail")));
+    let f = mkp(sf, scanner_token_kind(sf), 0, 0, 0, 0, 0);
+    let sa = scanner_next_token(scanner_new(STR_PTR("async function run() {} tail"), STR_LEN("async function run() {} tail")));
+    let a = mkp(sa, scanner_token_kind(sa), 0, 0, 0, 0, 0);
+    if parse_fn_decl(f).decls != 1 { panic(411); };
+    if parse_async_fn(a).decls != 1 { panic(412); };
+}
+
+@test "parser helper statements tail"() {
+    let sb = scanner_next_token(scanner_new(STR_PTR("break; tail"), STR_LEN("break; tail")));
+    let bc = mkp(sb, scanner_token_kind(sb), 0, 0, 0, 0, 0);
+    let sc = scanner_next_token(scanner_new(STR_PTR("continue; tail"), STR_LEN("continue; tail")));
+    let cc = mkp(sc, scanner_token_kind(sc), 0, 0, 0, 0, 0);
+    let sd = scanner_next_token(scanner_new(STR_PTR("debugger; tail"), STR_LEN("debugger; tail")));
+    let db = mkp(sd, scanner_token_kind(sd), 0, 0, 0, 0, 0);
+    let sw = scanner_next_token(scanner_new(STR_PTR("with (x) y; tail"), STR_LEN("with (x) y; tail")));
+    let wt = mkp(sw, scanner_token_kind(sw), 0, 0, 0, 0, 0);
+    let st = scanner_next_token(scanner_new(STR_PTR("throw x; tail"), STR_LEN("throw x; tail")));
+    let th = mkp(st, scanner_token_kind(st), 0, 0, 0, 0, 0);
+    if parse_break(bc).stmts != 1 { panic(413); };
+    if parse_continue(cc).stmts != 1 { panic(414); };
+    if parse_debugger(db).stmts != 1 { panic(415); };
+    if parse_with(wt).stmts < 2 { panic(416); };
+    if parse_throw(th).stmts != 1 { panic(417); };
+}
+
+@test "parser helper dotted module name"() {
+    let text = "A.B.C tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = skip_dotted_module_name(p);
+    if r.current_kind != KindIdentifier { panic(418); };
+}
+
+@test "parser helper declare fn decl"() {
+    let text = "declare function foo(): number; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_declare_fn_decl(p);
+    if r.decls != 1 { panic(419); };
+}
+
+@test "parser helper decorated class decl"() {
+    let text = "@sealed class Widget {} tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_decorated_class_decl(p);
+    if r.decls != 1 { panic(420); };
+}
+
+@test "parser helper var decl"() {
+    let text = "let value: number = 1; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_var_decl(p);
+    if r.decls != 1 { panic(421); };
+}
+
+@test "parser helper add expr stmt and error counters"() {
+    let text = "x tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let e = add_expr(p);
+    let st = add_stmt(p);
+    let er = add_err(p);
+    if e.exprs != 1 { panic(422); };
+    if st.stmts != 1 { panic(423); };
+    if er.errors != 1 { panic(424); };
+}
+
+@test "parser helper parse unary"() {
+    let text = "-x; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_unary(p);
+    if r.exprs < 1 { panic(388); };
+}
+
+@test "parser helper parse primary"() {
+    let text = "(x); tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_primary(p);
+    if r.exprs < 1 { panic(389); };
+}
+
+@test "parser helper parse postfix"() {
+    let text = "obj.prop; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_postfix(p);
+    if r.exprs < 1 { panic(390); };
+}
+
+@test "parser helper parse conditional"() {
+    let text = "a ? b : c; tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_conditional(p);
+    if r.exprs < 3 { panic(391); };
+}
+
+@test "parser helper parse args"() {
+    let text = "1, 2) tail";
+    let s = scanner_next_token(scanner_new(STR_PTR(text), STR_LEN(text)));
+    let p = mkp(s, scanner_token_kind(s), 0, 0, 0, 0, 0);
+    let r = parse_args(p);
+    if r.exprs < 2 { panic(392); };
+}
+
+@test "parser helper op prec"() {
+    if op_prec(KindPlusToken) <= 0 { panic(393); };
+    if is_binary_op(KindPlusToken) != true { panic(394); };
+    if is_binary_op(KindQuestionToken) != false { panic(395); };
+}
+
+// === testdata-driven regression coverage (real upstream fixtures) ===
+
+@test "parser testdata void return type with body"() {
+    let t = "function test(): void { console.log(1); }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(420); };
+}
+
+@test "parser testdata ambient function declaration"() {
+    let t = "export function foo();";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(421); };
+}
+
+@test "parser testdata asserts predicate return type"() {
+    let t = "function a(x: boolean): asserts x { }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(422); };
+}
+
+@test "parser testdata comma separated var"() {
+    let t = "var x, y, z;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(423); };
+}
+
+@test "parser testdata template literal"() {
+    let t = "const s = `property${index}`;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(424); };
+}
+
+@test "parser testdata module dot exports assignment"() {
+    let t = "module.exports = o;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(425); };
+}
+
+@test "parser testdata module bracket access"() {
+    let t = "if (module[name]) { }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(426); };
+}
+
+@test "parser testdata declare var object type"() {
+    let t = "declare var m: { exports: { [key: string]: any; }; };";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(427); };
+}
+
+@test "parser testdata export default literal"() {
+    let t = "export default 12;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(428); };
+}
+
+@test "parser testdata export const class expression"() {
+    let t = "export const _default = class {};";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(429); };
+}
+
+@test "parser testdata const enum declaration"() {
+    let t = "const enum Currency { Euro = 1, }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(430); };
+}
+
+@test "parser testdata interface method destructured optional param"() {
+    let t = "interface I { m({ x }?: { x: boolean }): void }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(431); };
+}
+
+@test "parser testdata constructor intersection return type"() {
+    let t = "declare const F: new() => Base & { c: string };";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(432); };
+}
+
+@test "parser testdata generic type argument with braces"() {
+    let t = "let x: Readonly<{ n: unknown }>[];";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(433); };
+}
+
+@test "parser testdata declare function const type param"() {
+    let t = "declare function foo<const T extends { a?: number }>(arg: T): T;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(434); };
+}
+
+@test "parser testdata object literal generic method"() {
+    let t = "const o = { id<T>(value: T) { return value; }, } as const;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(435); };
+}
+
+@test "parser testdata object shorthand default class"() {
+    let t = "({ x = class {} } = {});";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(436); };
+}
+
+@test "parser testdata object spread"() {
+    let t = "const o = { ...base, a: 1 };";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(437); };
+}
+
+@test "parser testdata class generic method"() {
+    let t = "class C<T> { method<U, R>(r: R) { return null as T; } }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(438); };
+}
+
+@test "parser testdata as type then binary op"() {
+    let t = "const x = 1 as number * 2;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(439); };
+}
+
+@test "parser testdata shift operator with as"() {
+    let t = "const x = 1 >> 1 as number;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(440); };
+}
+
+@test "parser testdata function expression asserts return type"() {
+    let t = "x.y = function f(v: string): asserts v is string { };";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(441); };
+}
+
+@test "parser testdata conditional type alias with index"() {
+    let t = "type Conv<T, U = T> = { 0: [T]; 1: number; }[U extends T ? 0 : 1];";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(442); };
+}
+
+@test "parser testdata member access keyword property"() {
+    let t = "exports.default = foo;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(443); };
+}
+
+@test "parser testdata union type annotation"() {
+    let t = "let v: number | string | boolean;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(444); };
+}
+
+@test "parser testdata jsx generic heritage clause"() {
+    let t = "class C extends React.Component<{}, {}> { render() { return null; } }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(445); };
+}
+
+@test "parser testdata jsx abstract generic heritage clause"() {
+    let t = "abstract class C extends Base<{ a: number }> { m() {} }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(446); };
+}
+
+@test "parser testdata jsx class expression generic heritage"() {
+    let t = "const C = class extends React.Component<{}, {}> { render() { return null; } };";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(447); };
+}
+
+@test "parser testdata jsx self closing with spread and attr"() {
+    let t = "const x = <Component {...spread} attr={value} />;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(448); };
+}
+
+@test "parser testdata jsx member tag self closing attr member value"() {
+    let t = "const x = <TabBar height={layout.footerHeight} />;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(449); };
+}
+
+@test "parser testdata jsx open close element export const"() {
+    let t = "class App {} export const a = <App></App>;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(450); };
+}
+
+@test "parser testdata type assertion cast number"() {
+    let t = "let x = <number>foo;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(451); };
+}
+
+@test "parser testdata type assertion cast member access"() {
+    let t = "let y = <Foo>bar.baz;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(452); };
+}
+
+@test "parser testdata type assertion cast const array"() {
+    let t = "const a = <const>[1, 2, 3];";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(453); };
+}
+
+@test "parser testdata type assertion cast does not break jsx"() {
+    let t = "const e = <div className=\"x\">hi</div>;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(454); };
+}
+
+@test "parser testdata type assertion cast string literal operand"() {
+    let t = "let s = <string>value;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(455); };
+}
+
+@test "parser testdata tsx mode attribute-less element is jsx"() {
+    let t = "const e = <div>hello</div>;";
+    let r = parse_tokens_tsx(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(456); };
+}
+
+@test "parser testdata tsx mode self-closing element"() {
+    let t = "const e = <Foo bar={1} />;";
+    let r = parse_tokens_tsx(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(457); };
+}
+
+@test "parser testdata ts mode angle cast still parses"() {
+    let t = "const n = <number>x;";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(458); };
+}

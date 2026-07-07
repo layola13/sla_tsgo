@@ -1,0 +1,61 @@
+@import "../members/diagnostics/src/diagnostics.sla"
+
+@test "diagnostic is error"() {
+    let d = diagnostic_new(DIAG_CODE_UNEXPECTED_TOKEN, DIAG_ERROR, 0, 10, 0);
+    if diagnostic_is_error(d) != true { panic(1); };
+    if diagnostic_is_warning(d) != false { panic(2); };
+}
+
+@test "diagnostic is warning"() {
+    let d = diagnostic_new(9999, DIAG_WARNING, 0, 10, 0);
+    if diagnostic_is_warning(d) != true { panic(3); };
+}
+
+@test "empty collection"() {
+    let col = diagnostic_collection_empty();
+    if col.error_count != 0 { panic(10); };
+    if col.warning_count != 0 { panic(11); };
+    if col.total_count != 0 { panic(12); };
+    if diagnostic_collection_has_errors(col) != false { panic(13); };
+}
+
+@test "add error to collection"() {
+    let col = diagnostic_collection_empty();
+    let col2 = diagnostic_collection_add_error(col);
+    if col2.error_count != 1 { panic(20); };
+    if col2.total_count != 1 { panic(21); };
+    if diagnostic_collection_has_errors(col2) != true { panic(22); };
+}
+
+@test "add warning to collection"() {
+    let col = diagnostic_collection_empty();
+    let col2 = diagnostic_collection_add_warning(col);
+    if col2.warning_count != 1 { panic(30); };
+    if col2.total_count != 1 { panic(31); };
+    if diagnostic_collection_has_errors(col2) != false { panic(32); };
+}
+
+@test "merge collections"() {
+    let a = diagnostic_collection_add_error(diagnostic_collection_empty());
+    let b = diagnostic_collection_add_warning(diagnostic_collection_empty());
+    let c = diagnostic_collection_merge(a, b);
+    if c.error_count != 1 { panic(40); };
+    if c.warning_count != 1 { panic(41); };
+    if c.total_count != 2 { panic(42); };
+}
+
+@test "diagnostic from parse errors"() {
+    let col = diagnostic_from_parse_error(3);
+    if col.error_count != 3 { panic(50); };
+    if col.total_count != 3 { panic(51); };
+}
+
+@test "diagnostic from zero parse errors"() {
+    let col = diagnostic_from_parse_error(0);
+    if col.error_count != 0 { panic(55); };
+}
+
+@test "category for code"() {
+    if diagnostic_category_for_code(DIAG_CODE_UNTERMINATED_STRING) != DIAG_ERROR { panic(60); };
+    if diagnostic_category_for_code(DIAG_CODE_MODULE_NOT_FOUND) != DIAG_ERROR { panic(61); };
+}

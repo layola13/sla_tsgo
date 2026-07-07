@@ -1,0 +1,86 @@
+@import "../members/documentsymbols/src/documentsymbols.sla"
+@import "sa_std/string.sa"
+
+@test "document symbols none helper"() {
+    let r = document_symbols_none(7);
+    if r.status != 7 { panic(1); };
+    if r.symbol_count != 0 { panic(2); };
+    if r.root_kind != SYMBOL_KIND_NONE { panic(3); };
+}
+
+@test "document symbol kind for class"() {
+    if document_symbol_kind_for_node(KindClassDeclaration) != SYMBOL_KIND_CLASS { panic(10); };
+    if document_symbol_kind_for_node(KindInterfaceDeclaration) != SYMBOL_KIND_INTERFACE { panic(11); };
+    if document_symbol_kind_for_node(KindEnumDeclaration) != SYMBOL_KIND_ENUM { panic(12); };
+    if document_symbol_kind_for_node(KindFunctionDeclaration) != SYMBOL_KIND_FUNCTION { panic(13); };
+    if document_symbol_kind_for_node(KindModuleDeclaration) != SYMBOL_KIND_MODULE { panic(14); };
+}
+
+@test "document symbol kind fallback none"() {
+    if document_symbol_kind_for_node(KindIdentifier) != SYMBOL_KIND_NONE { panic(20); };
+}
+
+@test "document symbol protocol kind follows upstream defaults"() {
+    if document_symbol_protocol_kind_for_node(KindSourceFile) != SYMBOL_KIND_FILE { panic(21); };
+    if document_symbol_protocol_kind_for_node(KindModuleDeclaration) != SYMBOL_KIND_NAMESPACE { panic(22); };
+    if document_symbol_protocol_kind_for_node(KindTypeAliasDeclaration) != SYMBOL_KIND_CLASS { panic(23); };
+    if document_symbol_protocol_kind_for_node(KindParameter) != SYMBOL_KIND_VARIABLE { panic(24); };
+    if document_symbol_protocol_kind_for_node(KindArrowFunction) != SYMBOL_KIND_FUNCTION { panic(25); };
+    if document_symbol_protocol_kind_for_node(KindPropertyAssignment) != SYMBOL_KIND_PROPERTY { panic(26); };
+    if document_symbol_protocol_kind_for_node(KindIdentifier) != SYMBOL_KIND_VARIABLE { panic(27); };
+}
+
+@test "document symbol container classification"() {
+    if document_symbol_is_container(KindClassDeclaration) != true { panic(30); };
+    if document_symbol_is_container(KindModuleDeclaration) != true { panic(31); };
+    if document_symbol_is_container(KindVariableStatement) != false { panic(32); };
+}
+
+@test "document symbols for file"() {
+    let text = "class C { } function f() { }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = document_symbols_for_file(parse);
+    if r.status != 0 { panic(40); };
+    if r.symbol_count < 1 { panic(41); };
+    if r.depth < 1 { panic(42); };
+    if r.root_kind != SYMBOL_KIND_FILE { panic(43); };
+}
+
+@test "document symbol protocol summary direct"() {
+    let text = "class C { m() { return 1; } }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let flat = document_symbol_protocol_summary(parse, false);
+    if flat.status != 0 { panic(90); };
+    if flat.response_kind != DOCUMENT_SYMBOL_RESPONSE_FLAT { panic(91); };
+    if flat.item_count <= 0 { panic(92); };
+    if flat.flat_item_count != flat.item_count { panic(93); };
+    if flat.hierarchical_item_count != 0 { panic(94); };
+    if flat.container_name_count > flat.item_count { panic(95); };
+    let hierarchical = document_symbol_protocol_summary(parse, true);
+    if hierarchical.status != 0 { panic(96); };
+    if hierarchical.response_kind != DOCUMENT_SYMBOL_RESPONSE_HIERARCHICAL { panic(97); };
+    if hierarchical.item_count != flat.item_count { panic(98); };
+    if hierarchical.hierarchical_item_count != hierarchical.item_count { panic(99); };
+    if hierarchical.flat_item_count != 0 { panic(100); };
+}
+
+@test "document symbols empty file none"() {
+    let parse = parse_tokens("", 0);
+    let r = document_symbols_for_file(parse);
+    if r.status == 0 { panic(50); };
+    if r.symbol_count != 0 { panic(51); };
+}
+
+@test "document symbols at position"() {
+    let text = "class C { } function f() { }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = document_symbols_at_position(parse, 1);
+    if r.status != 0 { panic(60); };
+    if r.root_kind == SYMBOL_KIND_NONE { panic(61); };
+}
+
+@test "document symbols at invalid position"() {
+    let parse = parse_tokens("", 0);
+    let r = document_symbols_at_position(parse, -1);
+    if r.status == 0 { panic(70); };
+}

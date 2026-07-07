@@ -1,0 +1,88 @@
+// Hover summaries. Ported from tsgo/internal/ls/hover.go and
+// internal/lsp/server.go.
+//
+// Upstream returns Hover with quick-info text, optional documentation, a range,
+// preferred markup kind, and an experimental verbosity flag. The current SLA
+// parser exposes counters rather than retained nodes/checker symbols, so this
+// module preserves protocol shape and capability-sensitive counts.
+
+@import "../../ast/src/parser.sla"
+
+const HOVER_OK: int = 0;
+const HOVER_NO_SOURCE: int = 1;
+const HOVER_NO_POSITION: int = 2;
+
+const HOVER_MARKUP_NONE: int = 0;
+const HOVER_MARKUP_PLAINTEXT: int = 1;
+const HOVER_MARKUP_MARKDOWN: int = 2;
+
+const HOVER_CONTENT_FORMAT_COUNT: int = 2;
+const HOVER_DEFAULT_MAX_LENGTH: int = 500;
+
+struct HoverResult {
+    status: int,
+    hover_count: int,
+    contents_kind: int,
+    quick_info_count: int,
+    documentation_count: int,
+    range_count: int,
+    can_increase_verbosity: int,
+    truncated_count: int,
+    verbosity_level: int,
+    content_format_count: int,
+}
+
+fn hover_none(status: int) -> HoverResult {
+    return HoverResult { status: status, hover_count: 0, contents_kind: HOVER_MARKUP_NONE, quick_info_count: 0, documentation_count: 0, range_count: 0, can_increase_verbosity: 0, truncated_count: 0, verbosity_level: 0, content_format_count: 0 };
+}
+
+fn hover_content_kind(markdown_support: bool) -> int {
+    if markdown_support == true { return HOVER_MARKUP_MARKDOWN; };
+    return HOVER_MARKUP_PLAINTEXT;
+}
+
+fn hover_can_search(parse: ParseResult, position: int) -> bool {
+    if parse.node_count <= 0 { return false; };
+    if position < 0 { return false; };
+    if position > parse.node_count { return false; };
+    return true;
+}
+
+fn hover_quick_info_count(parse: ParseResult) -> int {
+    if parse.declaration_count > 0 { return parse.declaration_count; };
+    if parse.expression_count > 0 { return 1; };
+    if parse.statement_count > 0 { return 1; };
+    return 0;
+}
+
+fn hover_documentation_count(parse: ParseResult, documentation_support: bool) -> int {
+    if documentation_support != true { return 0; };
+    if parse.declaration_count > 0 { return 1; };
+    return 0;
+}
+
+fn hover_effective_max_length(maximum_hover_length: int) -> int {
+    if maximum_hover_length <= 0 { return HOVER_DEFAULT_MAX_LENGTH; };
+    return maximum_hover_length;
+}
+
+fn hover_items(parse: ParseResult, position: int, markdown_support: bool, documentation_support: bool, hover_verbosity_level_support: bool, verbosity_level: int, maximum_hover_length: int) -> HoverResult {
+    if parse.node_count <= 0 { return hover_none(HOVER_NO_SOURCE); };
+    if hover_can_search(parse, position) != true { return hover_none(HOVER_NO_POSITION); };
+    let quick = hover_quick_info_count(parse);
+    if quick <= 0 { return hover_none(HOVER_NO_POSITION); };
+    let docs = hover_documentation_count(parse, documentation_support);
+    let max_len = hover_effective_max_length(maximum_hover_length);
+    let estimated_length = quick * 24 + docs * 80;
+    let truncated = 0;
+    if estimated_length > max_len { truncated = 1; };
+    let can_increase = 0;
+    if hover_verbosity_level_support == true {
+        if verbosity_level <= 0 {
+            if truncated == 0 {
+                if parse.declaration_count + parse.expression_count > 1 { can_increase = 1; };
+            };
+        };
+    };
+    return HoverResult { status: HOVER_OK, hover_count: 1, contents_kind: hover_content_kind(markdown_support), quick_info_count: quick, documentation_count: docs, range_count: 1, can_increase_verbosity: can_increase, truncated_count: truncated, verbosity_level: verbosity_level, content_format_count: HOVER_CONTENT_FORMAT_COUNT };
+}

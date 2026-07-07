@@ -1,0 +1,52 @@
+@import "../members/tspath/src/path.sla"
+
+@test "directory separator checks"() {
+    if is_any_directory_separator(47) != true { panic(1); };
+    if is_any_directory_separator(92) != true { panic(2); };
+    if is_any_directory_separator(65) != false { panic(3); };
+}
+
+@test "trailing directory separator"() {
+    let p = "/tmp/";
+    if path_has_trailing_directory_separator(STR_PTR(p), STR_LEN(p)) != true { panic(10); };
+    let p2 = "/tmp/file.ts";
+    if path_has_trailing_directory_separator(STR_PTR(p2), STR_LEN(p2)) != false { panic(11); };
+}
+
+@test "dynamic file name"() {
+    let p = "^/untitled/file.ts";
+    if path_is_dynamic_file_name(STR_PTR(p), STR_LEN(p)) != true { panic(20); };
+    let p2 = "/tmp/file.ts";
+    if path_is_dynamic_file_name(STR_PTR(p2), STR_LEN(p2)) != false { panic(21); };
+}
+
+@test "absolute path"() {
+    let p = "/tmp/file.ts";
+    if path_is_absolute(STR_PTR(p), STR_LEN(p)) != true { panic(30); };
+    let p2 = "src/file.ts";
+    if path_is_absolute(STR_PTR(p2), STR_LEN(p2)) != false { panic(31); };
+}
+
+@test "extension kind"() {
+    if path_extension_kind(".ts") != 1 { panic(40); };
+    if path_extension_kind(".tsx") != 2 { panic(41); };
+    if path_extension_kind(".js") != 3 { panic(42); };
+    if path_extension_kind(".json") != 6 { panic(43); };
+}
+
+@test "extension groups"() {
+    if path_is_ts_like_extension(1) != true { panic(50); };
+    if path_is_ts_like_extension(3) != false { panic(51); };
+    if path_is_js_like_extension(3) != true { panic(52); };
+    if path_is_js_like_extension(1) != false { panic(53); };
+}
+
+@test "tspath helpers"() {
+    if path_is_absolute(STR_PTR("C:/tmp/file.ts"), STR_LEN("C:/tmp/file.ts")) != true { panic(60); };
+    if path_is_absolute(STR_PTR("C:/"), STR_LEN("C:/")) != true { panic(61); };
+    if path_extension_kind(".d.ts") != 5 { panic(62); };
+    if path_extension_kind(".jsx") != 4 { panic(63); };
+    if path_is_ts_like_extension(5) != true { panic(64); };
+    if path_is_js_like_extension(4) != true { panic(65); };
+    if is_any_directory_separator(47) != true { panic(66); };
+}

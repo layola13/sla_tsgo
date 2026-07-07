@@ -1,0 +1,40 @@
+@import "../members/lsutil/src/lsutil.sla"
+
+@test "default format settings"() {
+    let s = lsutil_default_format_settings();
+    if s.indent_size != 4 { panic(1); };
+    if s.tab_size != 4 { panic(2); };
+    if s.convert_tabs_to_spaces != true { panic(3); };
+    if s.indent_style != INDENT_STYLE_SMART { panic(4); };
+}
+
+@test "format from lsp"() {
+    let s = lsutil_format_from_lsp(2, false);
+    if s.indent_size != 2 { panic(10); };
+    if s.tab_size != 2 { panic(11); };
+    if s.convert_tabs_to_spaces != false { panic(12); };
+}
+
+@test "semicolon insert preference"() {
+    let s = FormatCodeSettings { base_indent_size: 0, indent_size: 4, tab_size: 4, convert_tabs_to_spaces: true, indent_style: INDENT_STYLE_SMART, semicolons: SEMICOLON_INSERT, trim_trailing_whitespace: true };
+    if lsutil_should_insert_semicolon(s) != true { panic(20); };
+}
+
+@test "default user preferences"() {
+    let p = lsutil_default_user_preferences();
+    if p.include_package_json_auto_imports != true { panic(30); };
+    if p.include_completions_for_module_exports != true { panic(31); };
+}
+
+@test "lsutil helpers"() {
+    let f = lsutil_format_from_lsp(8, true);
+    let s = FormatCodeSettings { base_indent_size: 1, indent_size: 2, tab_size: 2, convert_tabs_to_spaces: false, indent_style: INDENT_STYLE_BLOCK, semicolons: SEMICOLON_INSERT, trim_trailing_whitespace: false };
+    if f.indent_size != 8 { panic(40); };
+    if f.convert_tabs_to_spaces != true { panic(41); };
+    if lsutil_should_insert_semicolon(s) != true { panic(42); };
+}
+
+@test "lsutil helper false branch"() {
+    let s = FormatCodeSettings { base_indent_size: 0, indent_size: 4, tab_size: 4, convert_tabs_to_spaces: true, indent_style: INDENT_STYLE_SMART, semicolons: SEMICOLON_IGNORE, trim_trailing_whitespace: true };
+    if lsutil_should_insert_semicolon(s) != false { panic(43); };
+}

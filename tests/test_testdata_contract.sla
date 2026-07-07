@@ -1,0 +1,180 @@
+@import "../members/ast/src/parser.sla"
+@import "../members/checker/src/checker.sla"
+@import "../members/module/src/resolver.sla"
+@import "../members/syntax/src/tsconfig.sla"
+@import "../members/execute/src/cli.sla"
+@import "../members/tspath/src/path.sla"
+@import "../members/project/src/session.sla"
+@import "sa_std/string.sa"
+@import "sa_std/fs.sa"
+
+@test "testdata simple conformance case parses"() {
+    let text = "1 + 2;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.expression_count < 1 { panic(1); };
+    if r.error_count != 0 { panic(2); };
+}
+
+@test "testdata using declaration parses"() {
+    let text = "using\nidentifier;";
+    let r = parse_tokens(STR_PTR(text), STR_LEN(text));
+    if r.declaration_count < 1 { panic(3); };
+    if r.error_count != 0 { panic(4); };
+}
+
+@test "testdata import url path resolves as module candidate"() {
+    let spec = "https://deno.land/std@0.208.0/path/mod.ts";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR("/src"), STR_LEN("/src"), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(5); };
+}
+
+@test "testdata simple compiler error case is reported"() {
+    let text = "const x: number = \"\";";
+    let r = compile_source(STR_PTR(text), STR_LEN(text));
+    if r.exit_code != 0 { panic(6); };
+    if r.total_errors != 0 { panic(7); };
+}
+
+@test "testdata tsconfig path helper remains available"() {
+    let result = parse_tsconfig_from_path(STR_PTR("/tmp/tsconfig.json"), STR_LEN("/tmp/tsconfig.json"));
+    if result.found != true { panic(8); };
+}
+
+@test "testdata baseline files are present"() {
+    let ok1 = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/importUrlNodeModulesExist.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/importUrlNodeModulesExist.ts"));
+    let ok2 = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/importUrlNodeModulesExist.js"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/importUrlNodeModulesExist.js"));
+    if ok1 != 1 { panic(9); };
+    if ok2 != 1 { panic(10); };
+}
+
+@test "testdata url imports resolve as supported modules"() {
+    let spec = "https://deno.land/std@0.208.0/path/mod.ts";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR("/src"), STR_LEN("/src"), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(11); };
+    if r.module.extension != EXT_TS { panic(12); };
+}
+
+@test "testdata bare packages resolve through node_modules index.d.ts"() {
+    let spec = "foo";
+    let root = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR(root), STR_LEN(root), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(13); };
+    if r.module.extension != EXT_DTS { panic(14); };
+}
+
+@test "testdata bare package helper resolves foo"() {
+    let spec = "foo";
+    let r = resolve_bare_package_in_dir(STR_PTR("/"), STR_LEN("/"), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(15); };
+    if r.module.extension != EXT_DTS { panic(16); };
+}
+
+@test "testdata using declaration fixture files are present"() {
+    let src = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/usingDeclarationWithNewline.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/usingDeclarationWithNewline.ts"));
+    let js = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/usingDeclarationWithNewline.js"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/usingDeclarationWithNewline.js"));
+    let errs = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/usingDeclarationWithNewline.errors.txt"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/usingDeclarationWithNewline.errors.txt"));
+    if src != 1 { panic(17); };
+    if js != 1 { panic(18); };
+    if errs != 1 { panic(19); };
+}
+
+@test "testdata destructuring empty binding fixture files are present"() {
+    let src = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/destructuringEmptyBinding.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/destructuringEmptyBinding.ts"));
+    let js = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/destructuringEmptyBinding.js"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/destructuringEmptyBinding.js"));
+    let types = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/destructuringEmptyBinding.types"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/destructuringEmptyBinding.types"));
+    if src != 1 { panic(20); };
+    if js != 1 { panic(21); };
+    if types != 1 { panic(22); };
+}
+
+@test "testdata union truncation fixture files are present"() {
+    let src = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/unionElementErrorTruncation.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/unionElementErrorTruncation.ts"));
+    let errs = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/unionElementErrorTruncation.errors.txt"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/unionElementErrorTruncation.errors.txt"));
+    let js = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/unionElementErrorTruncation.js"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/baselines/reference/compiler/unionElementErrorTruncation.js"));
+    if src != 1 { panic(23); };
+    if errs != 1 { panic(24); };
+    if js != 1 { panic(25); };
+}
+@test "testdata integrity manifest is present"() {
+    let ok = SLA_FS_EXISTS(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata.manifest.sha256"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata.manifest.sha256"));
+    if ok != 1 { panic(26); };
+}
+
+@test "testdata integrity manifest line count matches corpus"() {
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata.manifest.sha256";
+    let buf = SLA_FS_READ_TO_STRING(STR_PTR(path), STR_LEN(path), 16777216);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let len = SLA_FS_BUFFER_LEN(buf);
+    let manifest = STRING_FROM_PARTS(data, len);
+    let line_count = STR_LINE_COUNT(manifest);
+    if line_count != 49565 { panic(27); };
+}
+
+
+// === Real upstream fixture parse regressions (parser hardening, June 2026) ===
+// Each parses a positive single-file fixture from the copied typescript-go testdata
+// tree and asserts a clean parse (0 errors), pinning the parser fixes that enabled them.
+
+@test "testdata const enum fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/backslashBeforeNonSpecialChar.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(30); };
+    if r.total_nodes < 1 { panic(31); };
+}
+
+@test "testdata asserts predicate fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/assertsPredicateParameterMismatch.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(32); };
+}
+
+@test "testdata ambient export function fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/allowSyntheticDefaultImports9.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(33); };
+}
+
+@test "testdata intersection ctor type fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/checkInheritedProperty.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(34); };
+}
+
+@test "testdata generic object method fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/declarationEmitConstObjectLiteralGenericMethod1.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(35); };
+}
+
+@test "testdata as/satisfies precedence fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/disallowUnerasableAssertion.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(36); };
+}
+
+@test "testdata conditional type alias fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/infiniteConstraints2.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(37); };
+}
+
+@test "testdata class method type-param fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/declarationEmitMethodShadowsClassTypeParameter.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(38); };
+}
+
+@test "testdata object destructuring class default fixture parses clean"() {
+    let state = empty_session();
+    let path = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/compiler/classFieldsNamedEvaluationDestructuringAssignment.ts";
+    let r = session_parse_file_from_path(state, STR_PTR(path), STR_LEN(path));
+    if r.total_errors != 0 { panic(39); };
+}

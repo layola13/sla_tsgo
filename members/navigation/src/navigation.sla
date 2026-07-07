@@ -1,0 +1,114 @@
+// Navigation/search summaries. Ported from tsgo internal LS entry points for
+// definitions, type/source definitions, implementations, references, and
+// workspace symbols at the current parse-summary granularity.
+
+@import "../../ast/src/parser.sla"
+@import "../../documentsymbols/src/documentsymbols.sla"
+
+const NAV_OK: int = 0;
+const NAV_NO_SOURCE: int = 1;
+const NAV_NO_POSITION: int = 2;
+
+const NAV_KIND_NONE: int = 0;
+const NAV_KIND_DEFINITION: int = 1;
+const NAV_KIND_REFERENCES: int = 2;
+const NAV_KIND_WORKSPACE_SYMBOL: int = 3;
+const NAV_KIND_TYPE_DEFINITION: int = 4;
+const NAV_KIND_IMPLEMENTATION: int = 5;
+const NAV_KIND_SOURCE_DEFINITION: int = 6;
+const NAV_KIND_VS_REFERENCES: int = 7;
+
+struct NavigationResult {
+    status: int,
+    result_count: int,
+    file_count: int,
+    navigation_kind: int,
+    symbol_kind: int,
+    link_count: int,
+}
+
+fn navigation_none(status: int) -> NavigationResult {
+    return NavigationResult { status: status, result_count: 0, file_count: 0, navigation_kind: NAV_KIND_NONE, symbol_kind: SYMBOL_KIND_NONE, link_count: 0 };
+}
+
+fn navigation_can_search(parse: ParseResult, position: int) -> bool {
+    if parse.node_count <= 0 { return false; };
+    if position < 0 { return false; };
+    return true;
+}
+
+fn navigation_link_count(result_count: int, link_support: bool) -> int {
+    if link_support != true { return 0; };
+    if result_count < 0 { return 0; };
+    return result_count;
+}
+
+fn navigation_definition_at_position(parse: ParseResult, position: int) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    if navigation_can_search(parse, position) != true { return navigation_none(NAV_NO_POSITION); };
+    let count = parse.declaration_count;
+    if count <= 0 { count = 1; };
+    return NavigationResult { status: NAV_OK, result_count: count, file_count: 1, navigation_kind: NAV_KIND_DEFINITION, symbol_kind: SYMBOL_KIND_FUNCTION, link_count: 0 };
+}
+
+fn navigation_definition_at_position_with_links(parse: ParseResult, position: int, link_support: bool) -> NavigationResult {
+    let nav = navigation_definition_at_position(parse, position);
+    if nav.status != NAV_OK { return nav; };
+    return NavigationResult { status: nav.status, result_count: nav.result_count, file_count: nav.file_count, navigation_kind: nav.navigation_kind, symbol_kind: nav.symbol_kind, link_count: navigation_link_count(nav.result_count, link_support) };
+}
+
+fn navigation_type_definition_at_position(parse: ParseResult, position: int, link_support: bool) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    if navigation_can_search(parse, position) != true { return navigation_none(NAV_NO_POSITION); };
+    let count = parse.declaration_count;
+    if count <= 0 { count = 1; };
+    return NavigationResult { status: NAV_OK, result_count: count, file_count: 1, navigation_kind: NAV_KIND_TYPE_DEFINITION, symbol_kind: SYMBOL_KIND_CLASS, link_count: navigation_link_count(count, link_support) };
+}
+
+fn navigation_source_definition_at_position(parse: ParseResult, position: int, link_support: bool) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    if navigation_can_search(parse, position) != true { return navigation_none(NAV_NO_POSITION); };
+    let count = parse.declaration_count;
+    if count <= 0 { count = 1; };
+    return NavigationResult { status: NAV_OK, result_count: count, file_count: 1, navigation_kind: NAV_KIND_SOURCE_DEFINITION, symbol_kind: SYMBOL_KIND_FILE, link_count: navigation_link_count(count, link_support) };
+}
+
+fn navigation_implementation_at_position(parse: ParseResult, position: int, file_count: int, link_support: bool) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    if navigation_can_search(parse, position) != true { return navigation_none(NAV_NO_POSITION); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    let count = parse.expression_count + parse.declaration_count;
+    if count <= 0 { count = files; };
+    return NavigationResult { status: NAV_OK, result_count: count, file_count: files, navigation_kind: NAV_KIND_IMPLEMENTATION, symbol_kind: SYMBOL_KIND_CLASS, link_count: navigation_link_count(count, link_support) };
+}
+
+fn navigation_references_at_position(parse: ParseResult, position: int, include_declaration: bool) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    if navigation_can_search(parse, position) != true { return navigation_none(NAV_NO_POSITION); };
+    let count = parse.declaration_count + parse.expression_count;
+    if include_declaration != true { count = count - parse.declaration_count; };
+    if count <= 0 { count = 1; };
+    return NavigationResult { status: NAV_OK, result_count: count, file_count: 1, navigation_kind: NAV_KIND_REFERENCES, symbol_kind: SYMBOL_KIND_VARIABLE, link_count: 0 };
+}
+
+fn navigation_vs_references_at_position(parse: ParseResult, position: int, file_count: int) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    if navigation_can_search(parse, position) != true { return navigation_none(NAV_NO_POSITION); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    let reference_count = parse.expression_count;
+    if reference_count <= 0 { reference_count = files; };
+    let definition_count = parse.declaration_count;
+    if definition_count <= 0 { definition_count = 1; };
+    return NavigationResult { status: NAV_OK, result_count: definition_count + reference_count, file_count: files, navigation_kind: NAV_KIND_VS_REFERENCES, symbol_kind: SYMBOL_KIND_VARIABLE, link_count: definition_count };
+}
+
+fn navigation_workspace_symbols(parse: ParseResult, file_count: int) -> NavigationResult {
+    if parse.node_count <= 0 { return navigation_none(NAV_NO_SOURCE); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    let count = parse.declaration_count * files;
+    if count <= 0 { count = files; };
+    return NavigationResult { status: NAV_OK, result_count: count, file_count: files, navigation_kind: NAV_KIND_WORKSPACE_SYMBOL, symbol_kind: SYMBOL_KIND_MODULE, link_count: 0 };
+}

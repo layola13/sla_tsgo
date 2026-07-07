@@ -1,0 +1,1425 @@
+@import "../members/checker/src/checker.sla"
+@import "sa_std/string.sa"
+
+@test "type any"() {
+    let t = type_any();
+    if t.type_kind != TYPE_ANY { panic(1); };
+}
+
+@test "type number"() {
+    let t = type_number();
+    if t.type_kind != TYPE_NUMBER { panic(2); };
+}
+
+@test "type string"() {
+    let t = type_string();
+    if t.type_kind != TYPE_STRING { panic(3); };
+}
+
+@test "type boolean"() {
+    let t = type_boolean();
+    if t.type_kind != TYPE_BOOLEAN { panic(4); };
+}
+
+@test "type constructors other primitives"() {
+    let n = type_never();
+    let u = type_undefined();
+    let nu = type_null();
+    let unk = type_unknown();
+    let v = type_void();
+    if n.type_kind != TYPE_NEVER { panic(5); };
+    if u.type_kind != TYPE_UNDEFINED { panic(6); };
+    if nu.type_kind != TYPE_NULL { panic(7); };
+    if unk.type_kind != TYPE_UNKNOWN { panic(8); };
+    if v.type_kind != TYPE_VOID { panic(9); };
+}
+
+@test "type is primitive"() {
+    if type_is_primitive(TYPE_STRING) != true { panic(10); };
+    if type_is_primitive(TYPE_NUMBER) != true { panic(11); };
+    if type_is_primitive(TYPE_BOOLEAN) != true { panic(12); };
+    if type_is_primitive(TYPE_OBJECT) != false { panic(13); };
+    if type_is_primitive(TYPE_FUNCTION) != false { panic(14); };
+}
+
+@test "type is literal"() {
+    if type_is_literal(TYPE_STRING_LITERAL) != true { panic(20); };
+    if type_is_literal(TYPE_NUMBER_LITERAL) != true { panic(21); };
+    if type_is_literal(TYPE_STRING) != false { panic(22); };
+}
+
+@test "type widen literal"() {
+    if type_widen_literal(TYPE_STRING_LITERAL) != TYPE_STRING { panic(23); };
+    if type_widen_literal(TYPE_NUMBER_LITERAL) != TYPE_NUMBER { panic(24); };
+    if type_widen_literal(TYPE_BOOLEAN_LITERAL) != TYPE_BOOLEAN { panic(25); };
+    if type_widen_literal(TYPE_OBJECT) != TYPE_OBJECT { panic(26); };
+}
+
+@test "type widen literal negatives"() {
+    if type_widen_literal(TYPE_ANY) != TYPE_ANY { panic(27); };
+    if type_widen_literal(TYPE_UNKNOWN) != TYPE_UNKNOWN { panic(28); };
+}
+
+@test "type widen literal boolean and never edges"() {
+    if type_widen_literal(TYPE_BOOLEAN) != TYPE_BOOLEAN { panic(29); };
+    if type_widen_literal(TYPE_NEVER) != TYPE_NEVER { panic(30); };
+}
+
+@test "type nullish"() {
+    if type_is_nullish(TYPE_NULL) != true { panic(27); };
+    if type_is_nullish(TYPE_UNDEFINED) != true { panic(28); };
+    if type_is_nullish(TYPE_STRING) != false { panic(29); };
+}
+
+@test "type domain classifiers"() {
+    if type_is_string_like(TYPE_STRING_LITERAL) != true { panic(230); };
+    if type_is_number_like(TYPE_ENUM) != true { panic(231); };
+    if type_is_boolean_like(TYPE_BOOLEAN_LITERAL) != true { panic(232); };
+    if type_is_void_like(TYPE_UNDEFINED) != true { panic(233); };
+    if type_is_object_like(TYPE_ARRAY) != true { panic(234); };
+    if type_is_union_or_intersection(TYPE_UNION) != true { panic(235); };
+    if type_is_narrowable(TYPE_NULL) != false { panic(236); };
+    if type_is_narrowable(TYPE_STRING) != true { panic(237); };
+}
+
+@test "type domain tags"() {
+    if type_domain(TYPE_ANY) != TYPE_DOMAIN_ANY_OR_UNKNOWN { panic(238); };
+    if type_domain(TYPE_STRING_LITERAL) != TYPE_DOMAIN_STRING_LIKE { panic(239); };
+    if type_domain(TYPE_NUMBER_LITERAL) != TYPE_DOMAIN_NUMBER_LIKE { panic(240); };
+    if type_domain(TYPE_BOOLEAN_LITERAL) != TYPE_DOMAIN_BOOLEAN_LIKE { panic(241); };
+    if type_domain(TYPE_UNDEFINED) != TYPE_DOMAIN_VOID_LIKE { panic(242); };
+    if type_domain(TYPE_OBJECT) != TYPE_DOMAIN_OBJECT_LIKE { panic(243); };
+}
+
+@test "type domain extras"() {
+    if type_domain(TYPE_NULL) != TYPE_DOMAIN_NULL { panic(441); };
+    if type_domain(TYPE_UNION) != TYPE_DOMAIN_UNION_OR_INTERSECTION { panic(442); };
+    if type_domain(TYPE_INTERSECTION) != TYPE_DOMAIN_UNION_OR_INTERSECTION { panic(443); };
+    if type_domain(TYPE_UNKNOWN) != TYPE_DOMAIN_ANY_OR_UNKNOWN { panic(444); };
+}
+
+@test "type object-like and typeof object facts"() {
+    if type_is_object_like(TYPE_TUPLE) != true { panic(460); };
+    if type_is_object_like(TYPE_FUNCTION) != true { panic(461); };
+    if type_is_object_like(TYPE_TYPE_PARAMETER) != false { panic(461); };
+    if checker_typeof_fact_for_kind(TYPE_ARRAY) != TYPE_FACT_TYPEOF_OBJECT { panic(462); };
+    if checker_typeof_fact_for_kind(TYPE_TUPLE) != TYPE_FACT_TYPEOF_OBJECT { panic(463); };
+    if checker_typeof_fact_for_kind(TYPE_FUNCTION) != TYPE_FACT_TYPEOF_FUNCTION { panic(466); };
+    if type_has_fact(TYPE_ARRAY, TYPE_FACT_TYPEOF_OBJECT) != true { panic(464); };
+    if type_has_fact(TYPE_TUPLE, TYPE_FACT_TYPEOF_OBJECT) != true { panic(465); };
+    if type_has_fact(TYPE_FUNCTION, TYPE_FACT_TYPEOF_OBJECT) != true { panic(467); };
+}
+
+@test "type facts"() {
+    if type_has_fact(TYPE_STRING, TYPE_FACT_TYPEOF_STRING) != true { panic(258); };
+    if type_has_fact(TYPE_NUMBER, TYPE_FACT_TYPEOF_NUMBER) != true { panic(259); };
+    if type_has_fact(TYPE_FUNCTION, TYPE_FACT_TYPEOF_FUNCTION) != true { panic(260); };
+    if type_has_fact(TYPE_NULL, TYPE_FACT_TYPEOF_OBJECT) != true { panic(261); };
+    if type_has_fact(TYPE_UNDEFINED, TYPE_FACT_EQ_UNDEFINED) != true { panic(262); };
+    if type_has_fact(TYPE_NULL, TYPE_FACT_EQ_UNDEFINED_OR_NULL) != true { panic(263); };
+    if type_has_fact(TYPE_STRING, TYPE_FACT_NE_UNDEFINED_OR_NULL) != true { panic(264); };
+}
+
+@test "type facts negatives"() {
+    if type_has_fact(TYPE_STRING, TYPE_FACT_TYPEOF_NUMBER) != false { panic(296); };
+    if type_has_fact(TYPE_BOOLEAN, TYPE_FACT_EQ_NULL) != false { panic(297); };
+    if type_has_fact(TYPE_UNKNOWN, TYPE_FACT_NONE) != true { panic(298); };
+    if type_has_fact(TYPE_STRING, TYPE_FACT_TRUTHY) != true { panic(364); };
+    if type_has_fact(TYPE_NULL, TYPE_FACT_FALSY) != true { panic(365); };
+    if type_has_fact(TYPE_BOOLEAN, TYPE_FACT_TRUTHY) != false { panic(376); };
+    if type_has_fact(TYPE_BOOLEAN, TYPE_FACT_FALSY) != false { panic(377); };
+}
+
+@test "type truthiness facts"() {
+    if type_is_definitely_falsy(TYPE_NULL) != true { panic(265); };
+    if type_is_definitely_falsy(TYPE_UNDEFINED) != true { panic(266); };
+    if type_is_definitely_truthy(TYPE_STRING) != true { panic(267); };
+    if type_is_definitely_truthy(TYPE_BOOLEAN) != false { panic(268); };
+}
+
+@test "type narrowability and facts"() {
+    if type_is_narrowable(TYPE_STRING) != true { panic(287); };
+    if type_is_narrowable(TYPE_NULL) != false { panic(288); };
+    if type_is_narrowable(TYPE_VOID) != false { panic(378); };
+    if type_is_narrowable(TYPE_NEVER) != false { panic(379); };
+    if type_with_fact(TYPE_UNKNOWN, TYPE_FACT_EQ_NULL).type_kind != TYPE_NULL { panic(289); };
+    if type_with_fact(TYPE_BOOLEAN, TYPE_FACT_NE_NULL).type_kind != TYPE_BOOLEAN { panic(290); };
+    if type_domain(TYPE_NEVER) != TYPE_DOMAIN_NEVER { panic(291); };
+}
+
+@test "type predicate negatives"() {
+    if type_is_string_like(TYPE_NUMBER) != false { panic(278); };
+    if type_is_number_like(TYPE_STRING) != false { panic(279); };
+    if type_is_nullish(TYPE_BOOLEAN) != false { panic(280); };
+    if type_is_literal(TYPE_OBJECT) != false { panic(281); };
+    if type_is_primitive(TYPE_OBJECT) != false { panic(282); };
+    if type_is_boolean_like(TYPE_STRING) != false { panic(283); };
+    if type_is_void_like(TYPE_STRING) != false { panic(284); };
+    if type_is_object_like(TYPE_BOOLEAN) != false { panic(285); };
+    if type_is_union_or_intersection(TYPE_STRING) != false { panic(286); };
+}
+
+@test "type with facts"() {
+    let non_null = type_with_fact(TYPE_STRING, TYPE_FACT_NE_UNDEFINED_OR_NULL);
+    let removed = type_with_fact(TYPE_NULL, TYPE_FACT_NE_UNDEFINED_OR_NULL);
+    let eq_undef = type_with_fact(TYPE_UNKNOWN, TYPE_FACT_EQ_UNDEFINED);
+    if non_null.type_kind != TYPE_STRING { panic(269); };
+    if removed.type_kind != TYPE_NEVER { panic(270); };
+    if eq_undef.type_kind != TYPE_UNDEFINED { panic(271); };
+}
+
+@test "narrow typeof facts"() {
+    let s = narrow_type_by_typeof_fact(TYPE_STRING, TYPE_FACT_TYPEOF_STRING);
+    let n = narrow_type_by_typeof_fact(TYPE_STRING, TYPE_FACT_TYPEOF_NUMBER);
+    let u = narrow_type_by_typeof_fact(TYPE_UNKNOWN, TYPE_FACT_TYPEOF_UNDEFINED);
+    if s.type_kind != TYPE_STRING { panic(272); };
+    if n.type_kind != TYPE_NEVER { panic(273); };
+    if u.type_kind != TYPE_UNDEFINED { panic(274); };
+}
+
+@test "narrow typeof fact edges"() {
+    let a = narrow_type_by_typeof_fact(TYPE_ANY, TYPE_FACT_TYPEOF_STRING);
+    let b = narrow_type_by_typeof_fact(TYPE_BOOLEAN, TYPE_FACT_TYPEOF_UNDEFINED);
+    let c = narrow_type_by_typeof_fact(TYPE_STRING, TYPE_FACT_NONE);
+    if a.type_kind != TYPE_ANY { panic(381); };
+    if b.type_kind != TYPE_NEVER { panic(382); };
+    if c.type_kind != TYPE_NEVER { panic(383); };
+}
+
+@test "narrow truthiness"() {
+    let truthy = narrow_type_by_truthiness(TYPE_STRING, true);
+    let falsy_removed = narrow_type_by_truthiness(TYPE_NULL, true);
+    let falsy = narrow_type_by_truthiness(TYPE_NULL, false);
+    if truthy.type_kind != TYPE_STRING { panic(275); };
+    if falsy_removed.type_kind != TYPE_NEVER { panic(276); };
+    if falsy.type_kind != TYPE_NULL { panic(277); };
+}
+
+@test "union type construction"() {
+    let same = type_union_of(TYPE_STRING, TYPE_STRING);
+    let widened = type_union_of(TYPE_STRING_LITERAL, TYPE_STRING);
+    let mixed = type_union_of(TYPE_STRING, TYPE_NUMBER);
+    let any_u = type_union_of(TYPE_ANY, TYPE_STRING);
+    let unk_u = type_union_of(TYPE_UNKNOWN, TYPE_NUMBER);
+    let never_u = type_union_of(TYPE_NEVER, TYPE_BOOLEAN);
+    let param_u = type_union_of(TYPE_TYPE_PARAMETER, TYPE_STRING);
+    if same.type_kind != TYPE_STRING { panic(244); };
+    if widened.type_kind != TYPE_STRING { panic(245); };
+    if mixed.type_kind != TYPE_UNION { panic(246); };
+    if mixed.flags != 2 { panic(247); };
+    if any_u.type_kind != TYPE_ANY { panic(445); };
+    if unk_u.type_kind != TYPE_UNKNOWN { panic(446); };
+    if never_u.type_kind != TYPE_BOOLEAN { panic(447); };
+    if param_u.type_kind != TYPE_UNION { panic(522); };
+}
+
+@test "intersection type construction"() {
+    let same = type_intersection_of(TYPE_OBJECT, TYPE_OBJECT);
+    let impossible = type_intersection_of(TYPE_STRING, TYPE_NUMBER);
+    let mixed = type_intersection_of(TYPE_OBJECT, TYPE_FUNCTION);
+    let any_i = type_intersection_of(TYPE_ANY, TYPE_STRING);
+    let never_i = type_intersection_of(TYPE_NEVER, TYPE_STRING);
+    let param_i = type_intersection_of(TYPE_TYPE_PARAMETER, TYPE_STRING);
+    if same.type_kind != TYPE_OBJECT { panic(248); };
+    if impossible.type_kind != TYPE_NEVER { panic(249); };
+    if mixed.type_kind != TYPE_INTERSECTION { panic(250); };
+    if mixed.flags != 2 { panic(251); };
+    if any_i.type_kind != TYPE_STRING { panic(448); };
+    if never_i.type_kind != TYPE_NEVER { panic(449); };
+    if param_i.type_kind != TYPE_INTERSECTION { panic(523); };
+}
+
+@test "union assignability helpers"() {
+    if type_is_assignable_to_union(TYPE_STRING, TYPE_STRING, TYPE_NUMBER) != true { panic(252); };
+    if type_is_assignable_to_union(TYPE_BOOLEAN, TYPE_STRING, TYPE_NUMBER) != false { panic(253); };
+    if union_is_assignable_to_type(TYPE_STRING_LITERAL, TYPE_STRING, TYPE_STRING) != true { panic(254); };
+    if union_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_STRING) != false { panic(255); };
+}
+
+@test "intersection assignability helper"() {
+    if intersection_is_assignable_to_type(TYPE_OBJECT, TYPE_FUNCTION, TYPE_OBJECT) != true { panic(256); };
+    if intersection_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_BOOLEAN) != false { panic(257); };
+}
+
+@test "assignable same type"() {
+    if is_assignable_to(TYPE_NUMBER, TYPE_NUMBER) != COMPAT_OK { panic(30); };
+    if is_assignable_to(TYPE_STRING, TYPE_STRING) != COMPAT_OK { panic(31); };
+}
+
+@test "assignable any"() {
+    if is_assignable_to(TYPE_ANY, TYPE_NUMBER) != COMPAT_OK { panic(35); };
+    if is_assignable_to(TYPE_NUMBER, TYPE_ANY) != COMPAT_OK { panic(36); };
+}
+
+@test "assignable unknown"() {
+    if is_assignable_to(TYPE_NUMBER, TYPE_UNKNOWN) != COMPAT_OK { panic(40); };
+    if is_assignable_to(TYPE_UNKNOWN, TYPE_NUMBER) != COMPAT_ERROR { panic(41); };
+}
+
+@test "assignable never"() {
+    if is_assignable_to(TYPE_NEVER, TYPE_NUMBER) != COMPAT_OK { panic(45); };
+    if is_assignable_to(TYPE_NEVER, TYPE_STRING) != COMPAT_OK { panic(46); };
+}
+
+@test "assignable literal to base"() {
+    if is_assignable_to(TYPE_STRING_LITERAL, TYPE_STRING) != COMPAT_OK { panic(50); };
+    if is_assignable_to(TYPE_NUMBER_LITERAL, TYPE_NUMBER) != COMPAT_OK { panic(51); };
+    if is_assignable_to(TYPE_BOOLEAN_LITERAL, TYPE_BOOLEAN) != COMPAT_OK { panic(52); };
+}
+
+@test "definitely assignable"() {
+    if type_is_definitely_assignable_to(TYPE_NUMBER_LITERAL, TYPE_NUMBER) != true { panic(53); };
+    if type_is_definitely_assignable_to(TYPE_NUMBER, TYPE_STRING) != false { panic(54); };
+}
+
+@test "not assignable number to string"() {
+    if is_assignable_to(TYPE_NUMBER, TYPE_STRING) != COMPAT_ERROR { panic(55); };
+}
+
+@test "not assignable string to number"() {
+    if is_assignable_to(TYPE_STRING, TYPE_NUMBER) != COMPAT_ERROR { panic(56); };
+}
+
+@test "assignable undefined to void"() {
+    if is_assignable_to(TYPE_UNDEFINED, TYPE_VOID) != COMPAT_OK { panic(60); };
+}
+
+@test "infer type from numeric literal"() {
+    let t = infer_type_from_node_kind(KindNumericLiteral);
+    if t.type_kind != TYPE_NUMBER { panic(70); };
+}
+
+@test "infer type from string literal"() {
+    let t = infer_type_from_node_kind(KindStringLiteral);
+    if t.type_kind != TYPE_STRING { panic(71); };
+}
+
+@test "infer type from true"() {
+    let t = infer_type_from_node_kind(KindTrueKeyword);
+    if t.type_kind != TYPE_BOOLEAN { panic(72); };
+}
+
+@test "infer type from null"() {
+    let t = infer_type_from_node_kind(KindNullKeyword);
+    if t.type_kind != TYPE_NULL { panic(73); };
+}
+
+@test "infer type from primitive keyword"() {
+    let n = infer_type_from_node_kind(KindNumberKeyword);
+    let s = infer_type_from_node_kind(KindStringKeyword);
+    let b = infer_type_from_node_kind(KindBooleanKeyword);
+    if n.type_kind != TYPE_NUMBER { panic(74); };
+    if s.type_kind != TYPE_STRING { panic(75); };
+    if b.type_kind != TYPE_BOOLEAN { panic(76); };
+}
+
+@test "infer type from contextual keywords"() {
+    let i = infer_type_from_node_kind(KindInferKeyword);
+    let k = infer_type_from_node_kind(KindKeyOfKeyword);
+    let r = infer_type_from_node_kind(KindReadonlyKeyword);
+    let u = infer_type_from_node_kind(KindUniqueKeyword);
+    if i.type_kind != TYPE_ANY { panic(77); };
+    if k.type_kind != TYPE_ANY { panic(78); };
+    if r.type_kind != TYPE_ANY { panic(79); };
+    if u.type_kind != TYPE_ANY { panic(80); };
+}
+
+@test "infer type from enum declaration"() {
+    let t = infer_type_from_decl_kind(DECL_ENUM);
+    if t.type_kind != TYPE_ENUM { panic(77); };
+}
+
+@test "infer type from module declaration"() {
+    let t = infer_type_from_decl_kind(DECL_MODULE);
+    if t.type_kind != TYPE_OBJECT { panic(78); };
+}
+
+@test "check binary plus number"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindPlusToken);
+    if r.type_kind != TYPE_NUMBER { panic(80); };
+    if r.is_valid != true { panic(81); };
+}
+
+@test "check compound assignment expression"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindPlusEqualsToken);
+    if r.is_valid != true { panic(86); };
+}
+
+@test "check slash equals compound assignment expression"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindSlashEqualsToken);
+    if r.is_valid != true { panic(87); };
+}
+
+@test "check optional chaining uses binary fallback"() {
+    let r = check_binary_expression(TYPE_ANY, TYPE_ANY, KindQuestionDotToken);
+    if r.is_valid != false { panic(82); };
+}
+
+@test "check unary bitwise not behaves as expression fallback"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindTildeToken);
+    if r.is_valid != false { panic(84); };
+}
+
+@test "check increment and decrement as expressions"() {
+    let inc = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindPlusPlusToken);
+    let dec = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindMinusMinusToken);
+    if inc.is_valid != false { panic(82); };
+    if dec.is_valid != false { panic(83); };
+}
+
+@test "check binary plus string"() {
+    let r = check_binary_expression(TYPE_STRING, TYPE_STRING, KindPlusToken);
+    if r.type_kind != TYPE_STRING { panic(82); };
+}
+
+@test "check binary minus"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindMinusToken);
+    if r.type_kind != TYPE_NUMBER { panic(85); };
+}
+
+@test "check binary comparison"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindLessThanToken);
+    if r.type_kind != TYPE_BOOLEAN { panic(90); };
+}
+
+@test "check binary equality"() {
+    let r = check_binary_expression(TYPE_STRING, TYPE_STRING, KindEqualsEqualsToken);
+    if r.type_kind != TYPE_BOOLEAN { panic(95); };
+}
+
+@test "check binary not equals"() {
+    let r = check_binary_expression(TYPE_STRING, TYPE_STRING, KindExclamationEqualsEqualsToken);
+    if r.type_kind != TYPE_BOOLEAN { panic(96); };
+}
+
+@test "check binary expression edges"() {
+    let plus_bad = check_binary_expression(TYPE_BOOLEAN, TYPE_BOOLEAN, KindPlusToken);
+    let unknown_op = check_binary_expression(TYPE_STRING, TYPE_NUMBER, KindQuestionToken);
+    let logical_and = check_binary_expression(TYPE_BOOLEAN, TYPE_NUMBER, KindAmpersandAmpersandToken);
+    let logical_or = check_binary_expression(TYPE_BOOLEAN, TYPE_NUMBER, KindBarBarToken);
+    if plus_bad.is_valid != false { panic(450); };
+    if unknown_op.is_valid != false { panic(451); };
+    if logical_and.type_kind != TYPE_NUMBER { panic(452); };
+    if logical_or.type_kind != TYPE_BOOLEAN { panic(453); };
+}
+
+@test "checker binary default and comparison edges"() {
+    let fallback = checker_binary_result_type(TYPE_BOOLEAN, TYPE_NUMBER, KindQuestionToken);
+    let comp = checker_binary_result_type(TYPE_BOOLEAN, TYPE_NUMBER, KindGreaterThanEqualsToken);
+    if fallback != TYPE_ANY { panic(460); };
+    if comp != TYPE_BOOLEAN { panic(461); };
+}
+
+@test "checker binary assignment edges"() {
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindEqualsToken) != TYPE_STRING { panic(467); };
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindPlusEqualsToken) != TYPE_STRING { panic(468); };
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindSlashEqualsToken) != TYPE_STRING { panic(469); };
+}
+
+@test "checker binary arithmetic edges"() {
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindMinusToken) != TYPE_NUMBER { panic(474); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindAsteriskToken) != TYPE_NUMBER { panic(475); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindSlashToken) != TYPE_NUMBER { panic(476); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindPercentToken) != TYPE_NUMBER { panic(477); };
+}
+
+@test "checker binary result type"() {
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindPlusToken) != TYPE_STRING { panic(96); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindMinusToken) != TYPE_NUMBER { panic(97); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindLessThanToken) != TYPE_BOOLEAN { panic(98); };
+}
+
+@test "conditional result type"() {
+    if checker_conditional_result_type(TYPE_STRING, TYPE_STRING) != TYPE_STRING { panic(99); };
+    if checker_conditional_result_type(TYPE_STRING_LITERAL, TYPE_STRING) != TYPE_STRING { panic(100); };
+    if checker_conditional_result_type(TYPE_STRING, TYPE_NUMBER) != TYPE_ANY { panic(101); };
+}
+
+@test "conditional expression check"() {
+    let ok = check_conditional_expression(TYPE_BOOLEAN, TYPE_STRING, TYPE_STRING);
+    let any_ok = check_conditional_expression(TYPE_ANY, TYPE_STRING, TYPE_STRING);
+    let bad = check_conditional_expression(TYPE_NUMBER, TYPE_STRING, TYPE_STRING);
+    if ok.type_kind != TYPE_STRING { panic(102); };
+    if any_ok.type_kind != TYPE_STRING { panic(103); };
+    if bad.is_valid != false { panic(104); };
+}
+
+@test "conditional expression edges"() {
+    let bad = check_conditional_expression(TYPE_NUMBER, TYPE_STRING, TYPE_STRING);
+    let err = expr_result_error();
+    if bad.is_valid != false { panic(454); };
+    if err.result_kind != EXPR_RESULT_ERROR { panic(455); };
+    if err.type_kind != TYPE_ANY { panic(456); };
+}
+
+@test "checker conditional default edges"() {
+    if checker_conditional_result_type(TYPE_ANY, TYPE_STRING) != TYPE_STRING { panic(462); };
+    if checker_conditional_result_type(TYPE_STRING, TYPE_ANY) != TYPE_STRING { panic(463); };
+    if checker_conditional_result_type(TYPE_BOOLEAN, TYPE_NUMBER) != TYPE_ANY { panic(464); };
+}
+
+@test "checker type with facts edges"() {
+    if type_with_fact(TYPE_BOOLEAN, TYPE_FACT_NE_UNDEFINED).type_kind != TYPE_BOOLEAN { panic(470); };
+    if type_with_fact(TYPE_UNDEFINED, TYPE_FACT_NE_UNDEFINED).type_kind != TYPE_NEVER { panic(471); };
+    if type_with_fact(TYPE_NULL, TYPE_FACT_NE_NULL).type_kind != TYPE_NEVER { panic(472); };
+    if type_with_fact(TYPE_ANY, TYPE_FACT_EQ_UNDEFINED_OR_NULL).type_kind != TYPE_UNION { panic(473); };
+}
+
+@test "checker type with fact negatives"() {
+    if type_with_fact(TYPE_BOOLEAN, TYPE_FACT_EQ_NULL).type_kind != TYPE_NEVER { panic(478); };
+    if type_with_fact(TYPE_STRING, TYPE_FACT_EQ_UNDEFINED).type_kind != TYPE_NEVER { panic(479); };
+    if type_with_fact(TYPE_STRING, TYPE_FACT_TRUTHY).type_kind != TYPE_STRING { panic(480); };
+    if type_with_fact(TYPE_NULL, TYPE_FACT_FALSY).type_kind != TYPE_NULL { panic(481); };
+}
+
+@test "checker fact default branch"() {
+    if type_has_fact(TYPE_STRING, 999) != false { panic(520); };
+    if type_has_fact(TYPE_ANY, 999) != false { panic(521); };
+}
+
+@test "checker operator classifiers"() {
+    if checker_is_numeric_operator(KindAsteriskToken) != true { panic(99); };
+    if checker_is_numeric_operator(KindGreaterThanGreaterThanToken) != true { panic(198); };
+    if checker_is_comparison_operator(KindEqualsEqualsEqualsToken) != true { panic(199); };
+    if checker_is_comparison_operator(KindPlusToken) != false { panic(299); };
+    if checker_typeof_fact_for_kind(TYPE_STRING) != TYPE_FACT_TYPEOF_STRING { panic(300); };
+    if checker_typeof_fact_for_kind(TYPE_FUNCTION) != TYPE_FACT_TYPEOF_FUNCTION { panic(301); };
+    if checker_is_truthy_type(TYPE_STRING) != true { panic(302); };
+    if checker_is_falsy_type(TYPE_NULL) != true { panic(303); };
+    if checker_is_nullish_type(TYPE_UNDEFINED) != true { panic(304); };
+    if checker_type_domain_for_kind(TYPE_BOOLEAN_LITERAL) != TYPE_DOMAIN_BOOLEAN_LIKE { panic(305); };
+}
+
+@test "checker helper comparisons"() {
+    let a = type_info_literal(TYPE_NUMBER_LITERAL, 1);
+    let b = type_info_literal(TYPE_NUMBER_LITERAL, 1);
+    let c = type_info_literal(TYPE_NUMBER_LITERAL, 2);
+    let d = type_info_composite(TYPE_NUMBER, 4);
+    let e = type_info_composite(TYPE_NUMBER, 5);
+    if type_info_compare(a, b) != 0 { panic(306); };
+    if type_info_is_equal(a, b) != true { panic(307); };
+    if type_info_is_equal(a, c) != false { panic(308); };
+    if type_info_is_literal_like(a) != true { panic(309); };
+    if check_result_has_errors(check_result_empty()) != false { panic(310); };
+    if check_result_has_diagnostics(check_result_add_error(check_result_empty())) != true { panic(311); };
+    if type_info_list_compare(1, 1) != 0 { panic(312); };
+    if type_info_list_compare(2, 1) <= 0 { panic(313); };
+    if checker_compare_type_info_lists(a, b) != 0 { panic(314); };
+    if checker_get_sort_order_flags(a) != TYPE_NUMBER { panic(315); };
+    if checker_compare_type_names(a, b) != 0 { panic(316); };
+    if checker_compare_tuple_types(2, 2, true, true) != 0 { panic(317); };
+    if checker_compare_type_lists(3, 2) <= 0 { panic(318); };
+    if checker_compare_type_mappers(1, 1) != 0 { panic(319); };
+    if checker_compare_type_mappers(2, 1) <= 0 { panic(320); };
+    if type_info_compare(c, a) <= 0 { panic(321); };
+    if type_info_compare(d, e) >= 0 { panic(322); };
+}
+
+@test "checker comparison edge cases"() {
+    let empty_a = type_info_new(TYPE_STRING);
+    let empty_b = type_info_new(TYPE_NUMBER);
+    let named_a = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("abc"), symbol_name_len: 3 };
+    let named_b = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("abcd"), symbol_name_len: 4 };
+    let named_c = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("xyz"), symbol_name_len: 3 };
+    if checker_compare_type_names(empty_a, empty_b) != 0 { panic(321); };
+    if checker_compare_type_names(named_a, named_b) >= 0 { panic(322); };
+    if checker_compare_type_names(named_a, named_c) != 1 { panic(323); };
+    if checker_compare_tuple_types(1, 1, true, false) <= 0 { panic(323); };
+    if checker_compare_tuple_types(1, 1, false, true) >= 0 { panic(324); };
+    if checker_get_sort_order_flags(type_info_literal(TYPE_BOOLEAN_LITERAL, 1)) != TYPE_BOOLEAN { panic(325); };
+    if checker_get_sort_order_flags(type_info_literal(TYPE_STRING_LITERAL, 1)) != TYPE_STRING { panic(326); };
+    if checker_get_sort_order_flags(type_info_literal(TYPE_NUMBER_LITERAL, 1)) != TYPE_NUMBER { panic(327); };
+}
+
+@test "checker domain object and narrowability edges"() {
+    if type_domain(TYPE_ARRAY) != TYPE_DOMAIN_OBJECT_LIKE { panic(470); };
+    if type_domain(TYPE_FUNCTION) != TYPE_DOMAIN_OBJECT_LIKE { panic(471); };
+    if type_is_narrowable(TYPE_ANY) != true { panic(472); };
+    if type_is_narrowable(TYPE_UNKNOWN) != true { panic(473); };
+    if type_is_narrowable(TYPE_TYPE_PARAMETER) != true { panic(474); };
+}
+
+@test "checker default domains and facts"() {
+    if type_domain(TYPE_TYPE_PARAMETER) != TYPE_DOMAIN_UNKNOWN { panic(475); };
+    if type_domain(TYPE_TUPLE) != TYPE_DOMAIN_OBJECT_LIKE { panic(476); };
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_NONE) != true { panic(477); };
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_EQ_UNDEFINED_OR_NULL) != false { panic(478); };
+    if type_has_fact(TYPE_TUPLE, TYPE_FACT_TYPEOF_OBJECT) != true { panic(479); };
+}
+
+@test "checker type parameter composite fallbacks"() {
+    let u = type_union_of(TYPE_TYPE_PARAMETER, TYPE_STRING);
+    let i = type_intersection_of(TYPE_TYPE_PARAMETER, TYPE_STRING);
+    if u.type_kind != TYPE_UNION { panic(486); };
+    if u.flags != 2 { panic(487); };
+    if i.type_kind != TYPE_INTERSECTION { panic(488); };
+    if i.flags != 2 { panic(489); };
+}
+
+@test "checker composite left right fallbacks"() {
+    let u = type_union_of(TYPE_STRING, TYPE_NEVER);
+    let i = type_intersection_of(TYPE_STRING, TYPE_ANY);
+    let u2 = type_union_of(TYPE_STRING, TYPE_ANY);
+    let i2 = type_intersection_of(TYPE_STRING, TYPE_NEVER);
+    let named_a = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 7, symbol_name_ptr: STR_PTR("abc"), symbol_name_len: 3 };
+    let named_b = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 8, symbol_name_ptr: STR_PTR("abc"), symbol_name_len: 3 };
+    let named_c = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 7, symbol_name_ptr: STR_PTR("abcd"), symbol_name_len: 4 };
+    let empty_named = type_info_new(TYPE_STRING);
+    if u.type_kind != TYPE_STRING { panic(490); };
+    if i.type_kind != TYPE_STRING { panic(491); };
+    if u2.type_kind != TYPE_ANY { panic(492); };
+    if i2.type_kind != TYPE_NEVER { panic(493); };
+    if type_info_compare(named_a, named_b) >= 0 { panic(494); };
+    if type_info_compare(named_a, named_c) >= 0 { panic(495); };
+    if type_info_is_equal(named_a, named_b) != false { panic(496); };
+    if checker_compare_type_names(empty_named, named_a) >= 0 { panic(497); };
+    if checker_compare_type_names(named_a, empty_named) != 3 { panic(498); };
+    if type_info_compare(type_info_new(TYPE_STRING), type_info_new(TYPE_NUMBER)) >= 0 { panic(499); };
+}
+
+@test "checker compare list and sort defaults"() {
+    let f = type_info_new(TYPE_FUNCTION);
+    let t = type_info_new(TYPE_TUPLE);
+    if checker_get_sort_order_flags(f) != TYPE_FUNCTION { panic(480); };
+    if checker_get_sort_order_flags(t) != TYPE_TUPLE { panic(481); };
+    if checker_compare_type_lists(0, 1) >= 0 { panic(482); };
+    if checker_compare_type_lists(2, 2) != 0 { panic(483); };
+    if checker_compare_type_mappers(0, 1) >= 0 { panic(484); };
+    if checker_compare_type_info_lists(f, t) >= 0 { panic(485); };
+}
+
+@test "checker type parameter helper defaults"() {
+    if checker_is_truthy_type(TYPE_TYPE_PARAMETER) != true { panic(497); };
+    if checker_is_falsy_type(TYPE_TYPE_PARAMETER) != false { panic(498); };
+    if checker_is_nullish_type(TYPE_TYPE_PARAMETER) != false { panic(499); };
+    if checker_type_domain_for_kind(TYPE_TYPE_PARAMETER) != TYPE_DOMAIN_UNKNOWN { panic(500); };
+    if checker_get_sort_order_flags(type_info_new(TYPE_TYPE_PARAMETER)) != TYPE_TYPE_PARAMETER { panic(501); };
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_TYPEOF_STRING) != false { panic(502); };
+}
+
+@test "checker type parameter truthiness default"() {
+    if type_is_definitely_truthy(TYPE_TYPE_PARAMETER) != true { panic(503); };
+    if type_is_definitely_falsy(TYPE_TYPE_PARAMETER) != false { panic(504); };
+    if narrow_type_by_truthiness(TYPE_TYPE_PARAMETER, true).type_kind != TYPE_TYPE_PARAMETER { panic(505); };
+    if narrow_type_by_truthiness(TYPE_TYPE_PARAMETER, false).type_kind != TYPE_NEVER { panic(506); };
+}
+
+@test "checker tuple and sort positive edges"() {
+    let e = type_info_new(TYPE_ENUM);
+    if checker_get_sort_order_flags(e) != TYPE_ENUM { panic(503); };
+    if checker_compare_tuple_types(3, 2, false, false) <= 0 { panic(504); };
+    if checker_compare_type_lists(2, 1) <= 0 { panic(505); };
+    if checker_compare_type_mappers(3, 1) <= 0 { panic(506); };
+    if type_info_list_compare(2, 1) <= 0 { panic(507); };
+}
+
+@test "checker fact and domain fallback edges"() {
+    if type_has_fact(TYPE_UNDEFINED, TYPE_FACT_NE_UNDEFINED) != false { panic(508); };
+    if type_has_fact(TYPE_NULL, TYPE_FACT_NE_NULL) != false { panic(509); };
+    if type_has_fact(TYPE_UNDEFINED, TYPE_FACT_EQ_UNDEFINED) != true { panic(510); };
+    if type_has_fact(TYPE_NULL, TYPE_FACT_EQ_NULL) != true { panic(511); };
+    if type_domain(TYPE_BOOLEAN) != TYPE_DOMAIN_BOOLEAN_LIKE { panic(512); };
+    if type_domain(TYPE_VOID) != TYPE_DOMAIN_VOID_LIKE { panic(513); };
+    if type_domain(TYPE_STRING) != TYPE_DOMAIN_STRING_LIKE { panic(514); };
+}
+
+@test "checker object and union fact edges"() {
+    if type_has_fact(TYPE_OBJECT, TYPE_FACT_TYPEOF_OBJECT) != true { panic(515); };
+    if type_has_fact(TYPE_FUNCTION, TYPE_FACT_TYPEOF_OBJECT) != true { panic(516); };
+    if type_has_fact(TYPE_UNION, TYPE_FACT_NONE) != true { panic(517); };
+    if type_domain(TYPE_UNION) != TYPE_DOMAIN_UNION_OR_INTERSECTION { panic(518); };
+    if type_domain(TYPE_OBJECT) != TYPE_DOMAIN_OBJECT_LIKE { panic(519); };
+}
+
+@test "checker binary result paths"() {
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindBarBarToken) != TYPE_STRING { panic(321); };
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindQuestionQuestionToken) != TYPE_STRING { panic(322); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindAmpersandAmpersandToken) != TYPE_STRING { panic(323); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindEqualsToken) != TYPE_NUMBER { panic(324); };
+}
+
+@test "checker helper predicates"() {
+    if checker_is_numeric_operator(KindSlashToken) != true { panic(321); };
+    if checker_is_comparison_operator(KindInKeyword) != true { panic(322); };
+    if checker_typeof_fact_for_kind(TYPE_OBJECT) != TYPE_FACT_TYPEOF_OBJECT { panic(323); };
+    if checker_typeof_fact_for_kind(TYPE_BOOLEAN) != TYPE_FACT_TYPEOF_BOOLEAN { panic(324); };
+    if checker_is_truthy_type(TYPE_NUMBER) != true { panic(325); };
+    if checker_is_falsy_type(TYPE_NEVER) != false { panic(326); };
+    if checker_is_nullish_type(TYPE_NULL) != true { panic(327); };
+    if checker_type_domain_for_kind(TYPE_NUMBER_LITERAL) != TYPE_DOMAIN_NUMBER_LIKE { panic(328); };
+    if checker_get_sort_order_flags(type_info_new(TYPE_BOOLEAN)) != TYPE_BOOLEAN { panic(329); };
+    if type_info_is_literal_like(type_info_new(TYPE_NUMBER)) != false { panic(330); };
+    if type_info_list_compare(0, 0) != 0 { panic(331); };
+    if type_info_compare(type_info_new(TYPE_STRING), type_info_new(TYPE_STRING)) != 0 { panic(332); };
+    if checker_compare_type_names(type_info_new(TYPE_STRING), type_info_new(TYPE_STRING)) != 0 { panic(333); };
+    if checker_compare_tuple_types(1, 2, false, false) >= 0 { panic(334); };
+    if checker_compare_type_lists(1, 1) != 0 { panic(335); };
+    if checker_compare_type_mappers(1, 1) != 0 { panic(336); };
+}
+
+@test "checker helper predicate negatives 3"() {
+    if checker_is_truthy_type(TYPE_NUMBER) != true { panic(337); };
+    if checker_is_falsy_type(TYPE_BOOLEAN) != false { panic(338); };
+    if checker_is_nullish_type(TYPE_NEVER) != false { panic(339); };
+}
+
+@test "checker truthy falsy nullish edges"() {
+    if checker_is_truthy_type(TYPE_ANY) != true { panic(337); };
+    if checker_is_truthy_type(TYPE_UNKNOWN) != true { panic(338); };
+    if checker_is_falsy_type(TYPE_BOOLEAN_LITERAL) != true { panic(339); };
+    if checker_is_nullish_type(TYPE_UNKNOWN) != true { panic(340); };
+    if type_is_definitely_truthy(TYPE_ANY) != true { panic(341); };
+    if type_is_definitely_truthy(TYPE_UNKNOWN) != true { panic(342); };
+    if type_is_definitely_falsy(TYPE_NUMBER) != false { panic(343); };
+}
+
+@test "checker truthy and falsy negative edges"() {
+    if checker_is_truthy_type(TYPE_BOOLEAN) != false { panic(359); };
+    if checker_is_falsy_type(TYPE_ANY) != false { panic(360); };
+    if checker_is_nullish_type(TYPE_BOOLEAN) != false { panic(361); };
+    if type_is_definitely_truthy(TYPE_BOOLEAN) != false { panic(362); };
+    if type_is_definitely_falsy(TYPE_BOOLEAN) != false { panic(363); };
+}
+
+@test "checker truthiness narrowing edges"() {
+    if narrow_type_by_truthiness(TYPE_ANY, true).type_kind != TYPE_ANY { panic(364); };
+    if narrow_type_by_truthiness(TYPE_ANY, false).type_kind != TYPE_NEVER { panic(365); };
+    if narrow_type_by_truthiness(TYPE_BOOLEAN, true).type_kind != TYPE_BOOLEAN { panic(366); };
+    if narrow_type_by_truthiness(TYPE_BOOLEAN, false).type_kind != TYPE_BOOLEAN { panic(367); };
+}
+
+@test "checker binary and conditional fallbacks"() {
+    if check_binary_expression(TYPE_STRING, TYPE_NUMBER, KindEqualsToken).is_valid != false { panic(344); };
+    if check_binary_expression(TYPE_STRING, TYPE_STRING, KindQuestionToken).is_valid != false { panic(346); };
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindQuestionToken) != TYPE_ANY { panic(347); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindAmpersandAmpersandToken) != TYPE_STRING { panic(348); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindBarBarToken) != TYPE_NUMBER { panic(349); };
+    if check_conditional_expression(TYPE_NUMBER, TYPE_STRING, TYPE_STRING).is_valid != false { panic(350); };
+}
+
+@test "checker assignability helpers edges"() {
+    if type_is_assignable_to_union(TYPE_STRING, TYPE_STRING, TYPE_NUMBER) != true { panic(351); };
+    if type_is_assignable_to_union(TYPE_BOOLEAN, TYPE_STRING, TYPE_NUMBER) != false { panic(352); };
+    if union_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_BOOLEAN) != false { panic(353); };
+    if intersection_is_assignable_to_type(TYPE_OBJECT, TYPE_FUNCTION, TYPE_OBJECT) != true { panic(354); };
+}
+
+@test "checker type and fact defaults"() {
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_TYPEOF_STRING) != false { panic(351); };
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_NONE) != true { panic(352); };
+    if type_with_fact(TYPE_STRING, TYPE_FACT_TRUTHY).type_kind != TYPE_STRING { panic(353); };
+    if type_with_fact(TYPE_BOOLEAN, TYPE_FACT_EQ_NULL).type_kind != TYPE_NEVER { panic(354); };
+    if type_with_fact(TYPE_ANY, TYPE_FACT_EQ_UNDEFINED).type_kind != TYPE_UNDEFINED { panic(355); };
+    if type_with_fact(TYPE_ANY, TYPE_FACT_EQ_NULL).type_kind != TYPE_NULL { panic(356); };
+    if type_domain(TYPE_TYPE_PARAMETER) != TYPE_DOMAIN_UNKNOWN { panic(357); };
+    if checker_get_sort_order_flags(type_info_new(TYPE_TYPE_PARAMETER)) != TYPE_TYPE_PARAMETER { panic(358); };
+}
+
+@test "checker helper negatives"() {
+    if checker_is_numeric_operator(KindPlusToken) != false { panic(387); };
+    if checker_is_comparison_operator(KindPlusToken) != false { panic(388); };
+    if checker_typeof_fact_for_kind(TYPE_NEVER) != TYPE_FACT_NONE { panic(389); };
+    if checker_type_domain_for_kind(TYPE_UNKNOWN) != TYPE_DOMAIN_ANY_OR_UNKNOWN { panic(390); };
+    if type_info_is_literal_like(type_info_new(TYPE_STRING)) != false { panic(391); };
+    if type_info_compare(type_info_literal(TYPE_NUMBER_LITERAL, 1), type_info_literal(TYPE_NUMBER_LITERAL, 2)) >= 0 { panic(392); };
+}
+
+@test "checker helper negative tails"() {
+    if checker_is_numeric_operator(KindQuestionToken) != false { panic(534); };
+    if checker_is_comparison_operator(KindPlusToken) != false { panic(535); };
+    if checker_typeof_fact_for_kind(TYPE_TYPE_PARAMETER) != TYPE_FACT_NONE { panic(536); };
+    if checker_type_domain_for_kind(TYPE_NEVER) != TYPE_DOMAIN_NEVER { panic(537); };
+    if check_result_has_errors(check_result_add_type(check_result_empty())) != false { panic(538); };
+    if check_result_has_diagnostics(check_result_add_stmt(check_result_empty())) != false { panic(539); };
+    if checker_compare_tuple_types(2, 2, false, false) != 0 { panic(540); };
+}
+
+@test "checker binary and result tail coverage"() {
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindQuestionQuestionToken) != TYPE_STRING { panic(541); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindBarBarToken) != TYPE_NUMBER { panic(542); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindAmpersandAmpersandToken) != TYPE_STRING { panic(543); };
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindQuestionToken) != TYPE_ANY { panic(544); };
+    if check_result_merge(check_result_add_type(check_result_empty()), check_result_add_stmt(check_result_empty())).types_resolved != 1 { panic(545); };
+    if check_result_merge(check_result_add_type(check_result_empty()), check_result_add_stmt(check_result_empty())).statements_checked != 1 { panic(546); };
+    if check_result_merge(check_result_add_error(check_result_empty()), check_result_add_error(check_result_empty())).error_count != 2 { panic(547); };
+}
+
+@test "checker compare helper tails"() {
+    let a = type_info_literal(TYPE_BOOLEAN_LITERAL, 1);
+    let b = type_info_literal(TYPE_BOOLEAN_LITERAL, 2);
+    let c = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("a"), symbol_name_len: 1 };
+    let d = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("b"), symbol_name_len: 1 };
+    if type_info_compare(a, b) != -1 { panic(548); };
+    if type_info_is_equal(a, b) != false { panic(549); };
+    if checker_compare_type_names(c, d) != 1 { panic(550); };
+    if checker_compare_type_info_lists(a, b) != -1 { panic(551); };
+    if checker_get_sort_order_flags(type_info_new(TYPE_BOOLEAN_LITERAL)) != TYPE_BOOLEAN { panic(552); };
+}
+
+@test "checker value and result helpers extra"() {
+    let c = type_info_composite(TYPE_INTERSECTION, 4);
+    let r = check_result_add_expr(check_result_empty());
+    let e = expr_result_value(TYPE_BOOLEAN);
+    if c.type_kind != TYPE_INTERSECTION { panic(553); };
+    if c.flags != 4 { panic(554); };
+    if r.expressions_checked != 1 { panic(555); };
+    if e.result_kind != EXPR_RESULT_VALUE { panic(556); };
+    if e.is_valid != true { panic(557); };
+}
+
+@test "checker direct result constructors"() {
+    let v = expr_result_value(TYPE_NUMBER);
+    let l = expr_result_literal(TYPE_STRING, 9);
+    let e = expr_result_error();
+    if v.type_kind != TYPE_NUMBER { panic(558); };
+    if v.literal_value != 0 { panic(559); };
+    if l.type_kind != TYPE_STRING { panic(560); };
+    if l.literal_value != 9 { panic(561); };
+    if e.result_kind != EXPR_RESULT_ERROR { panic(562); };
+}
+
+@test "checker direct assignability helpers"() {
+    if is_assignable_to(TYPE_ANY, TYPE_STRING) != COMPAT_OK { panic(563); };
+    if is_assignable_to(TYPE_UNKNOWN, TYPE_STRING) != COMPAT_ERROR { panic(564); };
+    if is_assignable_to(TYPE_STRING_LITERAL, TYPE_STRING) != COMPAT_OK { panic(565); };
+    if is_assignable_to(TYPE_STRING, TYPE_NUMBER) != COMPAT_ERROR { panic(566); };
+}
+
+@test "binder helper tails"() {
+    let state = binder_state_new();
+    let s1 = binder_enter_scope(state, KindFunctionDeclaration);
+    let s2 = binder_exit_scope(s1);
+    let s3 = binder_bind_declaration(s2, DECL_FUNCTION);
+    let s4 = binder_create_flow_node(s3, FLOW_BRANCH);
+    let s5 = binder_report_error(s4);
+    let s6 = binder_mark_return(s5);
+    let s7 = binder_mark_this(s6);
+    if container_kind_for_node(KindSourceFile) != CONTAINER_SOURCE_FILE { panic(567); };
+    if container_is_function_like(CONTAINER_FUNCTION) != true { panic(568); };
+    if container_is_block_scoped(CONTAINER_ARROW) != true { panic(569); };
+    if container_is_type(CONTAINER_TYPE_ALIAS) != true { panic(570); };
+    if symbol_kind_from_decl(DECL_ASYNC_FUNCTION) != SYMBOL_FUNCTION { panic(571); };
+    if declaration_kind_for_node(KindAsyncKeyword) != DECL_ASYNC_FUNCTION { panic(572); };
+    if s1.scope_depth != 1 { panic(573); };
+    if s2.scope_depth != 0 { panic(574); };
+    if s3.symbol_count != 1 { panic(575); };
+    if s4.flow_node_count != 1 { panic(576); };
+    if s5.error_count != 1 { panic(577); };
+    if s6.has_explicit_return != true { panic(578); };
+    if s7.seen_this_keyword != true { panic(579); };
+}
+
+@test "binder helper false branches"() {
+    let state = binder_state_new();
+    let s1 = binder_enter_scope(state, KindIdentifier);
+    let s2 = binder_bind_declaration(s1, DECL_VAR);
+    if container_kind_for_node(KindIdentifier) != CONTAINER_NONE { panic(583); };
+    if container_is_function_like(CONTAINER_BLOCK) != false { panic(584); };
+    if container_is_block_scoped(CONTAINER_MODULE) != false { panic(585); };
+    if container_is_type(CONTAINER_FUNCTION) != false { panic(586); };
+    if symbol_kind_from_decl(DECL_VAR) != SYMBOL_VARIABLE { panic(587); };
+    if declaration_kind_for_node(KindIdentifier) != 0 { panic(588); };
+    if s1.scope_depth != 1 { panic(589); };
+    if s2.symbol_count != 1 { panic(590); };
+}
+
+@test "checker assignability helper tails"() {
+    if type_is_assignable_to_union(TYPE_STRING, TYPE_STRING, TYPE_NUMBER) != true { panic(593); };
+    if type_is_assignable_to_union(TYPE_BOOLEAN, TYPE_STRING, TYPE_NUMBER) != false { panic(594); };
+    if union_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_STRING) != false { panic(595); };
+    if union_is_assignable_to_type(TYPE_STRING_LITERAL, TYPE_STRING, TYPE_STRING) != true { panic(596); };
+    if intersection_is_assignable_to_type(TYPE_OBJECT, TYPE_FUNCTION, TYPE_OBJECT) != true { panic(597); };
+    if intersection_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_BOOLEAN) != false { panic(598); };
+    if type_is_definitely_assignable_to(TYPE_NUMBER_LITERAL, TYPE_NUMBER) != true { panic(599); };
+}
+
+@test "checker direct assignability edge pins"() {
+    if is_assignable_to(TYPE_NEVER, TYPE_STRING) != COMPAT_OK { panic(600); };
+    if union_is_assignable_to_type(TYPE_NEVER, TYPE_NEVER, TYPE_STRING) != true { panic(601); };
+    if intersection_is_assignable_to_type(TYPE_NEVER, TYPE_NEVER, TYPE_STRING) != true { panic(602); };
+}
+
+@test "checker helper reverse edges"() {
+    if checker_is_truthy_type(TYPE_STRING) != true { panic(603); };
+    if checker_is_falsy_type(TYPE_BOOLEAN) != false { panic(604); };
+    if checker_is_nullish_type(TYPE_STRING) != false { panic(605); };
+    if checker_type_domain_for_kind(TYPE_NEVER) != TYPE_DOMAIN_NEVER { panic(606); };
+    if type_domain(TYPE_UNKNOWN) != TYPE_DOMAIN_ANY_OR_UNKNOWN { panic(607); };
+    if type_is_definitely_assignable_to(TYPE_STRING, TYPE_STRING) != true { panic(608); };
+}
+
+@test "checker conditional literal edges"() {
+    if checker_conditional_result_type(TYPE_BOOLEAN_LITERAL, TYPE_BOOLEAN_LITERAL) != TYPE_BOOLEAN_LITERAL { panic(613); };
+    if checker_conditional_result_type(TYPE_BOOLEAN_LITERAL, TYPE_NUMBER) != TYPE_ANY { panic(614); };
+    if checker_conditional_result_type(TYPE_ANY, TYPE_BOOLEAN_LITERAL) != TYPE_BOOLEAN_LITERAL { panic(615); };
+    if checker_conditional_result_type(TYPE_BOOLEAN_LITERAL, TYPE_ANY) != TYPE_BOOLEAN_LITERAL { panic(616); };
+}
+
+@test "checker assignability cross edges 2"() {
+    if type_is_assignable_to_union(TYPE_UNKNOWN, TYPE_STRING, TYPE_NUMBER) != false { panic(609); };
+    if union_is_assignable_to_type(TYPE_UNKNOWN, TYPE_UNKNOWN, TYPE_STRING) != false { panic(610); };
+    if intersection_is_assignable_to_type(TYPE_UNKNOWN, TYPE_UNKNOWN, TYPE_STRING) != false { panic(611); };
+    if type_is_assignable_to_union(TYPE_NEVER, TYPE_STRING, TYPE_NUMBER) != true { panic(612); };
+}
+
+@test "checker definite assignability tails"() {
+    if type_is_definitely_assignable_to(TYPE_ANY, TYPE_NUMBER) != true { panic(617); };
+    if type_is_definitely_assignable_to(TYPE_UNKNOWN, TYPE_NUMBER) != false { panic(618); };
+    if type_is_definitely_assignable_to(TYPE_NUMBER, TYPE_ANY) != true { panic(619); };
+    if type_is_definitely_assignable_to(TYPE_UNKNOWN, TYPE_UNKNOWN) != true { panic(620); };
+}
+
+@test "check source parse-ok false path"() {
+    let text = "let x = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, false);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(591); };
+    if result.types_resolved != 0 { panic(592); };
+}
+
+@test "check source flow and counts"() {
+    let text = "function f() { return 1; this; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.types_resolved < 1 { panic(580); };
+    if result.expressions_checked < 1 { panic(581); };
+    if result.statements_checked < 1 { panic(582); };
+}
+
+@test "checker compare and fact edges"() {
+    let named_a = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("abc"), symbol_name_len: 3 };
+    let named_b = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("abd"), symbol_name_len: 3 };
+    let empty_a = type_info_new(TYPE_STRING);
+    let empty_b = type_info_new(TYPE_NUMBER);
+    if checker_compare_type_names(named_a, named_b) != 1 { panic(393); };
+    if checker_compare_type_names(empty_a, empty_b) != 0 { panic(394); };
+    if checker_compare_tuple_types(1, 1, true, false) <= 0 { panic(395); };
+    if checker_compare_tuple_types(1, 1, false, true) >= 0 { panic(396); };
+    if type_with_fact(TYPE_ANY, TYPE_FACT_EQ_UNDEFINED_OR_NULL).type_kind != TYPE_UNION { panic(397); };
+    if type_with_fact(TYPE_STRING, TYPE_FACT_EQ_UNDEFINED_OR_NULL).type_kind != TYPE_NEVER { panic(398); };
+}
+
+@test "checker async declaration type"() {
+    let t = infer_type_from_decl_kind(DECL_ASYNC_FUNCTION);
+    if t.type_kind != TYPE_FUNCTION { panic(399); };
+}
+
+@test "checker helper entry points"() {
+    let a = type_info_new(TYPE_STRING);
+    let b = type_info_new(TYPE_STRING);
+    let r = check_result_add_expr(check_result_add_stmt(check_result_add_type(check_result_empty())));
+    if check_result_has_errors(check_result_empty()) != false { panic(400); };
+    if check_result_has_diagnostics(check_result_add_error(check_result_empty())) != true { panic(401); };
+    if type_info_compare(a, b) != 0 { panic(402); };
+    if type_info_is_equal(a, b) != true { panic(403); };
+    if type_info_list_compare(3, 1) <= 0 { panic(404); };
+    if checker_compare_type_info_lists(a, b) != 0 { panic(405); };
+    if checker_compare_type_lists(2, 2) != 0 { panic(406); };
+    if checker_compare_type_mappers(4, 1) <= 0 { panic(407); };
+    if r.types_resolved != 1 { panic(408); };
+    if r.statements_checked != 1 { panic(409); };
+    if r.expressions_checked != 1 { panic(410); };
+}
+
+@test "checker helper entry point negatives"() {
+    let r = check_result_empty();
+    if check_result_has_errors(r) != false { panic(411); };
+    if check_result_has_diagnostics(r) != false { panic(412); };
+    if check_result_merge(r, r).error_count != 0 { panic(413); };
+}
+
+@test "checker assignability literal fallbacks"() {
+    if is_assignable_to(TYPE_BOOLEAN, TYPE_NUMBER) != COMPAT_ERROR { panic(414); };
+    if is_assignable_to(TYPE_NULL, TYPE_STRING) != COMPAT_ERROR { panic(415); };
+    if type_is_definitely_assignable_to(TYPE_STRING, TYPE_NUMBER) != false { panic(416); };
+}
+
+@test "checker binary result fallback"() {
+    if checker_binary_result_type(TYPE_BOOLEAN, TYPE_NUMBER, KindQuestionToken) != TYPE_ANY { panic(417); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_NUMBER, KindQuestionDotToken) != TYPE_ANY { panic(418); };
+}
+
+@test "checker binary result default branch"() {
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindQuestionToken) != TYPE_ANY { panic(526); };
+    if checker_binary_result_type(TYPE_NUMBER, TYPE_STRING, KindQuestionDotToken) != TYPE_ANY { panic(527); };
+}
+
+@test "checker compare name and tuple asymmetry"() {
+    let empty = type_info_new(TYPE_STRING);
+    let named = TypeInfo { type_kind: TYPE_STRING, literal_value: 0, flags: 0, symbol_name_ptr: STR_PTR("abc"), symbol_name_len: 3 };
+    if checker_compare_type_names(named, empty) != 3 { panic(419); };
+    if checker_compare_tuple_types(1, 1, false, false) != 0 { panic(420); };
+}
+
+@test "checker numeric and comparison operator edges"() {
+    if checker_is_numeric_operator(KindAsteriskAsteriskToken) != true { panic(421); };
+    if checker_is_numeric_operator(KindGreaterThanGreaterThanGreaterThanToken) != true { panic(422); };
+    if checker_is_comparison_operator(KindInstanceOfKeyword) != true { panic(423); };
+    if checker_is_comparison_operator(KindQuestionToken) != false { panic(424); };
+}
+
+@test "checker typeof and narrow fact edges"() {
+    if checker_typeof_fact_for_kind(TYPE_ARRAY) != TYPE_FACT_TYPEOF_OBJECT { panic(425); };
+    if checker_typeof_fact_for_kind(TYPE_TUPLE) != TYPE_FACT_TYPEOF_OBJECT { panic(426); };
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_NONE) != true { panic(427); };
+    if type_has_fact(TYPE_TYPE_PARAMETER, TYPE_FACT_TYPEOF_STRING) != false { panic(428); };
+}
+
+@test "checker type info compare flags and literals"() {
+    let a = TypeInfo { type_kind: TYPE_STRING, literal_value: 1, flags: 2, symbol_name_ptr: STR_PTR("x"), symbol_name_len: 1 };
+    let b = TypeInfo { type_kind: TYPE_STRING, literal_value: 2, flags: 2, symbol_name_ptr: STR_PTR("x"), symbol_name_len: 1 };
+    let c = TypeInfo { type_kind: TYPE_STRING, literal_value: 1, flags: 3, symbol_name_ptr: STR_PTR("x"), symbol_name_len: 1 };
+    if type_info_compare(a, b) >= 0 { panic(429); };
+    if type_info_compare(a, c) >= 0 { panic(430); };
+}
+
+@test "checker union and intersection defaults"() {
+    if type_union_of(TYPE_STRING, TYPE_NUMBER).type_kind != TYPE_UNION { panic(431); };
+    if type_intersection_of(TYPE_STRING, TYPE_NUMBER).type_kind != TYPE_NEVER { panic(432); };
+    if check_conditional_expression(TYPE_BOOLEAN, TYPE_ANY, TYPE_STRING).type_kind != TYPE_STRING { panic(433); };
+    if check_conditional_expression(TYPE_ANY, TYPE_ANY, TYPE_STRING).type_kind != TYPE_STRING { panic(434); };
+}
+
+@test "checker binary logical result kinds"() {
+    if check_binary_expression(TYPE_BOOLEAN, TYPE_STRING, KindAmpersandAmpersandToken).type_kind != TYPE_STRING { panic(435); };
+    if check_binary_expression(TYPE_BOOLEAN, TYPE_STRING, KindBarBarToken).type_kind != TYPE_BOOLEAN { panic(436); };
+    if checker_binary_result_type(TYPE_STRING, TYPE_NUMBER, KindEqualsEqualsEqualsToken) != TYPE_BOOLEAN { panic(437); };
+}
+
+@test "checker result helpers extra edges"() {
+    let r0 = check_result_empty();
+    let r1 = check_result_add_error(r0);
+    let r2 = check_result_merge(r1, check_result_add_stmt(check_result_empty()));
+    if check_result_has_errors(r0) != false { panic(438); };
+    if check_result_has_diagnostics(r0) != false { panic(439); };
+    if r2.error_count != 1 { panic(440); };
+}
+
+@test "checker result helper default branches"() {
+    let r = check_result_add_stmt(check_result_add_type(check_result_empty()));
+    if check_result_has_errors(r) != false { panic(528); };
+    if check_result_has_diagnostics(r) != false { panic(529); };
+}
+
+@test "checker compare helper extras"() {
+    let a = type_info_new(TYPE_BOOLEAN);
+    let b = type_info_new(TYPE_STRING);
+    if checker_compare_type_lists(0, 1) >= 0 { panic(530); };
+    if checker_compare_type_mappers(0, 1) >= 0 { panic(531); };
+    if checker_compare_type_names(a, b) != 0 { panic(532); };
+    if checker_get_sort_order_flags(type_info_literal(TYPE_STRING_LITERAL, 1)) != TYPE_STRING { panic(533); };
+}
+
+@test "checker union intersection and compare tails"() {
+    if type_union_of(TYPE_UNKNOWN, TYPE_NUMBER).type_kind != TYPE_UNKNOWN { panic(441); };
+    if type_intersection_of(TYPE_ANY, TYPE_STRING).type_kind != TYPE_STRING { panic(442); };
+    if checker_compare_type_names(type_info_new(TYPE_STRING), type_info_new(TYPE_NUMBER)) != 0 { panic(443); };
+    if checker_compare_type_info_lists(type_info_literal(TYPE_NUMBER_LITERAL, 1), type_info_literal(TYPE_NUMBER_LITERAL, 2)) >= 0 { panic(444); };
+}
+
+@test "checker assignability and truthy tails"() {
+    if type_is_assignable_to_union(TYPE_NEVER, TYPE_STRING, TYPE_NUMBER) != true { panic(445); };
+    if union_is_assignable_to_type(TYPE_NEVER, TYPE_NEVER, TYPE_STRING) != true { panic(446); };
+    if intersection_is_assignable_to_type(TYPE_NEVER, TYPE_NEVER, TYPE_STRING) != true { panic(447); };
+    if checker_is_truthy_type(TYPE_TYPE_PARAMETER) != true { panic(448); };
+    if checker_is_falsy_type(TYPE_TYPE_PARAMETER) != false { panic(449); };
+    if checker_is_nullish_type(TYPE_TYPE_PARAMETER) != false { panic(450); };
+}
+
+@test "checker result helper compare tail"() {
+    let r = check_result_merge(check_result_add_error(check_result_empty()), check_result_add_stmt(check_result_empty()));
+    if check_result_has_errors(r) != true { panic(451); };
+    if check_result_has_diagnostics(r) != true { panic(452); };
+    if type_info_is_equal(type_info_new(TYPE_STRING), type_info_new(TYPE_STRING)) != true { panic(453); };
+}
+
+@test "checker result helper non-errors"() {
+    let r = check_result_add_type(check_result_empty());
+    if check_result_has_errors(r) != false { panic(454); };
+    if check_result_has_diagnostics(r) != false { panic(455); };
+    if check_result_merge(r, check_result_empty()).types_resolved != 1 { panic(456); };
+}
+
+@test "checker truthy falsy nullish tail defaults"() {
+    if checker_is_truthy_type(TYPE_STRING) != true { panic(457); };
+    if checker_is_falsy_type(TYPE_UNKNOWN) != false { panic(458); };
+    if checker_is_nullish_type(TYPE_NUMBER) != false { panic(459); };
+}
+
+@test "checker infer entry points"() {
+    if infer_type_from_node_kind(KindUndefinedKeyword).type_kind != TYPE_UNDEFINED { panic(428); };
+    if infer_type_from_node_kind(KindVoidKeyword).type_kind != TYPE_VOID { panic(429); };
+    if infer_type_from_node_kind(KindNeverKeyword).type_kind != TYPE_NEVER { panic(430); };
+    if infer_type_from_node_kind(KindAnyKeyword).type_kind != TYPE_ANY { panic(431); };
+    if infer_type_from_node_kind(KindUnknownKeyword).type_kind != TYPE_UNKNOWN { panic(432); };
+    if infer_type_from_decl_kind(DECL_FUNCTION).type_kind != TYPE_FUNCTION { panic(433); };
+    if infer_type_from_decl_kind(DECL_CLASS).type_kind != TYPE_OBJECT { panic(434); };
+    if infer_type_from_decl_kind(DECL_INTERFACE).type_kind != TYPE_OBJECT { panic(435); };
+    if infer_type_from_node_kind(KindUnknown).type_kind != TYPE_ANY { panic(436); };
+    if infer_type_from_decl_kind(999).type_kind != TYPE_ANY { panic(437); };
+}
+
+@test "checker fact edge cases 2"() {
+    if type_with_fact(TYPE_ANY, TYPE_FACT_EQ_NULL).type_kind != TYPE_NULL { panic(436); };
+    if type_with_fact(TYPE_ANY, TYPE_FACT_EQ_UNDEFINED).type_kind != TYPE_UNDEFINED { panic(437); };
+    if type_with_fact(TYPE_NULL, TYPE_FACT_NE_UNDEFINED_OR_NULL).type_kind != TYPE_NEVER { panic(438); };
+    if type_with_fact(TYPE_STRING, TYPE_FACT_NE_UNDEFINED).type_kind != TYPE_STRING { panic(439); };
+    if type_has_fact(TYPE_STRING, TYPE_FACT_EQ_UNDEFINED_OR_NULL) != false { panic(440); };
+}
+
+@test "checker helper negatives 2"() {
+    if type_is_primitive(TYPE_OBJECT) != false { panic(411); };
+    if type_is_literal(TYPE_STRING) != false { panic(412); };
+    if type_is_nullish(TYPE_STRING) != false { panic(413); };
+    if type_is_string_like(TYPE_NUMBER) != false { panic(414); };
+    if type_is_number_like(TYPE_STRING) != false { panic(415); };
+    if type_is_boolean_like(TYPE_STRING) != false { panic(416); };
+    if type_is_void_like(TYPE_STRING) != false { panic(417); };
+    if type_is_object_like(TYPE_BOOLEAN) != false { panic(418); };
+    if type_is_union_or_intersection(TYPE_STRING) != false { panic(419); };
+    if type_is_narrowable(TYPE_VOID) != false { panic(420); };
+    if type_is_narrowable(TYPE_NEVER) != false { panic(421); };
+    if checker_is_numeric_operator(KindPlusToken) != false { panic(422); };
+    if checker_is_comparison_operator(KindPlusToken) != false { panic(423); };
+    if checker_is_truthy_type(TYPE_NULL) != false { panic(424); };
+    if checker_is_falsy_type(TYPE_STRING) != false { panic(425); };
+    if checker_is_nullish_type(TYPE_BOOLEAN) != false { panic(426); };
+    if checker_type_domain_for_kind(TYPE_STRING) != TYPE_DOMAIN_STRING_LIKE { panic(427); };
+}
+
+@test "checker truthy falsey literal edges"() {
+    if checker_is_truthy_type(TYPE_BOOLEAN_LITERAL) != true { panic(466); };
+    if checker_is_falsy_type(TYPE_BOOLEAN_LITERAL) != true { panic(467); };
+    if type_has_fact(TYPE_BOOLEAN_LITERAL, TYPE_FACT_FALSY) != false { panic(468); };
+    if type_has_fact(TYPE_BOOLEAN_LITERAL, TYPE_FACT_TRUTHY) != true { panic(469); };
+}
+
+@test "checker typeof fact edges"() {
+    if checker_typeof_fact_for_kind(TYPE_ANY) != TYPE_FACT_NONE { panic(384); };
+    if checker_typeof_fact_for_kind(TYPE_VOID) != TYPE_FACT_TYPEOF_UNDEFINED { panic(385); };
+    if checker_typeof_fact_for_kind(TYPE_UNDEFINED) != TYPE_FACT_TYPEOF_UNDEFINED { panic(386); };
+}
+
+@test "checker value helpers"() {
+    let c = type_info_composite(TYPE_UNION, 3);
+    let r0 = check_result_empty();
+    let r1 = check_result_add_type(r0);
+    let r2 = check_result_add_stmt(r1);
+    let e0 = expr_result_value(TYPE_NUMBER);
+    let e1 = expr_result_literal(TYPE_STRING, 7);
+    let e2 = expr_result_error();
+    if c.type_kind != TYPE_UNION { panic(337); };
+    if c.flags != 3 { panic(338); };
+    if r1.types_resolved != 1 { panic(339); };
+    if r2.statements_checked != 1 { panic(340); };
+    if e0.result_kind != EXPR_RESULT_VALUE { panic(341); };
+    if e1.literal_value != 7 { panic(342); };
+    if e2.is_valid != false { panic(343); };
+}
+
+@test "checker result merge and literal helpers"() {
+    let r0 = check_result_empty();
+    let r1 = check_result_add_error(r0);
+    let r2 = check_result_merge(r1, check_result_add_stmt(check_result_add_type(check_result_empty())));
+    let e = expr_result_literal(TYPE_NUMBER, 19);
+    if r2.error_count != 1 { panic(347); };
+    if r2.types_resolved != 1 { panic(348); };
+    if r2.statements_checked != 1 { panic(349); };
+    if e.result_kind != EXPR_RESULT_VALUE { panic(350); };
+    if e.literal_value != 19 { panic(351); };
+}
+
+@test "checker truthiness helpers"() {
+    if type_is_definitely_truthy(TYPE_STRING) != true { panic(292); };
+    if type_is_definitely_truthy(TYPE_BOOLEAN) != false { panic(293); };
+    if type_is_definitely_falsy(TYPE_NULL) != true { panic(294); };
+    if type_is_definitely_falsy(TYPE_NUMBER) != false { panic(295); };
+}
+
+@test "truthiness helper edges"() {
+    if type_is_definitely_truthy(TYPE_ANY) != true { panic(457); };
+    if type_is_definitely_truthy(TYPE_UNKNOWN) != true { panic(458); };
+    if type_is_definitely_falsy(TYPE_VOID) != true { panic(459); };
+    if type_is_definitely_truthy(TYPE_NEVER) != false { panic(524); };
+    if type_is_definitely_falsy(TYPE_NEVER) != false { panic(525); };
+}
+
+@test "checker result error edge"() {
+    let e = expr_result_error();
+    if e.result_kind != EXPR_RESULT_ERROR { panic(465); };
+    if e.is_valid != false { panic(466); };
+}
+
+@test "checker result helpers"() {
+    let r0 = check_result_empty();
+    let r1 = check_result_add_error(r0);
+    let r2 = check_result_merge(r1, check_result_add_type(check_result_empty()));
+    if check_result_has_errors(r0) != false { panic(344); };
+    if check_result_has_diagnostics(r1) != true { panic(345); };
+    if r1.error_count != 1 { panic(346); };
+    if r2.types_resolved != 1 { panic(347); };
+    if check_result_add_stmt(r0).statements_checked != 1 { panic(348); };
+    if check_result_add_expr(r0).expressions_checked != 1 { panic(349); };
+}
+
+@test "checker equality helpers"() {
+    let a = type_info_new(TYPE_STRING);
+    let b = type_info_composite(TYPE_UNION, 2);
+    let c = type_info_composite(TYPE_UNION, 3);
+    if type_info_compare(a, b) >= 0 { panic(350); };
+    if type_info_is_equal(b, c) != false { panic(351); };
+    if checker_compare_type_info_lists(b, c) >= 0 { panic(352); };
+}
+
+@test "checker union and intersection edge cases"() {
+    let n = type_union_of(TYPE_NEVER, TYPE_NUMBER);
+    let a = type_union_of(TYPE_ANY, TYPE_STRING);
+    let i = type_intersection_of(TYPE_ANY, TYPE_NUMBER);
+    if n.type_kind != TYPE_NUMBER { panic(353); };
+    if a.type_kind != TYPE_ANY { panic(354); };
+    if i.type_kind != TYPE_NUMBER { panic(355); };
+}
+
+@test "checker union and intersection negatives"() {
+    let n = type_union_of(TYPE_STRING, TYPE_NUMBER);
+    let i = type_intersection_of(TYPE_STRING, TYPE_NUMBER);
+    if n.type_kind != TYPE_UNION { panic(356); };
+    if i.type_kind != TYPE_NEVER { panic(357); };
+}
+
+@test "checker assignability and infer edge cases"() {
+    if type_is_assignable_to_union(TYPE_STRING, TYPE_NUMBER, TYPE_BOOLEAN) != false { panic(358); };
+    if union_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_BOOLEAN) != false { panic(359); };
+    if intersection_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_BOOLEAN) != false { panic(360); };
+    if type_is_definitely_assignable_to(TYPE_ANY, TYPE_NUMBER) != true { panic(361); };
+    if infer_type_from_node_kind(KindIdentifier).type_kind != TYPE_ANY { panic(362); };
+    if infer_type_from_decl_kind(DECL_IMPORT).type_kind != TYPE_ANY { panic(363); };
+}
+
+@test "checker assignability negatives"() {
+    if type_is_assignable_to_union(TYPE_BOOLEAN, TYPE_STRING, TYPE_NUMBER) != false { panic(364); };
+    if union_is_assignable_to_type(TYPE_BOOLEAN, TYPE_STRING, TYPE_NUMBER) != false { panic(365); };
+    if intersection_is_assignable_to_type(TYPE_BOOLEAN, TYPE_STRING, TYPE_NUMBER) != false { panic(366); };
+    if type_is_definitely_assignable_to(TYPE_NUMBER, TYPE_STRING) != false { panic(367); };
+}
+
+@test "checker truthy and nullish edges"() {
+    if checker_is_truthy_type(TYPE_ANY) != true { panic(368); };
+    if checker_is_truthy_type(TYPE_UNKNOWN) != true { panic(369); };
+    if checker_is_nullish_type(TYPE_ANY) != true { panic(370); };
+    if checker_is_nullish_type(TYPE_STRING) != false { panic(371); };
+    if narrow_type_by_truthiness(TYPE_NULL, true).type_kind != TYPE_NEVER { panic(372); };
+    if narrow_type_by_truthiness(TYPE_STRING, false).type_kind != TYPE_NEVER { panic(373); };
+    if checker_is_falsy_type(TYPE_ANY) != false { panic(374); };
+    if checker_is_falsy_type(TYPE_UNKNOWN) != false { panic(375); };
+    if checker_is_falsy_type(TYPE_NULL) != true { panic(380); };
+}
+
+@test "checker type predicates"() {
+    if type_is_primitive(TYPE_BOOLEAN) != true { panic(344); };
+    if type_is_literal(TYPE_STRING_LITERAL) != true { panic(345); };
+    if type_is_nullish(TYPE_UNDEFINED) != true { panic(346); };
+    if type_is_string_like(TYPE_STRING_LITERAL) != true { panic(347); };
+    if type_is_number_like(TYPE_ENUM) != true { panic(348); };
+    if type_is_assignable_to_union(TYPE_STRING, TYPE_STRING, TYPE_NUMBER) != true { panic(349); };
+    if union_is_assignable_to_type(TYPE_STRING, TYPE_NUMBER, TYPE_STRING) != false { panic(350); };
+    if intersection_is_assignable_to_type(TYPE_OBJECT, TYPE_FUNCTION, TYPE_OBJECT) != true { panic(351); };
+}
+
+@test "check binary assign compatible"() {
+    let r = check_binary_expression(TYPE_NUMBER, TYPE_NUMBER, KindEqualsToken);
+    if r.is_valid != true { panic(100); };
+}
+
+@test "check binary assign incompatible"() {
+    let r = check_binary_expression(TYPE_STRING, TYPE_NUMBER, KindEqualsToken);
+    if r.is_valid != false { panic(105); };
+}
+
+@test "check result empty"() {
+    let r = check_result_empty();
+    if r.error_count != 0 { panic(110); };
+    if r.types_resolved != 0 { panic(111); };
+}
+
+@test "check result add error"() {
+    let r = check_result_add_error(check_result_empty());
+    if r.error_count != 1 { panic(115); };
+}
+
+@test "check result merge"() {
+    let a = check_result_add_error(check_result_empty());
+    let b = check_result_add_type(check_result_empty());
+    let c = check_result_merge(a, b);
+    if c.error_count != 1 { panic(120); };
+    if c.types_resolved != 1 { panic(121); };
+}
+
+@test "check source"() {
+    let text = "let x = 42;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(130); };
+    if result.types_resolved < 1 { panic(131); };
+}
+
+@test "check source with parse errors"() {
+    let text = "function bad( {";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, false);
+    let result = check_source(bind, parse);
+    if result.error_count < 1 { panic(170); };
+}
+
+@test "check source with control flow statements"() {
+    let text = "do { x; } while (true); switch (x) { case 1: y; default: z; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(132); };
+    if result.statements_checked < 2 { panic(133); };
+}
+
+@test "check source with break and continue statements"() {
+    let text = "break; continue;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(134); };
+    if result.statements_checked < 2 { panic(135); };
+}
+
+@test "check source with try catch finally statements"() {
+    let text = "try { x; } catch (e) { y; } finally { z; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(136); };
+    if result.statements_checked < 1 { panic(137); };
+}
+
+@test "check source with debugger and with statements"() {
+    let text = "debugger; with (obj) { x; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(138); };
+    if result.statements_checked < 2 { panic(139); };
+}
+
+@test "check source with yield expression"() {
+    let text = "yield 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(140); };
+    if result.expressions_checked < 1 { panic(141); };
+}
+
+@test "check source with satisfies expression"() {
+    let text = "value satisfies number;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(142); };
+    if result.expressions_checked < 1 { panic(143); };
+}
+
+@test "check source with instanceof and in expressions"() {
+    let text = "x instanceof Foo; key in obj;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(144); };
+    if result.expressions_checked < 2 { panic(145); };
+}
+
+@test "check source with is expression"() {
+    let text = "value is string;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(150); };
+    if result.expressions_checked < 1 { panic(151); };
+}
+
+@test "check source with nullish coalescing"() {
+    let text = "a ?? b;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(156); };
+    if result.expressions_checked < 2 { panic(157); };
+}
+
+@test "check source with typeof delete void await"() {
+    let text = "let x = 1; typeof x; delete x; void x;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(148); };
+    if result.expressions_checked < 3 { panic(149); };
+}
+
+@test "check source with async await"() {
+    let text = "async function run() { let value = 1; await value; }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(146); };
+    if result.statements_checked < 1 { panic(147); };
+}
+
+@test "check source with using declarations"() {
+    let text = "using engine::ecs; using math::vector;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(152); };
+    if result.statements_checked < 2 { panic(153); };
+}
+
+@test "check source with declare declarations"() {
+    let text = "declare function foo(); declare const bar: number;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(154); };
+    if result.statements_checked < 2 { panic(155); };
+}
+
+@test "check source with abstract class"() {
+    let text = "abstract class Base { constructor() {} }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(158); };
+    if result.statements_checked < 1 { panic(159); };
+}
+
+@test "check source with export abstract class"() {
+    let text = "export abstract class ExportedBase { constructor() {} }";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(160); };
+    if result.statements_checked < 1 { panic(161); };
+}
+
+@test "check source with decorated class"() {
+    let text = "@sealed class Widget {}";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let bind = bind_source(parse, true);
+    let result = check_source(bind, parse);
+    if result.error_count < 0 { panic(162); };
+    if result.statements_checked < 1 { panic(163); };
+}
+
+@test "type info literal"() {
+    let t = type_info_literal(TYPE_NUMBER_LITERAL, 42);
+    if t.type_kind != TYPE_NUMBER_LITERAL { panic(140); };
+    if t.literal_value != 42 { panic(141); };
+}

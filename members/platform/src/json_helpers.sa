@@ -1,0 +1,120 @@
+@import "sa_std/encoding/json.sa"
+@import "sa_std/encoding/json.sai"
+@import "sa_std/string.sai"
+
+// Single-output wrappers for multi-output JSON macros.
+// These avoid RegisterRedefinition when calling from Sla.
+
+[MACRO] SLA_JSON_OBJECT_GET %out_node, %node, %key, %key_len
+    __sla_jog_slot = stack_alloc 8
+    __sla_jog_tmp = call @sa_json_object_get(%node, &%key, %key_len, &__sla_jog_slot)
+    %out_node = load __sla_jog_slot+0 as ptr
+    !__sla_jog_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_ARRAY_GET %out_node, %node, %index
+    __sla_jag_slot = stack_alloc 8
+    __sla_jag_tmp = call @sa_json_array_get(%node, %index, &__sla_jag_slot)
+    %out_node = load __sla_jag_slot+0 as ptr
+    !__sla_jag_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_VALUE_COUNT %out_count, %node
+    __sla_jvc_slot = stack_alloc 8
+    __sla_jvc_tmp = call @sa_json_value_count(%node, &__sla_jvc_slot)
+    %out_count = load __sla_jvc_slot+0 as u64
+    !__sla_jvc_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_AS_I64 %out_value, %node
+    __sla_ai_slot = stack_alloc 8
+    __sla_ai_tmp = call @sa_json_as_i64(%node, &__sla_ai_slot)
+    %out_value = load __sla_ai_slot+0 as i64
+    !__sla_ai_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_AS_BOOL %out_value, %node
+    __sla_ab_slot = stack_alloc 1
+    __sla_ab_tmp = call @sa_json_as_bool(%node, &__sla_ab_slot)
+    %out_value = load __sla_ab_slot+0 as u8
+    !__sla_ab_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_STRING_PTR %out_ptr, %node
+    %out_ptr = call @sa_json_string_ptr(%node)
+[END_MACRO]
+
+[MACRO] SLA_JSON_STRING_LEN %out_len, %node
+    %out_len = call @sa_json_string_len(%node)
+[END_MACRO]
+
+[MACRO] SLA_JSON_OBJECT_KEY_PTR %out_ptr, %node, %index
+    __sla_okp_ptr = stack_alloc 8
+    __sla_okp_len = stack_alloc 8
+    __sla_okp_tmp = call @sa_json_object_key_at(%node, %index, &__sla_okp_ptr, &__sla_okp_len)
+    %out_ptr = load __sla_okp_ptr+0 as ptr
+    !__sla_okp_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_OBJECT_KEY_LEN %out_len, %node, %index
+    __sla_okl_ptr = stack_alloc 8
+    __sla_okl_len = stack_alloc 8
+    __sla_okl_tmp = call @sa_json_object_key_at(%node, %index, &__sla_okl_ptr, &__sla_okl_len)
+    %out_len = load __sla_okl_len+0 as u64
+    !__sla_okl_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_OBJECT_GET_I64 %out_value, %node, %key, %key_len
+    __sla_ogi_slot = stack_alloc 8
+    __sla_ogi_tmp = call @sa_json_object_get_i64(%node, &%key, %key_len, &__sla_ogi_slot)
+    %out_value = load __sla_ogi_slot+0 as i64
+    !__sla_ogi_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_OBJECT_GET_BOOL %out_value, %node, %key, %key_len
+    __sla_ogb_slot = stack_alloc 1
+    __sla_ogb_tmp = call @sa_json_object_get_bool(%node, &%key, %key_len, &__sla_ogb_slot)
+    %out_value = load __sla_ogb_slot+0 as u8
+    !__sla_ogb_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_OBJECT_GET_STRING_PTR %out_ptr, %node, %key, %key_len
+    __sla_ogsp_ptr = stack_alloc 8
+    __sla_ogsp_len = stack_alloc 8
+    __sla_ogsp_tmp = call @sa_json_object_get_string(%node, &%key, %key_len, &__sla_ogsp_ptr, &__sla_ogsp_len)
+    %out_ptr = load __sla_ogsp_ptr+0 as ptr
+    !__sla_ogsp_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_OBJECT_GET_STRING_LEN %out_len, %node, %key, %key_len
+    __sla_ogsl_ptr = stack_alloc 8
+    __sla_ogsl_len = stack_alloc 8
+    __sla_ogsl_tmp = call @sa_json_object_get_string(%node, &%key, %key_len, &__sla_ogsl_ptr, &__sla_ogsl_len)
+    %out_len = load __sla_ogsl_len+0 as u64
+    !__sla_ogsl_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_FREE %node
+    __sla_jf_tmp = call @sa_json_free(^%node)
+    !__sla_jf_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_STRINGIFY %out_buffer, %node
+    __sla_js_slot = stack_alloc 8
+    __sla_js_tmp = call @sa_json_stringify(%node, &__sla_js_slot)
+    %out_buffer = load __sla_js_slot+0 as ptr
+    !__sla_js_tmp
+[END_MACRO]
+
+[MACRO] SLA_JSON_BUFFER_DATA %out_ptr, %buffer
+    %out_ptr = call @sa_json_buffer_data(&%buffer)
+[END_MACRO]
+
+[MACRO] SLA_JSON_BUFFER_LEN %out_len, %buffer
+    %out_len = call @sa_json_buffer_len(&%buffer)
+[END_MACRO]
+
+[MACRO] SLA_JSON_BUFFER_FREE %buffer
+    __sla_jbf_tmp = call @sa_json_buffer_free(^%buffer)
+    !__sla_jbf_tmp
+[END_MACRO]

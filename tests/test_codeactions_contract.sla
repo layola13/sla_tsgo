@@ -1,0 +1,48 @@
+@import "../members/codeactions/src/codeactions.sla"
+@import "sa_std/string.sa"
+
+@test "code action none helper"() {
+    let r = code_action_none(7);
+    if r.status != 7 { panic(1); };
+    if r.action_kind != CODE_ACTION_NONE { panic(2); };
+}
+
+@test "code action result helper"() {
+    let r = code_action_result(CODE_ACTION_FIX, 3, 4);
+    if r.status != 0 { panic(10); };
+    if r.action_kind != CODE_ACTION_FIX { panic(11); };
+    if r.action_count != 3 { panic(12); };
+}
+
+@test "code action for diagnostics"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = code_action_for_diagnostics(parse);
+    if r.status != 0 { panic(20); };
+    if r.action_kind == CODE_ACTION_NONE { panic(21); };
+}
+
+@test "code action for position"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = code_action_for_position(parse, 1);
+    if r.status != 0 { panic(30); };
+    if r.action_kind == CODE_ACTION_NONE { panic(31); };
+}
+
+@test "code action for quick fix"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = code_action_for_quick_fix(parse, DIAG_CODE_UNEXPECTED_TOKEN);
+    if r.status != 0 { panic(40); };
+    if r.action_kind != CODE_ACTION_FIX { panic(41); };
+}
+
+@test "code action for quick fix counts"() {
+    let text = "let value = 1;";
+    let parse = parse_tokens(STR_PTR(text), STR_LEN(text));
+    let r = code_action_for_quick_fix(parse, DIAG_CODE_UNKNOWN);
+    if r.status != 0 { panic(42); };
+    if r.action_kind != CODE_ACTION_FIX { panic(43); };
+    if r.action_count != parse.error_count + 1 { panic(44); };
+}

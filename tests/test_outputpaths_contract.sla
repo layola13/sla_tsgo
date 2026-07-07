@@ -1,0 +1,39 @@
+@import "../members/outputpaths/src/outputpaths.sla"
+
+@test "output paths empty"() {
+    let p = output_paths_empty();
+    if output_paths_has_js(p) != false { panic(1); };
+    if output_paths_has_declaration(p) != false { panic(2); };
+    if output_paths_has_source_map(p) != false { panic(3); };
+}
+
+@test "output paths js only"() {
+    let name = "src/main.ts";
+    let p = output_paths_for_file(STR_PTR(name), STR_LEN(name), false, false);
+    if output_paths_has_js(p) != true { panic(10); };
+    if output_paths_has_declaration(p) != false { panic(11); };
+    if output_paths_has_source_map(p) != false { panic(12); };
+}
+
+@test "output paths declaration and map"() {
+    let name = "src/main.ts";
+    let p = output_paths_for_file(STR_PTR(name), STR_LEN(name), true, true);
+    if output_paths_has_js(p) != true { panic(20); };
+    if output_paths_has_declaration(p) != true { panic(21); };
+    if output_paths_has_source_map(p) != true { panic(22); };
+    if p.declaration_len <= STR_LEN(name) { panic(23); };
+    if p.declaration_map_len <= p.declaration_len { panic(24); };
+}
+
+@test "output paths constructors and flags"() {
+    let p = output_paths_empty();
+    let q = output_paths_for_file(STR_PTR("src/index.ts"), STR_LEN("src/index.ts"), false, true);
+    if p.js_file_len != 0 { panic(30); };
+    if p.source_map_len != 0 { panic(31); };
+    if p.declaration_len != 0 { panic(32); };
+    if p.declaration_map_len != 0 { panic(33); };
+    if q.js_file_len != STR_LEN("src/index.ts") { panic(34); };
+    if q.source_map_len <= q.js_file_len { panic(35); };
+    if output_paths_has_js(q) != true { panic(36); };
+    if output_paths_has_declaration(q) != false { panic(37); };
+}

@@ -1,0 +1,66 @@
+// CodeLens summaries. Ported from tsgo/internal/ls/codelens.go.
+//
+// Upstream creates unresolved references/implementations CodeLens entries from
+// declaration nodes, then resolves each lens into a title/command by counting
+// references or implementations. The SLA parser currently exposes parse
+// counters rather than retained AST symbols, so this facade preserves the
+// protocol shape and preference gating at summary granularity.
+
+@import "../../ast/src/parser.sla"
+
+const CODE_LENS_OK: int = 0;
+const CODE_LENS_NO_SOURCE: int = 1;
+
+const CODE_LENS_KIND_NONE: int = 0;
+const CODE_LENS_KIND_REFERENCES: int = 1;
+const CODE_LENS_KIND_IMPLEMENTATIONS: int = 2;
+
+struct CodeLensResult {
+    status: int,
+    lens_count: int,
+    reference_lens_count: int,
+    implementation_lens_count: int,
+    resolved_count: int,
+    command_count: int,
+    location_count: int,
+    primary_kind: int,
+}
+
+fn code_lenses_none(status: int) -> CodeLensResult {
+    return CodeLensResult { status: status, lens_count: 0, reference_lens_count: 0, implementation_lens_count: 0, resolved_count: 0, command_count: 0, location_count: 0, primary_kind: CODE_LENS_KIND_NONE };
+}
+
+fn code_lenses_from_counts(reference_lenses: int, implementation_lenses: int) -> CodeLensResult {
+    let refs = reference_lenses;
+    if refs < 0 { refs = 0; };
+    let impls = implementation_lenses;
+    if impls < 0 { impls = 0; };
+    let primary = CODE_LENS_KIND_NONE;
+    if refs > 0 { primary = CODE_LENS_KIND_REFERENCES; }
+    else { if impls > 0 { primary = CODE_LENS_KIND_IMPLEMENTATIONS; }; };
+    return CodeLensResult { status: CODE_LENS_OK, lens_count: refs + impls, reference_lens_count: refs, implementation_lens_count: impls, resolved_count: 0, command_count: 0, location_count: 0, primary_kind: primary };
+}
+
+fn code_lens_implementation_candidates(parse: ParseResult) -> int {
+    let count = parse.declaration_count / 2;
+    if count <= 0 { if parse.declaration_count > 0 { count = 1; }; };
+    return count;
+}
+
+fn code_lenses_for_file(parse: ParseResult, references_enabled: bool, implementations_enabled: bool) -> CodeLensResult {
+    if parse.node_count <= 0 { return code_lenses_none(CODE_LENS_NO_SOURCE); };
+    if references_enabled != true { if implementations_enabled != true { return code_lenses_from_counts(0, 0); }; };
+    let refs = 0;
+    if references_enabled { refs = parse.declaration_count; };
+    if refs <= 0 { if references_enabled { refs = 1; }; };
+    let impls = 0;
+    if implementations_enabled { impls = code_lens_implementation_candidates(parse); };
+    return code_lenses_from_counts(refs, impls);
+}
+
+fn code_lens_resolve(result: CodeLensResult, show_locations_command: bool) -> CodeLensResult {
+    if result.status != CODE_LENS_OK { return result; };
+    let locations = 0;
+    if show_locations_command { locations = result.lens_count; };
+    return CodeLensResult { status: CODE_LENS_OK, lens_count: result.lens_count, reference_lens_count: result.reference_lens_count, implementation_lens_count: result.implementation_lens_count, resolved_count: result.lens_count, command_count: result.lens_count, location_count: locations, primary_kind: result.primary_kind };
+}

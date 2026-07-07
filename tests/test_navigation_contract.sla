@@ -1,0 +1,87 @@
+@import "../members/navigation/src/navigation.sla"
+
+@test "navigation none helper"() {
+    let r = navigation_none(7);
+    if r.status != 7 { panic(1); };
+    if r.result_count != 0 { panic(2); };
+    if r.navigation_kind != NAV_KIND_NONE { panic(3); };
+}
+
+@test "navigation definition summary"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = navigation_definition_at_position(parse, 1);
+    if r.status != NAV_OK { panic(10); };
+    if r.result_count != 1 { panic(11); };
+    if r.navigation_kind != NAV_KIND_DEFINITION { panic(12); };
+}
+
+@test "navigation definition links with capability"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = navigation_definition_at_position_with_links(parse, 1, true);
+    if r.status != NAV_OK { panic(13); };
+    if r.link_count != r.result_count { panic(14); };
+}
+
+@test "navigation type definition summary"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = navigation_type_definition_at_position(parse, 1, true);
+    if r.status != NAV_OK { panic(15); };
+    if r.navigation_kind != NAV_KIND_TYPE_DEFINITION { panic(16); };
+    if r.link_count != r.result_count { panic(17); };
+}
+
+@test "navigation source definition summary"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 1, expression_count: 1, error_count: 0, eof: true };
+    let r = navigation_source_definition_at_position(parse, 1, false);
+    if r.status != NAV_OK { panic(18); };
+    if r.navigation_kind != NAV_KIND_SOURCE_DEFINITION { panic(19); };
+    if r.link_count != 0 { panic(23); };
+}
+
+@test "navigation implementation summary"() {
+    let parse = ParseResult { node_count: 5, statement_count: 2, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = navigation_implementation_at_position(parse, 1, 2, true);
+    if r.status != NAV_OK { panic(24); };
+    if r.navigation_kind != NAV_KIND_IMPLEMENTATION { panic(25); };
+    if r.file_count != 2 { panic(26); };
+    if r.link_count != r.result_count { panic(27); };
+}
+
+@test "navigation references include declaration"() {
+    let parse = ParseResult { node_count: 5, statement_count: 3, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = navigation_references_at_position(parse, 1, true);
+    if r.status != NAV_OK { panic(20); };
+    if r.result_count != 3 { panic(21); };
+    if r.navigation_kind != NAV_KIND_REFERENCES { panic(22); };
+}
+
+@test "navigation references exclude declaration"() {
+    let parse = ParseResult { node_count: 5, statement_count: 3, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = navigation_references_at_position(parse, 1, false);
+    if r.status != NAV_OK { panic(30); };
+    if r.result_count != 2 { panic(31); };
+}
+
+@test "navigation vs references summary"() {
+    let parse = ParseResult { node_count: 5, statement_count: 3, declaration_count: 1, expression_count: 2, error_count: 0, eof: true };
+    let r = navigation_vs_references_at_position(parse, 1, 2);
+    if r.status != NAV_OK { panic(60); };
+    if r.navigation_kind != NAV_KIND_VS_REFERENCES { panic(61); };
+    if r.result_count != 3 { panic(62); };
+    if r.link_count != 1 { panic(63); };
+    if r.file_count != 2 { panic(64); };
+}
+
+@test "navigation workspace symbols"() {
+    let parse = ParseResult { node_count: 4, statement_count: 2, declaration_count: 2, expression_count: 0, error_count: 0, eof: true };
+    let r = navigation_workspace_symbols(parse, 3);
+    if r.status != NAV_OK { panic(40); };
+    if r.result_count != 6 { panic(41); };
+    if r.file_count != 3 { panic(42); };
+}
+
+@test "navigation invalid position"() {
+    let parse = ParseResult { node_count: 1, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, eof: true };
+    let r = navigation_definition_at_position(parse, -1);
+    if r.status == NAV_OK { panic(50); };
+}

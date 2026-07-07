@@ -1,0 +1,30 @@
+.sa_cache/
+.sla-cache/
+*.test.sa
+
+# Local editor and OS files
+.DS_Store
+.idea/
+.vscode/
+
+# Build outputs and temporary artifacts
+zig-cache/
+.zig-cache/
+zig-out/
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.tmp
+*.bc
+*.build
+
+# code-index generated artifacts
+.code_index/
+.claude/skills/code-index
+.codex/skills/code-index
+.opencode/skills/code-index
+# end code-index generated artifacts

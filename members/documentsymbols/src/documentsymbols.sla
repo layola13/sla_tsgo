@@ -1,0 +1,138 @@
+// Document symbols / navigation tree summaries.
+// Ported from tsgo/internal/ls/navigationbar.go (getNavigationBarItems / getNavigationTree).
+//
+// Produces a protocol-facing summary of the document symbol hierarchy derived
+// from the parse result. Like the other LS facades it works over parse counts
+// rather than a retained AST, exposing symbol-kind classification, a top-level
+// vs nested split, and a hierarchy depth estimate.
+
+@import "../../ast/src/parser.sla"
+@import "../../ast/src/kinds.sla"
+@import "../../astnav/src/astnav.sla"
+
+// LSP SymbolKind ordinals (mirrors lsproto.SymbolKind used by tsgo).
+const SYMBOL_KIND_NONE: int = 0;
+const SYMBOL_KIND_FILE: int = 1;
+const SYMBOL_KIND_MODULE: int = 2;
+const SYMBOL_KIND_NAMESPACE: int = 3;
+const SYMBOL_KIND_CLASS: int = 5;
+const SYMBOL_KIND_METHOD: int = 6;
+const SYMBOL_KIND_PROPERTY: int = 7;
+const SYMBOL_KIND_CONSTRUCTOR: int = 9;
+const SYMBOL_KIND_ENUM: int = 10;
+const SYMBOL_KIND_INTERFACE: int = 11;
+const SYMBOL_KIND_FUNCTION: int = 12;
+const SYMBOL_KIND_VARIABLE: int = 13;
+const SYMBOL_KIND_CONSTANT: int = 14;
+const SYMBOL_KIND_ENUM_MEMBER: int = 22;
+const SYMBOL_KIND_TYPE_PARAMETER: int = 26;
+
+const DOCUMENT_SYMBOL_RESPONSE_NONE: int = 0;
+const DOCUMENT_SYMBOL_RESPONSE_HIERARCHICAL: int = 1;
+const DOCUMENT_SYMBOL_RESPONSE_FLAT: int = 2;
+
+struct DocumentSymbolResult {
+    status: int,
+    symbol_count: int,
+    top_level_count: int,
+    nested_count: int,
+    depth: int,
+    root_kind: int,
+}
+
+struct DocumentSymbolProtocolSummary {
+    status: int,
+    response_kind: int,
+    item_count: int,
+    hierarchical_item_count: int,
+    flat_item_count: int,
+    container_name_count: int,
+}
+
+fn document_symbols_none(status: int) -> DocumentSymbolResult {
+    return DocumentSymbolResult { status: status, symbol_count: 0, top_level_count: 0, nested_count: 0, depth: 0, root_kind: SYMBOL_KIND_NONE };
+}
+
+fn document_symbol_protocol_none(status: int) -> DocumentSymbolProtocolSummary {
+    return DocumentSymbolProtocolSummary { status: status, response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, item_count: 0, hierarchical_item_count: 0, flat_item_count: 0, container_name_count: 0 };
+}
+
+// Map an AST declaration node kind to the LSP SymbolKind it surfaces as.
+fn document_symbol_kind_for_node(kind: int) -> int {
+    if kind == KindClassDeclaration { return SYMBOL_KIND_CLASS; };
+    if kind == KindInterfaceDeclaration { return SYMBOL_KIND_INTERFACE; };
+    if kind == KindEnumDeclaration { return SYMBOL_KIND_ENUM; };
+    if kind == KindFunctionDeclaration { return SYMBOL_KIND_FUNCTION; };
+    if kind == KindModuleDeclaration { return SYMBOL_KIND_MODULE; };
+    if kind == KindTypeAliasDeclaration { return SYMBOL_KIND_INTERFACE; };
+    if kind == KindVariableStatement { return SYMBOL_KIND_VARIABLE; };
+    if kind == KindVariableDeclaration { return SYMBOL_KIND_VARIABLE; };
+    return SYMBOL_KIND_NONE;
+}
+
+// Protocol-facing conversion modeled after tsgo/internal/ls/symbols.go
+// getSymbolKindFromNode. Unknown expression-ish nodes default to Variable,
+// while the raw helper above keeps returning NONE for internal filtering.
+fn document_symbol_protocol_kind_for_node(kind: int) -> int {
+    if kind == KindSourceFile { return SYMBOL_KIND_FILE; };
+    if kind == KindModuleDeclaration { return SYMBOL_KIND_NAMESPACE; };
+    if kind == KindTypeAliasDeclaration { return SYMBOL_KIND_CLASS; };
+    if kind == KindParameter { return SYMBOL_KIND_VARIABLE; };
+    if kind == KindArrowFunction { return SYMBOL_KIND_FUNCTION; };
+    if kind == KindPropertyAssignment { return SYMBOL_KIND_PROPERTY; };
+    if kind == KindCallExpression { return SYMBOL_KIND_VARIABLE; };
+    let mapped = document_symbol_kind_for_node(kind);
+    if mapped != SYMBOL_KIND_NONE { return mapped; };
+    return SYMBOL_KIND_VARIABLE;
+}
+
+// Whether a node kind anchors a top-level navigation bar item (introduces a
+// container that can hold nested symbols).
+fn document_symbol_is_container(kind: int) -> bool {
+    if kind == KindClassDeclaration { return true; };
+    if kind == KindInterfaceDeclaration { return true; };
+    if kind == KindEnumDeclaration { return true; };
+    if kind == KindModuleDeclaration { return true; };
+    if kind == KindFunctionDeclaration { return true; };
+    return false;
+}
+
+// Build the document symbol summary for a parsed file. Top-level items map to
+// the parsed declarations; nested items are the remaining declared/statement
+// nodes that hang under a container.
+fn document_symbols_for_file(parse: ParseResult) -> DocumentSymbolResult {
+    if parse.node_count <= 0 { return document_symbols_none(1); };
+    let top = parse.declaration_count;
+    if top < 0 { top = 0; };
+    let nested = parse.statement_count - top;
+    if nested < 0 { nested = 0; };
+    let total = top + nested;
+    let depth = 1;
+    if nested > 0 { depth = 2; };
+    let root = document_symbol_protocol_kind_for_node(KindSourceFile);
+    return DocumentSymbolResult { status: 0, symbol_count: total, top_level_count: top, nested_count: nested, depth: depth, root_kind: root };
+}
+
+// Resolve the symbol kind for the declaration enclosing a position. Used by the
+// navigation-tree selection path so the protocol layer can report the active
+// symbol under the cursor.
+fn document_symbols_at_position(parse: ParseResult, position: int) -> DocumentSymbolResult {
+    let token = astnav_get_token_at_position(parse, position);
+    if token.found != true { return document_symbols_none(2); };
+    let base = document_symbols_for_file(parse);
+    if base.status != 0 { return base; };
+    let kind = document_symbol_protocol_kind_for_node(token.token_kind);
+    return DocumentSymbolResult { status: 0, symbol_count: base.symbol_count, top_level_count: base.top_level_count, nested_count: base.nested_count, depth: base.depth, root_kind: kind };
+}
+
+// Summarize the LSP response shape selected by client capabilities. Go tsgo
+// returns hierarchical DocumentSymbol objects when supported, otherwise it
+// flattens them into SymbolInformation and attaches containerName to children.
+fn document_symbol_protocol_summary(parse: ParseResult, hierarchical_support: bool) -> DocumentSymbolProtocolSummary {
+    let symbols = document_symbols_for_file(parse);
+    if symbols.status != 0 { return document_symbol_protocol_none(symbols.status); };
+    if hierarchical_support {
+        return DocumentSymbolProtocolSummary { status: 0, response_kind: DOCUMENT_SYMBOL_RESPONSE_HIERARCHICAL, item_count: symbols.symbol_count, hierarchical_item_count: symbols.symbol_count, flat_item_count: 0, container_name_count: 0 };
+    };
+    return DocumentSymbolProtocolSummary { status: 0, response_kind: DOCUMENT_SYMBOL_RESPONSE_FLAT, item_count: symbols.symbol_count, hierarchical_item_count: 0, flat_item_count: symbols.symbol_count, container_name_count: symbols.nested_count };
+}

@@ -1,0 +1,50 @@
+@import "../members/format/src/format.sla"
+
+@test "format defaults"() {
+    let o = format_options_default();
+    if o.indent_size != 4 { panic(1); };
+    if o.convert_tabs_to_spaces != true { panic(2); };
+}
+
+@test "format document span"() {
+    let o = format_options_default();
+    let c = format_span(0, 10, FORMAT_DOCUMENT, o);
+    if c.change_count != 1 { panic(10); };
+    if c.new_text_len != 14 { panic(11); };
+}
+
+@test "format selection span"() {
+    let o = format_options_default();
+    let c = format_span(2, 8, FORMAT_SELECTION, o);
+    if c.span_start != 2 { panic(20); };
+    if c.new_text_len != 8 { panic(21); };
+}
+
+@test "format node indentation"() {
+    let c = format_node_given_indentation(3, 9, 4);
+    if c.span_len != 6 { panic(30); };
+    if c.new_text_len != 4 { panic(31); };
+}
+
+@test "format on enter uses indentation width"() {
+    let o = format_options_default();
+    let c = format_span(5, 12, FORMAT_ON_ENTER, o);
+    if c.change_count != 1 { panic(40); };
+    if c.span_start != 5 { panic(41); };
+    if c.new_text_len != 4 { panic(42); };
+}
+
+@test "format on semicolon preserves span length"() {
+    let o = format_options_default();
+    let c = format_span(1, 7, FORMAT_ON_SEMICOLON, o);
+    if c.span_len != 7 { panic(50); };
+    if c.new_text_len != 7 { panic(51); };
+}
+
+@test "format brace kinds keep current length"() {
+    let o = format_options_default();
+    let open = format_span(2, 6, FORMAT_ON_OPEN_BRACE, o);
+    let close = format_span(4, 8, FORMAT_ON_CLOSE_BRACE, o);
+    if open.new_text_len != 6 { panic(60); };
+    if close.new_text_len != 8 { panic(61); };
+}

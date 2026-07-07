@@ -1,0 +1,46 @@
+@import "../members/linkedediting/src/linkedediting.sla"
+@import "sa_std/string.sa"
+
+@test "linked editing none helper"() {
+    let r = linked_editing_none(LINKED_EDITING_NO_TAG);
+    if r.status != LINKED_EDITING_NO_TAG { panic(1); };
+    if r.range_count != 0 { panic(2); };
+    if r.word_pattern_kind != LINKED_EDITING_WORD_PATTERN_NONE { panic(3); };
+}
+
+@test "linked editing jsx tag summary"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r = linked_editing_for_position(parse, 2);
+    if r.status != LINKED_EDITING_OK { panic(10); };
+    if r.range_count != 2 { panic(11); };
+    if r.word_pattern_kind != LINKED_EDITING_WORD_PATTERN_JSX_TAG { panic(12); };
+}
+
+@test "linked editing tsx parse surface"() {
+    let text = "let view = <div></div>;";
+    let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
+    if parse.error_count != 0 { panic(50); };
+    let r = linked_editing_for_position(parse, 2);
+    if r.status != LINKED_EDITING_OK { panic(51); };
+    if r.range_count != 2 { panic(52); };
+    if r.word_pattern_kind != LINKED_EDITING_WORD_PATTERN_JSX_TAG { panic(53); };
+    if r.root_kind == KindUnknown { panic(54); };
+}
+
+@test "linked editing mismatched tag returns none"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r = linked_editing_for_jsx_tag(parse, 2, false);
+    if r.status != LINKED_EDITING_NO_TAG { panic(20); };
+}
+
+@test "linked editing invalid position"() {
+    let parse = ParseResult { node_count: 4, statement_count: 1, declaration_count: 0, expression_count: 1, error_count: 0, eof: true };
+    let r = linked_editing_for_position(parse, 1);
+    if r.status != LINKED_EDITING_NO_POSITION { panic(30); };
+}
+
+@test "linked editing empty source"() {
+    let parse = parse_tokens("", 0);
+    let r = linked_editing_for_position(parse, 2);
+    if r.status != LINKED_EDITING_NO_SOURCE { panic(40); };
+}

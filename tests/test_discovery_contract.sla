@@ -1,0 +1,16 @@
+@import "../members/syntax/src/discovery.sla"
+
+@test "find tsconfig at known location"() {
+    let found = tsconfig_exists_at(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"));
+    if found != 1 { panic(found); };
+}
+
+@test "find tsconfig not at root"() {
+    let found = tsconfig_exists_at(STR_PTR("/no_such_tsconfig.json"), STR_LEN("/no_such_tsconfig.json"));
+    if found != 0 { panic(found); };
+}
+
+@test "find tsconfig in candidates"() {
+    let idx = find_tsconfig_in_candidates();
+    if idx != 0 { panic(idx); };
+}

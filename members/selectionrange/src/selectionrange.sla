@@ -1,0 +1,46 @@
+// Selection range summaries. Ported from tsgo/internal/ls/selectionranges.go.
+//
+// The Go implementation builds a parent-linked SelectionRange chain from the
+// token under each requested position out to the source-file range. This SLA
+// facade summarizes that chain using the current parse-count AST model.
+
+@import "../../ast/src/parser.sla"
+@import "../../ast/src/kinds.sla"
+@import "../../astnav/src/astnav.sla"
+
+const SELECTION_RANGE_OK: int = 0;
+const SELECTION_RANGE_NO_SOURCE: int = 1;
+const SELECTION_RANGE_NO_POSITION: int = 2;
+
+struct SelectionRangeResult {
+    status: int,
+    range_count: int,
+    parent_count: int,
+    position_count: int,
+    root_kind: int,
+}
+
+fn selection_ranges_none(status: int) -> SelectionRangeResult {
+    return SelectionRangeResult { status: status, range_count: 0, parent_count: 0, position_count: 0, root_kind: KindUnknown };
+}
+
+fn selection_ranges_for_position(parse: ParseResult, position: int) -> SelectionRangeResult {
+    if parse.node_count <= 0 { return selection_ranges_none(SELECTION_RANGE_NO_SOURCE); };
+    let token = astnav_get_token_at_position(parse, position);
+    if token.found != true { return selection_ranges_none(SELECTION_RANGE_NO_POSITION); };
+    let ranges = token.enclosing_node_count;
+    if ranges <= 0 { ranges = 1; };
+    let parents = ranges - 1;
+    if parents < 0 { parents = 0; };
+    return SelectionRangeResult { status: SELECTION_RANGE_OK, range_count: ranges, parent_count: parents, position_count: 1, root_kind: token.token_kind };
+}
+
+fn selection_ranges_for_positions(parse: ParseResult, position_count: int) -> SelectionRangeResult {
+    if parse.node_count <= 0 { return selection_ranges_none(SELECTION_RANGE_NO_SOURCE); };
+    if position_count <= 0 {
+        return SelectionRangeResult { status: SELECTION_RANGE_OK, range_count: 0, parent_count: 0, position_count: 0, root_kind: KindSourceFile };
+    };
+    let base = selection_ranges_for_position(parse, 1);
+    if base.status != SELECTION_RANGE_OK { return base; };
+    return SelectionRangeResult { status: SELECTION_RANGE_OK, range_count: base.range_count * position_count, parent_count: base.parent_count * position_count, position_count: position_count, root_kind: base.root_kind };
+}

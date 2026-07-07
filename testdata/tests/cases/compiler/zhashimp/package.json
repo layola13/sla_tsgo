@@ -1,0 +1,1 @@
+{"name":"zhashimp","imports":{"#dep":"./src/dep.d.ts","#internal/*":"./src/internal/*.d.ts"}}

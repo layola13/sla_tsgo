@@ -1,0 +1,54 @@
+// CLI entry point with startup report and real dispatch.
+
+@import "../../core/src/compat.sla"
+@import "../../protocol/src/api_protocol.sla"
+@import "../../protocol/src/lsp_protocol.sla"
+@import "../../core/src/runtime_layout.sla"
+@import "../../execute/src/cli.sla"
+@import "../../compiler/src/compiler.sla"
+
+struct StartupReport {
+    command_tag: int,
+    mode_tag: int,
+    summary_tag: int,
+    api_transport_tag: int,
+    lsp_transport_tag: int,
+    ready_subsystems: int,
+}
+
+fn startup_report(first_tag: int) -> StartupReport {
+    let command_tag = decode_command_tag(first_tag);
+    let api = api_surface();
+    let lsp = lsp_surface();
+    let runtime = runtime_layout();
+
+    return StartupReport {
+        command_tag: command_tag,
+        mode_tag: command_mode_tag(command_tag),
+        summary_tag: command_summary_tag(command_tag),
+        api_transport_tag: api.transport_tag,
+        lsp_transport_tag: lsp.transport_tag,
+        ready_subsystems: readiness_score(runtime),
+    };
+}
+
+fn report_mode(first_tag: int) -> int {
+    let report = startup_report(first_tag);
+    return report.mode_tag;
+}
+
+fn report_command(first_tag: int) -> int {
+    let report = startup_report(first_tag);
+    return report.command_tag;
+}
+
+// CLI entry point: parse args, dispatch through real pipeline
+fn main() -> i32 {
+    let args = cli_args_default();
+    let report = startup_report(args.command_tag);
+    if report.ready_subsystems < 3 { return 1; };
+    if report.command_tag != COMMAND_CLI { return 2; };
+    let result = execute_dispatch(args);
+    if result.exit_code != 0 { return 3; };
+    return 0;
+}

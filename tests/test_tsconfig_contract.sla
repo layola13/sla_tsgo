@@ -1,0 +1,181 @@
+@import "../members/syntax/src/tsconfig.sla"
+@import "../members/syntax/src/discovery.sla"
+
+@test "tsconfig not found returns correct shape"() {
+    let result = tsconfig_not_found();
+    if result.found != false { panic(1); };
+    if result.parse_ok != false { panic(2); };
+}
+
+@test "tsconfig parse error returns correct shape"() {
+    let result = tsconfig_parse_error();
+    if result.found != true { panic(3); };
+    if result.parse_ok != false { panic(4); };
+}
+
+@test "tsconfig ok returns correct shape"() {
+    let result = tsconfig_ok(1, 5, 2);
+    if result.found != true { panic(5); };
+    if result.parse_ok != true { panic(6); };
+    if result.file_count != 5 { panic(7); };
+    if result.project_ref_count != 2 { panic(8); };
+}
+
+@test "tsconfig parse from disk"() {
+    let result = parse_tsconfig_from_path(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"));
+    if result.found != true { panic(10); };
+    if result.parse_ok != true { panic(11); };
+    if result.compiler_options_tag != 1 { panic(12); };
+}
+
+@test "tsconfig parse not found"() {
+    let result = parse_tsconfig_from_path(STR_PTR("/tmp/nope.json"), STR_LEN("/tmp/nope.json"));
+    if result.found != false { panic(20); };
+}
+
+@test "discovery helpers"() {
+    if tsconfig_exists_at(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json")) != 1 { panic(30); };
+    if find_tsconfig_in_candidates() != 0 { panic(31); };
+}
+
+// === Real compilerOptions extraction (June 2026) ===
+// Each test parses a tsconfig.json text taken from a real typescript-go
+// testdata fixture and asserts the extracted CompilerOptions fields.
+// Enum ordinals match internal/core (ScriptTarget/ModuleKind/JsxEmit/
+// ModuleResolutionKind). Absent/unknown enum values are -1.
+
+// From testdata/tests/cases/compiler/tsconfigSimpleTest.ts
+@test "extract target enum from tsconfig text"() {
+    let json = "{\"compilerOptions\":{\"target\":\"es2020\",\"strictNullChecks\":true}}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.found != true { panic(40); };
+    if r.parse_ok != true { panic(41); };
+    if r.compiler_options_tag != 1 { panic(42); };
+    if r.options.present != true { panic(43); };
+    if r.options.target != 7 { panic(44); };       // ScriptTargetES2020
+}
+
+// From testdata/tests/cases/compiler/pathsAliasTrailingSlashConflictWithAtTypes.ts
+@test "extract module, moduleResolution, noEmit and files count"() {
+    let json = "{\"compilerOptions\":{\"module\":\"preserve\",\"moduleResolution\":\"bundler\",\"noEmit\":true},\"files\":[\"./app.ts\"]}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.options.module_kind != 200 { panic(50); };        // ModuleKindPreserve
+    if r.options.module_resolution != 100 { panic(51); };  // ModuleResolutionKindBundler
+    if r.options.no_emit != true { panic(52); };
+    if r.files_count != 1 { panic(53); };
+    if r.include_count != 0 { panic(54); };
+}
+
+// strict / declaration / esModuleInterop booleans plus commonjs module kind
+@test "extract boolean options and commonjs module"() {
+    let json = "{\"compilerOptions\":{\"target\":\"es2015\",\"module\":\"commonjs\",\"strict\":true,\"declaration\":true,\"esModuleInterop\":true,\"outDir\":\"dist\"}}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.options.target != 2 { panic(60); };          // ScriptTargetES2015
+    if r.options.module_kind != 1 { panic(61); };     // ModuleKindCommonJS
+    if r.options.strict != true { panic(62); };
+    if r.options.declaration != true { panic(63); };
+    if r.options.es_module_interop != true { panic(64); };
+    if r.options.no_emit != false { panic(65); };
+    if r.options.out_dir_len != 4 { panic(66); };     // "dist"
+}
+
+// jsx enum + include/exclude array counts
+@test "extract jsx enum and include exclude counts"() {
+    let json = "{\"compilerOptions\":{\"jsx\":\"react-jsx\"},\"include\":[\"src/**/*.ts\",\"types/**/*.d.ts\"],\"exclude\":[\"node_modules\"]}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.options.jsx != 4 { panic(70); };             // JsxEmitReactJSX
+    if r.include_count != 2 { panic(71); };
+    if r.exclude_count != 1 { panic(72); };
+    if r.file_count != 2 { panic(73); };              // legacy alias of include_count
+}
+
+// Absent compilerOptions keys default to -1 (enums) / false (bools)
+@test "absent compilerOptions keys use defaults"() {
+    let json = "{\"compilerOptions\":{}}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.compiler_options_tag != 1 { panic(80); };
+    if r.options.present != true { panic(81); };
+    if r.options.target != -1 { panic(82); };
+    if r.options.module_kind != -1 { panic(83); };
+    if r.options.module_resolution != -1 { panic(84); };
+    if r.options.jsx != -1 { panic(85); };
+    if r.options.strict != false { panic(86); };
+    if r.options.out_dir_len != 0 { panic(87); };
+}
+
+// No compilerOptions object at all: options absent, still a valid parse
+@test "tsconfig with no compilerOptions object"() {
+    let json = "{\"include\":[\"a.ts\"]}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.parse_ok != true { panic(90); };
+    if r.compiler_options_tag != 0 { panic(91); };
+    if r.options.present != false { panic(92); };
+    if r.options.target != -1 { panic(93); };
+    if r.include_count != 1 { panic(94); };
+}
+
+// Unknown enum string values map to -1, not a wrong ordinal
+@test "unknown enum values map to unset"() {
+    let json = "{\"compilerOptions\":{\"target\":\"banana\",\"module\":\"zzz\"}}";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.options.target != -1 { panic(100); };
+    if r.options.module_kind != -1 { panic(101); };
+}
+
+// Non-object JSON root is a parse error
+@test "non-object tsconfig text is parse error"() {
+    let json = "[1,2,3]";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.parse_ok != false { panic(110); };
+    if r.options.present != false { panic(111); };
+}
+
+// Full from-disk path: reads testdata/tests/cases/tsconfig/basic/tsconfig.json (target es2020, module commonjs,
+// strict true, include 1, exclude 1) and extracts real options end to end.
+@test "extract options from tsconfig on disk"() {
+    let r = parse_tsconfig_from_path(STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json"));
+    if r.found != true { panic(120); };
+    if r.parse_ok != true { panic(121); };
+    if r.options.present != true { panic(122); };
+    if r.options.target != 7 { panic(123); };        // ScriptTargetES2020
+    if r.options.module_kind != 1 { panic(124); };   // ModuleKindCommonJS
+    if r.options.strict != true { panic(125); };
+    if r.include_count != 1 { panic(126); };
+    if r.exclude_count != 1 { panic(127); };
+}
+
+@test "extends inherits base target/strict, child overrides module"() {
+    let p = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/ext/child.json";
+    let r = parse_tsconfig_from_path(STR_PTR(p), STR_LEN(p));
+    if r.parse_ok != true { panic(300); };
+    if r.options.module_kind != 1 { panic(301); };
+    if r.options.target != 7 { panic(302); };
+    if r.options.strict != true { panic(303); };
+    if r.options.out_dir_len < 1 { panic(304); };
+}
+
+@test "extends base config alone parses without module"() {
+    let p = "/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/tsconfig/ext/base.json";
+    let r = parse_tsconfig_from_path(STR_PTR(p), STR_LEN(p));
+    if r.parse_ok != true { panic(310); };
+    if r.options.target != 7 { panic(311); };
+    if r.options.module_kind != -1 { panic(312); };
+}
+
+// baseUrl + paths extraction (in-memory; no fixture dependency).
+@test "tsconfig extracts baseUrl and paths count"() {
+    let json = "{ \"compilerOptions\": { \"baseUrl\": \"./src\", \"paths\": { \"@app/*\": [\"./app/*\"], \"@lib/*\": [\"./lib/*\"] } } }";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.parse_ok != true { panic(130); };
+    if r.options.base_url_len != 5 { panic(131); };
+    if r.options.has_paths != true { panic(132); };
+    if r.options.paths_count != 2 { panic(133); };
+}
+
+@test "tsconfig without baseUrl or paths"() {
+    let json = "{ \"compilerOptions\": { \"strict\": true } }";
+    let r = parse_tsconfig_from_text(STR_PTR(json), STR_LEN(json));
+    if r.options.base_url_len != 0 { panic(134); };
+    if r.options.has_paths != false { panic(135); };
+    if r.options.paths_count != 0 { panic(136); };
+}

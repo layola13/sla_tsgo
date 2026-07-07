@@ -1,0 +1,87 @@
+@import "../members/tsoptions/src/options.sla"
+@import "sa_std/string.sa"
+
+@test "default compiler options"() {
+    let opts = default_compiler_options();
+    if opts.strict != false { panic(1); };
+    if opts.declaration != false { panic(2); };
+    if opts.source_map != false { panic(3); };
+    if opts.error_count != 0 { panic(4); };
+}
+
+@test "identify target option"() {
+    let id = identify_option("--target");
+    if id != OPT_TARGET { panic(10); };
+}
+
+@test "identify strict option"() {
+    let id = identify_option("--strict");
+    if id != OPT_STRICT { panic(12); };
+}
+
+@test "identify module option"() {
+    let id = identify_option("--module");
+    if id != OPT_MODULE { panic(13); };
+}
+
+@test "identify declaration option"() {
+    let id = identify_option("--declaration");
+    if id != OPT_DECLARATION { panic(14); };
+}
+
+@test "identify unknown option"() {
+    let id = identify_option("--foobar");
+    if id != 0 { panic(16); };
+}
+
+@test "target from string es2020"() {
+    let v = target_from_string("es2020");
+    if v != 7 { panic(20); };
+}
+
+@test "target from string esnext"() {
+    let v = target_from_string("esnext");
+    if v != 99 { panic(21); };
+}
+
+@test "target from string invalid"() {
+    let v = target_from_string("invalid");
+    if v != -1 { panic(22); };
+}
+
+@test "module from string commonjs"() {
+    let v = module_from_string("commonjs");
+    if v != 1 { panic(30); };
+}
+
+@test "module from string esnext"() {
+    let v = module_from_string("esnext");
+    if v != 99 { panic(31); };
+}
+
+@test "module from string nodenext"() {
+    let v = module_from_string("nodenext");
+    if v != 101 { panic(32); };
+}
+
+@test "option takes value target"() {
+    if option_takes_value(OPT_TARGET) != true { panic(40); };
+}
+
+@test "option takes value strict"() {
+    if option_takes_value(OPT_STRICT) != false { panic(41); };
+}
+
+@test "compiler options helpers"() {
+    let o = default_compiler_options();
+    if o.target != 0 { panic(42); };
+    if o.module_system != 0 { panic(43); };
+    if o.out_dir_len != 0 { panic(44); };
+    if identify_option("-t") != OPT_TARGET { panic(45); };
+    if identify_option("--noEmit") != OPT_NO_EMIT { panic(46); };
+    if target_from_string("es3") != 0 { panic(47); };
+    if module_from_string("preserve") != 102 { panic(48); };
+    if option_takes_value(OPT_TARGET) != true { panic(49); };
+    if parse_bool_value("on") != true { panic(50); };
+    if parse_bool_value("off") != false { panic(51); };
+}

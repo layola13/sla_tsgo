@@ -1,0 +1,48 @@
+@import "../members/autoinsert/src/autoinsert.sla"
+
+@test "auto insert none helper"() {
+    let r = auto_insert_none(AUTO_INSERT_NO_TRIGGER);
+    if r.status != AUTO_INSERT_NO_TRIGGER { panic(1); };
+    if r.edit_count != 0 { panic(2); };
+    if r.closing_text_kind != AUTO_INSERT_CLOSING_NONE { panic(3); };
+}
+
+@test "auto insert jsx tag summary"() {
+    let source = auto_insert_source_summary(4, 1);
+    let r = auto_insert_for_position(source, 2, true);
+    if r.status != AUTO_INSERT_OK { panic(10); };
+    if r.edit_count != 1 { panic(11); };
+    if r.range_count != 1 { panic(12); };
+    if r.snippet_format_count != AUTO_INSERT_TEXT_FORMAT_SNIPPET { panic(13); };
+    if r.trigger_character_count != AUTO_INSERT_TRIGGER_CHARACTER_COUNT { panic(14); };
+    if r.closing_text_kind != AUTO_INSERT_CLOSING_TAG { panic(15); };
+    if r.snippet_prefix_count != 1 { panic(16); };
+}
+
+@test "auto insert jsx fragment summary"() {
+    let source = auto_insert_source_summary(4, 1);
+    let r = auto_insert_for_jsx(source, 2, true, true);
+    if r.status != AUTO_INSERT_OK { panic(20); };
+    if r.closing_text_kind != AUTO_INSERT_CLOSING_FRAGMENT { panic(21); };
+}
+
+@test "auto insert ignores non greater than trigger"() {
+    let source = auto_insert_source_summary(4, 1);
+    let r = auto_insert_for_position(source, 2, false);
+    if r.status != AUTO_INSERT_NO_TRIGGER { panic(30); };
+}
+
+@test "auto insert invalid position"() {
+    let source = auto_insert_source_summary(4, 1);
+    let r = auto_insert_for_position(source, -1, true);
+    if r.status != AUTO_INSERT_NO_POSITION { panic(40); };
+}
+
+@test "auto insert empty and non jsx source"() {
+    let empty = auto_insert_source_summary(0, 0);
+    let r = auto_insert_for_position(empty, 2, true);
+    if r.status != AUTO_INSERT_NO_SOURCE { panic(50); };
+    let source = auto_insert_source_summary(3, 0);
+    let r2 = auto_insert_for_position(source, 2, true);
+    if r2.status != AUTO_INSERT_NO_JSX { panic(51); };
+}

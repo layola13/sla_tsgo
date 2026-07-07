@@ -1,0 +1,56 @@
+// Code action summaries. Keeps a small protocol-facing surface for refactors and fixes.
+
+@import "../../diagnostics/src/diagnostics.sla"
+@import "../../ast/src/parser.sla"
+@import "../../ast/src/kinds.sla"
+@import "../../astnav/src/astnav.sla"
+
+const CODE_ACTION_NONE: int = 0;
+const CODE_ACTION_FIX: int = 1;
+const CODE_ACTION_REFACTOR: int = 2;
+const CODE_ACTION_SOURCE: int = 3;
+
+struct CodeActionResult {
+    status: int,
+    action_kind: int,
+    action_count: int,
+    diagnostic_count: int,
+}
+
+fn code_action_none(status: int) -> CodeActionResult {
+    return CodeActionResult { status: status, action_kind: CODE_ACTION_NONE, action_count: 0, diagnostic_count: 0 };
+}
+
+fn code_action_result(kind: int, count: int, diag_count: int) -> CodeActionResult {
+    return CodeActionResult { status: 0, action_kind: kind, action_count: count, diagnostic_count: diag_count };
+}
+
+fn code_action_for_diagnostics(parse: ParseResult) -> CodeActionResult {
+    if parse.error_count > 0 {
+        return code_action_result(CODE_ACTION_FIX, parse.error_count, parse.error_count);
+    };
+    if parse.declaration_count > 0 {
+        return code_action_result(CODE_ACTION_REFACTOR, 1, 0);
+    };
+    return code_action_result(CODE_ACTION_SOURCE, 1, 0);
+}
+
+fn code_action_for_position(parse: ParseResult, position: int) -> CodeActionResult {
+    let token = astnav_get_token_at_position(parse, position);
+    if token.found != true { return code_action_none(1); };
+    if parse.error_count > 0 {
+        return code_action_result(CODE_ACTION_FIX, token.enclosing_node_count + parse.error_count, parse.error_count);
+    };
+    if token.token_kind == KindIdentifier {
+        return code_action_result(CODE_ACTION_REFACTOR, token.enclosing_node_count + 1, 0);
+    };
+    return code_action_result(CODE_ACTION_SOURCE, 1, 0);
+}
+
+fn code_action_for_quick_fix(parse: ParseResult, code: int) -> CodeActionResult {
+    let diag_kind = diagnostic_category_for_code(code);
+    if diag_kind == DIAG_ERROR {
+        return code_action_result(CODE_ACTION_FIX, parse.error_count + 1, parse.error_count + 1);
+    };
+    return code_action_none(2);
+}
