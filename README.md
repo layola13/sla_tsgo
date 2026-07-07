@@ -87,7 +87,7 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_hover_contract: 6 (hover markup/documentation/range, verbosity, truncation, and error summaries)
 - test_autoinsert_contract: 6 (VS onAutoInsert trigger, snippet edit, closing tag/fragment, and error summaries)
 - test_protocol_contract: 45 (API/LSP surface invariants, including completion resolve, VS references, multi-document highlights, call hierarchy, references, formatting family, selection range, linked editing, folding range, CodeLens, inlay hints, semantic tokens, definition-family, rename prepare, workspace willRenameFiles, signature help, hover, VS onAutoInsert, and workspace symbol resolve capabilities)
-- test_tsconfig_contract: 19 (tsconfig result shapes, option extraction, on-disk parsing, and one-level extends coverage; child extends merge is currently blocked by a documented SA dynamic-path FS read issue)
+- test_tsconfig_contract: 19 (tsconfig result shapes, option extraction, on-disk parsing, and one-level extends coverage; child extends merge passes with the fixed local SLA compiler CLI; the default installed `sa` command is still stale for this compiler fix)
 - test_session_contract: 24 (session state, project open, file-path helpers, TSX parsing, and multi-file fixture splitting)
 - test_sourcemap_contract: 8 (mapping state, VLQ, reset helpers)
 - test_transformer_contract: 14 (visitor state and transform pipeline helpers)
