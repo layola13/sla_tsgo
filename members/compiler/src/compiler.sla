@@ -9,6 +9,7 @@
 @import "../../tsoptions/src/options.sla"
 @import "../../project/src/session.sla"
 @import "../../syntax/src/tsconfig.sla"
+@import "../../tspath/src/path.sla"
 @import "../../platform/src/ptr_helpers.sa"
 
 // Compiler phase tags
@@ -150,6 +151,37 @@ fn program_path_eq(a: ptr, a_len: int, b: ptr, b_len: int, use_case_sensitive: b
         i = i + 1;
     }
     return true;
+}
+
+fn program_path_prefix_eq(a: ptr, b: ptr, compare_len: int, use_case_sensitive: bool) -> bool {
+    let i = 0;
+    while i < compare_len {
+        let ab = SLA_BYTE_AT(a, i);
+        let bb = SLA_BYTE_AT(b, i);
+        if program_path_byte_eq(ab, bb, use_case_sensitive) != true { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn program_path_matches_current_directory_relative(source_path: ptr, source_path_len: int, query: ptr, query_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive: bool) -> bool {
+    if query_len <= 0 { return false; };
+    if current_directory_len <= 0 { return false; };
+    if path_is_absolute(query, query_len) { return false; };
+    if source_path_len <= current_directory_len { return false; };
+    if program_path_prefix_eq(source_path, current_directory, current_directory_len, use_case_sensitive) != true { return false; };
+    if path_has_trailing_directory_separator(current_directory, current_directory_len) {
+        if source_path_len != current_directory_len + query_len { return false; };
+        return program_path_prefix_eq(SLA_PTR_ADD(source_path, current_directory_len), query, query_len, use_case_sensitive);
+    };
+    if source_path_len != current_directory_len + 1 + query_len { return false; };
+    if is_any_directory_separator(SLA_BYTE_AT(source_path, current_directory_len)) != true { return false; };
+    return program_path_prefix_eq(SLA_PTR_ADD(source_path, current_directory_len + 1), query, query_len, use_case_sensitive);
+}
+
+fn program_source_path_matches_query(source: ProgramSourceFile, query: ptr, query_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
+    if program_path_eq(source.path, source.path_len, query, query_len, use_case_sensitive_file_names) { return true; };
+    return program_path_matches_current_directory_relative(source.path, source.path_len, query, query_len, current_directory, current_directory_len, use_case_sensitive_file_names);
 }
 
 fn file_state_new(file_index: int) -> FileState {
@@ -345,12 +377,12 @@ fn program_get_source_file_at(program: Program, index: int) -> ProgramSourceFile
 
 fn program_get_source_file_by_path(program: Program, path: ptr, path_len: int) -> ProgramSourceFileLookup {
     if program.has_primary_source_file {
-        if program_path_eq(program.primary_source_file.path, program.primary_source_file.path_len, path, path_len, program.opts.use_case_sensitive_file_names) {
+        if program_source_path_matches_query(program.primary_source_file, path, path_len, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
             return program_source_file_lookup_found(program.primary_source_file);
         };
     };
     if program.has_secondary_source_file {
-        if program_path_eq(program.secondary_source_file.path, program.secondary_source_file.path_len, path, path_len, program.opts.use_case_sensitive_file_names) {
+        if program_source_path_matches_query(program.secondary_source_file, path, path_len, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
             return program_source_file_lookup_found(program.secondary_source_file);
         };
     };

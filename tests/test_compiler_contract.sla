@@ -79,6 +79,23 @@
     if program_has_same_file_names(left, right) != false { panic(167); };
 }
 
+@test "program get source file uses current directory for relative names"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("a.ts"), STR_LEN("a.ts"));
+    if lookup.found != true { panic(168); };
+    if lookup.file.file_name_len != STR_LEN("/repo/a.ts") { panic(169); };
+}
+
+@test "program get source file uses trailing slash current directory"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo/"), STR_LEN("/repo/"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("a.ts"), STR_LEN("a.ts"));
+    if lookup.found != true { panic(170); };
+}
+
 @test "file state defaults"() {
     let fs = file_state_new(3);
     if fs.status != STATUS_OK { panic(13); };
