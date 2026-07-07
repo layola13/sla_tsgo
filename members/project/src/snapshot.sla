@@ -67,6 +67,11 @@ struct ProjectLanguageServiceList {
     secondary: LanguageService,
 }
 
+struct ProjectLanguageServiceLookup {
+    found: bool,
+    service: LanguageService,
+}
+
 struct ProjectCollection {
     configured_project_count: int,
     has_primary_configured_project: bool,
@@ -185,6 +190,15 @@ fn project_language_service_list_empty() -> ProjectLanguageServiceList {
 
 fn project_language_service_from_project(project: Project, active_file: ptr, active_file_len: int) -> LanguageService {
     return language_service_new(project.config_file_path, project.config_file_path_len, project.program, active_file, active_file_len);
+}
+
+fn project_language_service_lookup_missing() -> ProjectLanguageServiceLookup {
+    let empty_program = project_empty_program();
+    return ProjectLanguageServiceLookup { found: false, service: language_service_new("", 0, empty_program, "", 0) };
+}
+
+fn project_language_service_lookup_found(service: LanguageService) -> ProjectLanguageServiceLookup {
+    return ProjectLanguageServiceLookup { found: true, service: service };
 }
 
 fn project_language_service_list_from_projects(projects: ProjectList, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
@@ -850,4 +864,19 @@ fn project_session_prepare_language_services_for_documents(session: ProjectSessi
 fn project_session_get_language_services_for_documents(session: ProjectSession, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
     let projects = project_snapshot_projects(session.current_snapshot);
     return project_language_service_list_from_projects(projects, active_file, active_file_len);
+}
+
+fn project_session_prepare_language_service_for_project_with_file(session: ProjectSession, project_path: ptr, project_path_len: int) -> ProjectSession {
+    return project_session_prepare_resource_request(session, project_resource_request_project(project_path, project_path_len));
+}
+
+fn project_session_get_language_service_for_project_with_file(session: ProjectSession, project_path: ptr, project_path_len: int, file_name: ptr, file_name_len: int) -> ProjectLanguageServiceLookup {
+    let project = project_snapshot_get_project_by_path(session.current_snapshot, project_path, project_path_len);
+    if project.found != true {
+        return project_language_service_lookup_missing();
+    };
+    if project_contains_file(project.project, file_name, file_name_len) != true {
+        return project_language_service_lookup_missing();
+    };
+    return project_language_service_lookup_found(project_language_service_from_project(project.project, file_name, file_name_len));
 }
