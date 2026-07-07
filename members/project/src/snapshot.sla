@@ -302,6 +302,43 @@ fn project_file_change_summary_change(summary: ProjectFileChangeSummary) -> Proj
     return ProjectFileChangeSummary { opened: summary.opened, opened_len: summary.opened_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count, changed_count: summary.changed_count + 1, created_count: summary.created_count, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: summary.includes_watch_change_outside_node_modules, invalidate_all: summary.invalidate_all };
 }
 
+fn project_uri_is_inside_node_modules(uri: ptr, uri_len: int) -> bool {
+    if uri_len < STR_LEN("/node_modules/") { return false; };
+    let i = 0;
+    while i + STR_LEN("/node_modules/") <= uri_len {
+        let matched = true;
+        let j = 0;
+        while j < STR_LEN("/node_modules/") {
+            if SLA_BYTE_AT(uri, i + j) != SLA_BYTE_AT(STR_PTR("/node_modules/"), j) {
+                matched = false;
+            };
+            j = j + 1;
+        }
+        if matched {
+            return true;
+        };
+        i = i + 1;
+    }
+    return false;
+}
+
+fn project_file_change_summary_watch(summary: ProjectFileChangeSummary, uri: ptr, uri_len: int, kind: int) -> ProjectFileChangeSummary {
+    let outside_node_modules = summary.includes_watch_change_outside_node_modules;
+    if project_uri_is_inside_node_modules(uri, uri_len) != true {
+        outside_node_modules = true;
+    };
+    if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CREATE {
+        return ProjectFileChangeSummary { opened: summary.opened, opened_len: summary.opened_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count, changed_count: summary.changed_count, created_count: summary.created_count + 1, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: outside_node_modules, invalidate_all: summary.invalidate_all };
+    };
+    if kind == PROJECT_FILE_CHANGE_KIND_WATCH_DELETE {
+        return ProjectFileChangeSummary { opened: summary.opened, opened_len: summary.opened_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count, changed_count: summary.changed_count, created_count: summary.created_count, deleted_count: summary.deleted_count + 1, includes_watch_change_outside_node_modules: outside_node_modules, invalidate_all: summary.invalidate_all };
+    };
+    if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE {
+        return ProjectFileChangeSummary { opened: summary.opened, opened_len: summary.opened_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count, changed_count: summary.changed_count + 1, created_count: summary.created_count, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: outside_node_modules, invalidate_all: summary.invalidate_all };
+    };
+    return summary;
+}
+
 fn configured_project_new(config_file_path: ptr, config_file_path_len: int, current_directory: ptr, current_directory_len: int, program: Program, snapshot_id: int) -> Project {
     return Project {
         kind: PROJECT_KIND_CONFIGURED,
@@ -841,6 +878,28 @@ fn project_session_did_close_file(session: ProjectSession, uri: ptr, uri_len: in
 fn project_session_did_change_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
     let summary = project_file_change_summary_change(session.pending_file_changes);
     return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+}
+
+fn project_session_did_save_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
+    return project_session_with_pending(session, session.pending_file_changes, session.pending_file_change_count + 1);
+}
+
+fn project_session_did_change_watched_file(session: ProjectSession, uri: ptr, uri_len: int, kind: int) -> ProjectSession {
+    let summary = project_file_change_summary_watch(session.pending_file_changes, uri, uri_len, kind);
+    if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CREATE {
+        return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    };
+    if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE {
+        return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    };
+    if kind == PROJECT_FILE_CHANGE_KIND_WATCH_DELETE {
+        return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    };
+    return session;
+}
+
+fn project_session_did_change_compiler_options_for_inferred_projects(session: ProjectSession, options: CompilerOptions) -> ProjectSession {
+    return project_session_update_snapshot(session, project_snapshot_change(PROJECT_UPDATE_REASON_DID_CHANGE_COMPILER_OPTIONS_FOR_INFERRED_PROJECTS));
 }
 
 fn project_session_flush_changes(session: ProjectSession) -> ProjectSessionFlushResult {

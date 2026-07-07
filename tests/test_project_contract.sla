@@ -702,6 +702,49 @@
     if result.snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY { panic(504); };
 }
 
+@test "project session did save queues pending file change"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let saved = project_session_did_save_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if saved.pending_file_change_count != 1 { panic(510); };
+    if saved.current_snapshot.snapshot_id != snapshot.snapshot_id { panic(511); };
+    let prepared = project_session_prepare_language_service(saved, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if prepared.pending_file_change_count != 0 { panic(512); };
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(513); };
+}
+
+@test "project session watched files update pending summary"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let created = project_session_did_change_watched_file(session, STR_PTR("/repo/new.ts"), STR_LEN("/repo/new.ts"), PROJECT_FILE_CHANGE_KIND_WATCH_CREATE);
+    let changed = project_session_did_change_watched_file(created, STR_PTR("/repo/node_modules/pkg/index.d.ts"), STR_LEN("/repo/node_modules/pkg/index.d.ts"), PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE);
+    let deleted = project_session_did_change_watched_file(changed, STR_PTR("/repo/old.ts"), STR_LEN("/repo/old.ts"), PROJECT_FILE_CHANGE_KIND_WATCH_DELETE);
+    if deleted.pending_file_change_count != 3 { panic(520); };
+    if deleted.pending_file_changes.created_count != 1 { panic(521); };
+    if deleted.pending_file_changes.changed_count != 1 { panic(522); };
+    if deleted.pending_file_changes.deleted_count != 1 { panic(523); };
+    if deleted.pending_file_changes.includes_watch_change_outside_node_modules != true { panic(524); };
+}
+
+@test "project session compiler options for inferred projects updates snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let updated = project_session_did_change_compiler_options_for_inferred_projects(session, default_compiler_options());
+    if updated.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(530); };
+    if updated.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(531); };
+    if updated.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CHANGE_COMPILER_OPTIONS_FOR_INFERRED_PROJECTS { panic(532); };
+    if updated.state.snapshot_id != updated.current_snapshot.snapshot_id { panic(533); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
