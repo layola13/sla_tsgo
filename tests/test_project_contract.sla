@@ -648,6 +648,33 @@
     if loaded.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(462); };
 }
 
+@test "project session adopts snapshot change when base is current"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let new_snapshot = project_snapshot_clone_with_auto_imports(snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let adopted = project_session_adopt_snapshot_change(session, snapshot, new_snapshot);
+    if adopted.current_snapshot.snapshot_id != new_snapshot.snapshot_id { panic(470); };
+    if adopted.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(471); };
+    if adopted.state.snapshot_id != new_snapshot.snapshot_id { panic(472); };
+}
+
+@test "project session discards snapshot change when session moved on"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let new_snapshot = project_snapshot_clone_with_auto_imports(snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let moved = project_session_update_snapshot(session, project_snapshot_change(PROJECT_UPDATE_REASON_DID_CLOSE_FILE));
+    let adopted = project_session_adopt_snapshot_change(moved, snapshot, new_snapshot);
+    if adopted.current_snapshot.snapshot_id != moved.current_snapshot.snapshot_id { panic(480); };
+    if adopted.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CLOSE_FILE { panic(481); };
+    if adopted.state.snapshot_id != moved.current_snapshot.snapshot_id { panic(482); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));

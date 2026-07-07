@@ -746,11 +746,10 @@ fn project_session_get_language_service(session: ProjectSession, file_name: ptr,
     return session_get_language_service_from_snapshot(session.current_snapshot, file_name, file_name_len);
 }
 
-fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
-    let next = project_snapshot_clone(session.current_snapshot, change);
+fn project_session_with_current_snapshot(session: ProjectSession, snapshot: ProjectSnapshot) -> ProjectSession {
     let next_state = SessionState {
-        snapshot_id: next.snapshot_id,
-        project_count: next.project_count,
+        snapshot_id: snapshot.snapshot_id,
+        project_count: snapshot.project_count,
         open_file_count: session.state.open_file_count,
         overlay_count: session.state.overlay_count,
         tsconfig_found: session.state.tsconfig_found,
@@ -765,10 +764,22 @@ fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnaps
     return ProjectSession {
         state: next_state,
         has_current_snapshot: true,
-        current_snapshot: next,
+        current_snapshot: snapshot,
         pending_file_change_count: session.pending_file_change_count,
         pending_file_changes: session.pending_file_changes,
     };
+}
+
+fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
+    let next = project_snapshot_clone(session.current_snapshot, change);
+    return project_session_with_current_snapshot(session, next);
+}
+
+fn project_session_adopt_snapshot_change(session: ProjectSession, base_snapshot: ProjectSnapshot, new_snapshot: ProjectSnapshot) -> ProjectSession {
+    if session.current_snapshot.snapshot_id == base_snapshot.snapshot_id {
+        return project_session_with_current_snapshot(session, new_snapshot);
+    };
+    return session;
 }
 
 fn project_session_update_snapshot_from_pending(session: ProjectSession, reason: int) -> ProjectSession {
