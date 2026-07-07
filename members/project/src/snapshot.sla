@@ -188,6 +188,44 @@ fn project_collection_project_count(collection: ProjectCollection) -> int {
     return count;
 }
 
+fn project_path_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
+    if a_len != b_len { return false; };
+    let i = 0;
+    while i < a_len {
+        if SLA_BYTE_AT(a, i) != SLA_BYTE_AT(b, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn project_collection_get_project_by_path(collection: ProjectCollection, project_path: ptr, project_path_len: int) -> ProjectLookup {
+    if collection.has_primary_configured_project {
+        if project_path_eq(collection.primary_configured_project.config_file_path, collection.primary_configured_project.config_file_path_len, project_path, project_path_len) {
+            return project_lookup_found(collection.primary_configured_project);
+        };
+    };
+    if collection.has_inferred_project {
+        if project_path_eq(STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"), project_path, project_path_len) {
+            return project_lookup_found(collection.inferred_project);
+        };
+    };
+    return project_lookup_missing();
+}
+
+fn project_collection_projects(collection: ProjectCollection) -> ProjectList {
+    let count = project_collection_project_count(collection);
+    if collection.has_primary_configured_project {
+        if collection.has_inferred_project {
+            return ProjectList { count: count, has_primary: true, primary: collection.primary_configured_project, has_secondary: true, secondary: collection.inferred_project };
+        };
+        return ProjectList { count: count, has_primary: true, primary: collection.primary_configured_project, has_secondary: false, secondary: project_empty_project() };
+    };
+    if collection.has_inferred_project {
+        return ProjectList { count: count, has_primary: true, primary: collection.inferred_project, has_secondary: false, secondary: project_empty_project() };
+    };
+    return project_list_empty();
+}
+
 fn project_collection_get_default_project(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectLookup {
     if collection.has_primary_configured_project {
         if project_contains_file(collection.primary_configured_project, file_name, file_name_len) {
@@ -342,6 +380,14 @@ fn project_snapshot_get_default_project(snapshot: ProjectSnapshot, file_name: pt
 
 fn project_snapshot_get_projects_containing_file(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> ProjectList {
     return project_collection_get_projects_containing_file(snapshot.collection, file_name, file_name_len);
+}
+
+fn project_snapshot_get_project_by_path(snapshot: ProjectSnapshot, project_path: ptr, project_path_len: int) -> ProjectLookup {
+    return project_collection_get_project_by_path(snapshot.collection, project_path, project_path_len);
+}
+
+fn project_snapshot_projects(snapshot: ProjectSnapshot) -> ProjectList {
+    return project_collection_projects(snapshot.collection);
 }
 
 fn project_snapshot_get_language_service(snapshot: ProjectSnapshot) -> LanguageService {
