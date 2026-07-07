@@ -1,0 +1,19 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project snapshot and collection retain config registry"() {
+    let state = SessionState { snapshot_id: 1, project_count: 1, open_file_count: 1, overlay_count: 0, tsconfig_found: true, tsconfig_parse_ok: true, tsconfig_file_count: 1, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    let program = project_empty_program();
+    let snapshot = project_snapshot_from_program(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), program);
+    let registry = project_config_file_registry_from_config(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    let with_file = project_config_file_registry_with_config_file_name(registry, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    let with_ancestor = project_config_file_registry_with_ancestor_config_file_name(with_file, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/tsconfig.base.json"), STR_LEN("/repo/tsconfig.base.json"));
+    let with_registry = project_snapshot_with_config_file_registry(snapshot, with_ancestor);
+    let config_count = with_registry.config_file_registry.config_count;
+    let nearest = project_config_file_registry_get_config_file_name(with_registry.collection.config_file_registry, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"));
+    let ancestor = project_config_file_registry_get_ancestor_config_file_name(with_registry.config_file_registry, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    if nearest.found != true { panic(529); };
+    if ancestor.found != true { panic(530); };
+    if ancestor.file_name_len != STR_LEN("/repo/tsconfig.base.json") { panic(531); };
+    if config_count != 1 { panic(532); };
+}

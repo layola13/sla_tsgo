@@ -1,0 +1,13 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project config registry maps file names and custom name"() {
+    let registry = project_config_file_registry_from_config(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    let with_file = project_config_file_registry_with_config_file_name(registry, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    let with_custom = project_config_file_registry_with_custom_config_file_name(with_file, STR_PTR("tsconfig.app.json"), STR_LEN("tsconfig.app.json"));
+    if with_custom.config_count != 1 { panic(525); };
+    if with_custom.custom_config_file_name_len != STR_LEN("tsconfig.app.json") { panic(526); };
+    let found = project_config_file_registry_get_config_file_name(with_custom, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"));
+    if found.found != true { panic(527); };
+    if found.file_name_len != STR_LEN("/repo/tsconfig.json") { panic(528); };
+}

@@ -79,6 +79,31 @@ struct ProjectOpenConfiguredProjects {
     primary_project_path_len: int,
 }
 
+struct ProjectConfigFileLookup {
+    found: bool,
+    file_name: ptr,
+    file_name_len: int,
+}
+
+struct ProjectConfigFileRegistry {
+    config_count: int,
+    has_primary_config: bool,
+    primary_config_path: ptr,
+    primary_config_path_len: int,
+    has_config_file_name: bool,
+    config_file_for_file: ptr,
+    config_file_for_file_len: int,
+    nearest_config_file_name: ptr,
+    nearest_config_file_name_len: int,
+    has_ancestor_config_file_name: bool,
+    ancestor_higher_than_config: ptr,
+    ancestor_higher_than_config_len: int,
+    ancestor_config_file_name: ptr,
+    ancestor_config_file_name_len: int,
+    custom_config_file_name: ptr,
+    custom_config_file_name_len: int,
+}
+
 struct ProjectLanguageServiceLookup {
     found: bool,
     service: LanguageService,
@@ -105,6 +130,7 @@ struct ProjectCollection {
     file_default_file_len: int,
     file_default_project_path: ptr,
     file_default_project_path_len: int,
+    config_file_registry: ProjectConfigFileRegistry,
 }
 
 struct SessionLanguageServiceResult {
@@ -199,6 +225,7 @@ struct ProjectSnapshot {
     has_program: bool,
     program: Program,
     collection: ProjectCollection,
+    config_file_registry: ProjectConfigFileRegistry,
     clean_disk_cache: bool,
 }
 
@@ -272,6 +299,137 @@ fn project_open_configured_projects_empty() -> ProjectOpenConfiguredProjects {
     return ProjectOpenConfiguredProjects { count: 0, has_primary: false, primary_project_path: "", primary_project_path_len: 0 };
 }
 
+fn project_config_file_lookup_missing() -> ProjectConfigFileLookup {
+    return ProjectConfigFileLookup { found: false, file_name: "", file_name_len: 0 };
+}
+
+fn project_config_file_lookup_found(file_name: ptr, file_name_len: int) -> ProjectConfigFileLookup {
+    return ProjectConfigFileLookup { found: true, file_name: file_name, file_name_len: file_name_len };
+}
+
+fn project_config_file_registry_empty() -> ProjectConfigFileRegistry {
+    return ProjectConfigFileRegistry {
+        config_count: 0,
+        has_primary_config: false,
+        primary_config_path: "",
+        primary_config_path_len: 0,
+        has_config_file_name: false,
+        config_file_for_file: "",
+        config_file_for_file_len: 0,
+        nearest_config_file_name: "",
+        nearest_config_file_name_len: 0,
+        has_ancestor_config_file_name: false,
+        ancestor_higher_than_config: "",
+        ancestor_higher_than_config_len: 0,
+        ancestor_config_file_name: "",
+        ancestor_config_file_name_len: 0,
+        custom_config_file_name: "",
+        custom_config_file_name_len: 0,
+    };
+}
+
+fn project_config_file_registry_from_config(config_path: ptr, config_path_len: int) -> ProjectConfigFileRegistry {
+    return ProjectConfigFileRegistry {
+        config_count: 1,
+        has_primary_config: true,
+        primary_config_path: config_path,
+        primary_config_path_len: config_path_len,
+        has_config_file_name: false,
+        config_file_for_file: "",
+        config_file_for_file_len: 0,
+        nearest_config_file_name: "",
+        nearest_config_file_name_len: 0,
+        has_ancestor_config_file_name: false,
+        ancestor_higher_than_config: "",
+        ancestor_higher_than_config_len: 0,
+        ancestor_config_file_name: "",
+        ancestor_config_file_name_len: 0,
+        custom_config_file_name: "",
+        custom_config_file_name_len: 0,
+    };
+}
+
+fn project_config_file_registry_with_config_file_name(registry: ProjectConfigFileRegistry, file_name: ptr, file_name_len: int, nearest_config: ptr, nearest_config_len: int) -> ProjectConfigFileRegistry {
+    return ProjectConfigFileRegistry {
+        config_count: registry.config_count,
+        has_primary_config: registry.has_primary_config,
+        primary_config_path: registry.primary_config_path,
+        primary_config_path_len: registry.primary_config_path_len,
+        has_config_file_name: true,
+        config_file_for_file: file_name,
+        config_file_for_file_len: file_name_len,
+        nearest_config_file_name: nearest_config,
+        nearest_config_file_name_len: nearest_config_len,
+        has_ancestor_config_file_name: registry.has_ancestor_config_file_name,
+        ancestor_higher_than_config: registry.ancestor_higher_than_config,
+        ancestor_higher_than_config_len: registry.ancestor_higher_than_config_len,
+        ancestor_config_file_name: registry.ancestor_config_file_name,
+        ancestor_config_file_name_len: registry.ancestor_config_file_name_len,
+        custom_config_file_name: registry.custom_config_file_name,
+        custom_config_file_name_len: registry.custom_config_file_name_len,
+    };
+}
+
+fn project_config_file_registry_with_ancestor_config_file_name(registry: ProjectConfigFileRegistry, higher_than_config: ptr, higher_than_config_len: int, ancestor_config: ptr, ancestor_config_len: int) -> ProjectConfigFileRegistry {
+    return ProjectConfigFileRegistry {
+        config_count: registry.config_count,
+        has_primary_config: registry.has_primary_config,
+        primary_config_path: registry.primary_config_path,
+        primary_config_path_len: registry.primary_config_path_len,
+        has_config_file_name: registry.has_config_file_name,
+        config_file_for_file: registry.config_file_for_file,
+        config_file_for_file_len: registry.config_file_for_file_len,
+        nearest_config_file_name: registry.nearest_config_file_name,
+        nearest_config_file_name_len: registry.nearest_config_file_name_len,
+        has_ancestor_config_file_name: true,
+        ancestor_higher_than_config: higher_than_config,
+        ancestor_higher_than_config_len: higher_than_config_len,
+        ancestor_config_file_name: ancestor_config,
+        ancestor_config_file_name_len: ancestor_config_len,
+        custom_config_file_name: registry.custom_config_file_name,
+        custom_config_file_name_len: registry.custom_config_file_name_len,
+    };
+}
+
+fn project_config_file_registry_with_custom_config_file_name(registry: ProjectConfigFileRegistry, custom_config: ptr, custom_config_len: int) -> ProjectConfigFileRegistry {
+    return ProjectConfigFileRegistry {
+        config_count: registry.config_count,
+        has_primary_config: registry.has_primary_config,
+        primary_config_path: registry.primary_config_path,
+        primary_config_path_len: registry.primary_config_path_len,
+        has_config_file_name: registry.has_config_file_name,
+        config_file_for_file: registry.config_file_for_file,
+        config_file_for_file_len: registry.config_file_for_file_len,
+        nearest_config_file_name: registry.nearest_config_file_name,
+        nearest_config_file_name_len: registry.nearest_config_file_name_len,
+        has_ancestor_config_file_name: registry.has_ancestor_config_file_name,
+        ancestor_higher_than_config: registry.ancestor_higher_than_config,
+        ancestor_higher_than_config_len: registry.ancestor_higher_than_config_len,
+        ancestor_config_file_name: registry.ancestor_config_file_name,
+        ancestor_config_file_name_len: registry.ancestor_config_file_name_len,
+        custom_config_file_name: custom_config,
+        custom_config_file_name_len: custom_config_len,
+    };
+}
+
+fn project_config_file_registry_get_config_file_name(registry: ProjectConfigFileRegistry, file_name: ptr, file_name_len: int) -> ProjectConfigFileLookup {
+    if registry.has_config_file_name != true { return project_config_file_lookup_missing(); };
+    if project_path_eq(registry.config_file_for_file, registry.config_file_for_file_len, file_name, file_name_len) != true {
+        return project_config_file_lookup_missing();
+    };
+    return project_config_file_lookup_found(registry.nearest_config_file_name, registry.nearest_config_file_name_len);
+}
+
+fn project_config_file_registry_get_ancestor_config_file_name(registry: ProjectConfigFileRegistry, file_name: ptr, file_name_len: int, higher_than_config: ptr, higher_than_config_len: int) -> ProjectConfigFileLookup {
+    let nearest = project_config_file_registry_get_config_file_name(registry, file_name, file_name_len);
+    if nearest.found != true { return project_config_file_lookup_missing(); };
+    if registry.has_ancestor_config_file_name != true { return project_config_file_lookup_missing(); };
+    if project_path_eq(registry.ancestor_higher_than_config, registry.ancestor_higher_than_config_len, higher_than_config, higher_than_config_len) != true {
+        return project_config_file_lookup_missing();
+    };
+    return project_config_file_lookup_found(registry.ancestor_config_file_name, registry.ancestor_config_file_name_len);
+}
+
 fn project_language_service_from_project(project: Project, active_file: ptr, active_file_len: int) -> LanguageService {
     return language_service_new(project.config_file_path, project.config_file_path_len, project.program, active_file, active_file_len);
 }
@@ -303,7 +461,7 @@ fn project_performance_telemetry_from_snapshot(snapshot: ProjectSnapshot) -> Pro
         sent: true,
         open_file_count: snapshot.collection.open_file_count,
         project_count: snapshot.project_count,
-        config_count: snapshot.collection.configured_project_count,
+        config_count: snapshot.config_file_registry.config_count,
         cached_disk_file_count: 0,
     };
 }
@@ -529,6 +687,7 @@ fn project_collection_empty() -> ProjectCollection {
         file_default_file_len: 0,
         file_default_project_path: "",
         file_default_project_path_len: 0,
+        config_file_registry: project_config_file_registry_empty(),
     };
 }
 
@@ -554,6 +713,7 @@ fn project_collection_from_configured(project: Project, open_file_count: int, op
         file_default_file_len: 0,
         file_default_project_path: "",
         file_default_project_path_len: 0,
+        config_file_registry: project_config_file_registry_from_config(project.config_file_path, project.config_file_path_len),
     };
 }
 
@@ -573,6 +733,7 @@ fn project_collection_with_inferred(configured: ProjectCollection, inferred: Pro
         file_default_file_len: configured.file_default_file_len,
         file_default_project_path: configured.file_default_project_path,
         file_default_project_path_len: configured.file_default_project_path_len,
+        config_file_registry: configured.config_file_registry,
     };
 }
 
@@ -598,6 +759,7 @@ fn project_collection_with_primary_configured_project(collection: ProjectCollect
         file_default_file_len: collection.file_default_file_len,
         file_default_project_path: collection.file_default_project_path,
         file_default_project_path_len: collection.file_default_project_path_len,
+        config_file_registry: collection.config_file_registry,
     };
 }
 
@@ -617,6 +779,7 @@ fn project_collection_with_inferred_project(collection: ProjectCollection, proje
         file_default_file_len: collection.file_default_file_len,
         file_default_project_path: collection.file_default_project_path,
         file_default_project_path_len: collection.file_default_project_path_len,
+        config_file_registry: collection.config_file_registry,
     };
 }
 
@@ -636,6 +799,27 @@ fn project_collection_with_file_default_project(collection: ProjectCollection, f
         file_default_file_len: file_name_len,
         file_default_project_path: project_path,
         file_default_project_path_len: project_path_len,
+        config_file_registry: collection.config_file_registry,
+    };
+}
+
+fn project_collection_with_config_file_registry(collection: ProjectCollection, registry: ProjectConfigFileRegistry) -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: collection.configured_project_count,
+        has_primary_configured_project: collection.has_primary_configured_project,
+        primary_configured_project: collection.primary_configured_project,
+        has_inferred_project: collection.has_inferred_project,
+        inferred_project: collection.inferred_project,
+        open_file_count: collection.open_file_count,
+        has_open_file: collection.has_open_file,
+        open_file: collection.open_file,
+        open_file_len: collection.open_file_len,
+        has_file_default_project: collection.has_file_default_project,
+        file_default_file: collection.file_default_file,
+        file_default_file_len: collection.file_default_file_len,
+        file_default_project_path: collection.file_default_project_path,
+        file_default_project_path_len: collection.file_default_project_path_len,
+        config_file_registry: registry,
     };
 }
 
@@ -885,6 +1069,7 @@ fn project_program_new_from_session(session: SessionState, opts: ProgramOptions)
 fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, config_file_path_len: int, active_file: ptr, active_file_len: int, program: Program) -> ProjectSnapshot {
     let project = configured_project_new(config_file_path, config_file_path_len, program.opts.current_directory, program.opts.current_directory_len, program, session.snapshot_id);
     let collection = project_collection_from_configured(project, session.open_file_count, active_file, active_file_len);
+    let config_file_registry = project_config_file_registry_from_config(config_file_path, config_file_path_len);
     return ProjectSnapshot {
         snapshot_id: session.snapshot_id,
         parent_snapshot_id: 0,
@@ -897,6 +1082,7 @@ fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, c
         has_program: true,
         program: program,
         collection: collection,
+        config_file_registry: config_file_registry,
         clean_disk_cache: false,
     };
 }
@@ -916,6 +1102,78 @@ fn project_snapshot_with_inferred(snapshot: ProjectSnapshot, inferred_program: P
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+        config_file_registry: snapshot.config_file_registry,
+        clean_disk_cache: snapshot.clean_disk_cache,
+    };
+}
+
+fn project_snapshot_with_config_file_registry(snapshot: ProjectSnapshot, registry: ProjectConfigFileRegistry) -> ProjectSnapshot {
+    let config_count = registry.config_count;
+    let has_primary_config = registry.has_primary_config;
+    let primary_config_path = registry.primary_config_path;
+    let primary_config_path_len = registry.primary_config_path_len;
+    let has_config_file_name = registry.has_config_file_name;
+    let config_file_for_file = registry.config_file_for_file;
+    let config_file_for_file_len = registry.config_file_for_file_len;
+    let nearest_config_file_name = registry.nearest_config_file_name;
+    let nearest_config_file_name_len = registry.nearest_config_file_name_len;
+    let has_ancestor_config_file_name = registry.has_ancestor_config_file_name;
+    let ancestor_higher_than_config = registry.ancestor_higher_than_config;
+    let ancestor_higher_than_config_len = registry.ancestor_higher_than_config_len;
+    let ancestor_config_file_name = registry.ancestor_config_file_name;
+    let ancestor_config_file_name_len = registry.ancestor_config_file_name_len;
+    let custom_config_file_name = registry.custom_config_file_name;
+    let custom_config_file_name_len = registry.custom_config_file_name_len;
+    let collection_registry = ProjectConfigFileRegistry {
+        config_count: config_count,
+        has_primary_config: has_primary_config,
+        primary_config_path: primary_config_path,
+        primary_config_path_len: primary_config_path_len,
+        has_config_file_name: has_config_file_name,
+        config_file_for_file: config_file_for_file,
+        config_file_for_file_len: config_file_for_file_len,
+        nearest_config_file_name: nearest_config_file_name,
+        nearest_config_file_name_len: nearest_config_file_name_len,
+        has_ancestor_config_file_name: has_ancestor_config_file_name,
+        ancestor_higher_than_config: ancestor_higher_than_config,
+        ancestor_higher_than_config_len: ancestor_higher_than_config_len,
+        ancestor_config_file_name: ancestor_config_file_name,
+        ancestor_config_file_name_len: ancestor_config_file_name_len,
+        custom_config_file_name: custom_config_file_name,
+        custom_config_file_name_len: custom_config_file_name_len,
+    };
+    let snapshot_registry = ProjectConfigFileRegistry {
+        config_count: config_count,
+        has_primary_config: has_primary_config,
+        primary_config_path: primary_config_path,
+        primary_config_path_len: primary_config_path_len,
+        has_config_file_name: has_config_file_name,
+        config_file_for_file: config_file_for_file,
+        config_file_for_file_len: config_file_for_file_len,
+        nearest_config_file_name: nearest_config_file_name,
+        nearest_config_file_name_len: nearest_config_file_name_len,
+        has_ancestor_config_file_name: has_ancestor_config_file_name,
+        ancestor_higher_than_config: ancestor_higher_than_config,
+        ancestor_higher_than_config_len: ancestor_higher_than_config_len,
+        ancestor_config_file_name: ancestor_config_file_name,
+        ancestor_config_file_name_len: ancestor_config_file_name_len,
+        custom_config_file_name: custom_config_file_name,
+        custom_config_file_name_len: custom_config_file_name_len,
+    };
+    let collection = project_collection_with_config_file_registry(snapshot.collection, collection_registry);
+    return ProjectSnapshot {
+        snapshot_id: snapshot.snapshot_id,
+        parent_snapshot_id: snapshot.parent_snapshot_id,
+        update_reason: snapshot.update_reason,
+        project_count: snapshot.project_count,
+        config_file_path: snapshot.config_file_path,
+        config_file_path_len: snapshot.config_file_path_len,
+        active_file: snapshot.active_file,
+        active_file_len: snapshot.active_file_len,
+        has_program: snapshot.has_program,
+        program: snapshot.program,
+        collection: collection,
+        config_file_registry: snapshot_registry,
         clean_disk_cache: snapshot.clean_disk_cache,
     };
 }
@@ -934,6 +1192,7 @@ fn project_snapshot_mark_default_project_dirty(snapshot: ProjectSnapshot, file_n
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+        config_file_registry: snapshot.config_file_registry,
         clean_disk_cache: snapshot.clean_disk_cache,
     };
 }
@@ -959,6 +1218,7 @@ fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChan
             has_program: snapshot.has_program,
             program: snapshot.program,
             collection: collection,
+            config_file_registry: snapshot.config_file_registry,
             clean_disk_cache: change.clean_disk_cache,
         };
     };
@@ -974,6 +1234,7 @@ fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChan
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+        config_file_registry: snapshot.config_file_registry,
         clean_disk_cache: change.clean_disk_cache,
     };
 }
