@@ -1,0 +1,17 @@
+@import "../members/compiler/src/compiler.sla"
+@import "sa_std/string.sa"
+
+@test "program checker pool discard leaves api checker available"() {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let first = program_get_api_checker(program);
+    let released = program_release_api_checker(first.program, first.checker_id);
+    let discarded = program_discard_checker_pool(released);
+    let cleaned = program_cleanup_idle_checkers(discarded);
+    let second = program_get_api_checker(cleaned);
+    if cleaned.checker_pool.discarded != true { panic(551); };
+    if cleaned.checker_pool.idle_cleanup_scheduled { panic(552); };
+    if second.checker_id != first.checker_id { panic(553); };
+    if second.program.checker_pool.persistent_held != true { panic(554); };
+}
