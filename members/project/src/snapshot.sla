@@ -143,6 +143,14 @@ struct ProjectSessionUpdateSnapshotResult {
     caller_ref: bool,
 }
 
+struct ProjectPerformanceTelemetrySummary {
+    sent: bool,
+    open_file_count: int,
+    project_count: int,
+    config_count: int,
+    cached_disk_file_count: int,
+}
+
 struct ProjectSnapshot {
     snapshot_id: int,
     parent_snapshot_id: int,
@@ -171,6 +179,10 @@ struct ProjectSession {
     diagnostics_refresh_generation: int,
     idle_cache_clean_scheduled: bool,
     idle_cache_clean_generation: int,
+    telemetry_enabled: bool,
+    performance_telemetry_running: bool,
+    performance_telemetry_sent_count: int,
+    last_performance_telemetry: ProjectPerformanceTelemetrySummary,
 }
 
 fn project_empty_program() -> Program {
@@ -229,6 +241,20 @@ fn project_language_service_and_snapshot_lookup_missing(snapshot: ProjectSnapsho
 
 fn project_language_service_and_snapshot_lookup_found(snapshot: ProjectSnapshot, service: LanguageService) -> ProjectLanguageServiceAndSnapshotLookup {
     return ProjectLanguageServiceAndSnapshotLookup { found: true, snapshot: snapshot, service: service };
+}
+
+fn project_performance_telemetry_empty() -> ProjectPerformanceTelemetrySummary {
+    return ProjectPerformanceTelemetrySummary { sent: false, open_file_count: 0, project_count: 0, config_count: 0, cached_disk_file_count: 0 };
+}
+
+fn project_performance_telemetry_from_snapshot(snapshot: ProjectSnapshot) -> ProjectPerformanceTelemetrySummary {
+    return ProjectPerformanceTelemetrySummary {
+        sent: true,
+        open_file_count: snapshot.collection.open_file_count,
+        project_count: snapshot.project_count,
+        config_count: snapshot.collection.configured_project_count,
+        cached_disk_file_count: 0,
+    };
 }
 
 fn project_language_service_list_from_projects(projects: ProjectList, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
@@ -804,6 +830,10 @@ fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot)
         diagnostics_refresh_generation: 0,
         idle_cache_clean_scheduled: false,
         idle_cache_clean_generation: 0,
+        telemetry_enabled: false,
+        performance_telemetry_running: false,
+        performance_telemetry_sent_count: 0,
+        last_performance_telemetry: project_performance_telemetry_empty(),
     };
 }
 
@@ -846,6 +876,10 @@ fn project_session_with_current_snapshot(session: ProjectSession, snapshot: Proj
         diagnostics_refresh_generation: session.diagnostics_refresh_generation,
         idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
         idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
     };
 }
 
@@ -904,6 +938,10 @@ fn project_session_with_pending(session: ProjectSession, summary: ProjectFileCha
         diagnostics_refresh_generation: session.diagnostics_refresh_generation,
         idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
         idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
     };
 }
 
@@ -921,6 +959,10 @@ fn project_session_with_scheduler_state(session: ProjectSession, has_snapshot_up
         diagnostics_refresh_generation: diagnostics_generation,
         idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
         idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
     };
 }
 
@@ -938,7 +980,58 @@ fn project_session_with_idle_cache_clean_state(session: ProjectSession, schedule
         diagnostics_refresh_generation: session.diagnostics_refresh_generation,
         idle_cache_clean_scheduled: scheduled,
         idle_cache_clean_generation: generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
     };
+}
+
+fn project_session_with_performance_telemetry_state(session: ProjectSession, enabled: bool, running: bool, sent_count: int, summary: ProjectPerformanceTelemetrySummary) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: session.pending_file_change_count,
+        pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: enabled,
+        performance_telemetry_running: running,
+        performance_telemetry_sent_count: sent_count,
+        last_performance_telemetry: summary,
+    };
+}
+
+fn project_session_configure_telemetry(session: ProjectSession, enabled: bool) -> ProjectSession {
+    return project_session_with_performance_telemetry_state(session, enabled, session.performance_telemetry_running, session.performance_telemetry_sent_count, session.last_performance_telemetry);
+}
+
+fn project_session_start_performance_telemetry(session: ProjectSession) -> ProjectSession {
+    if session.telemetry_enabled != true {
+        return session;
+    };
+    return project_session_with_performance_telemetry_state(session, session.telemetry_enabled, true, session.performance_telemetry_sent_count, session.last_performance_telemetry);
+}
+
+fn project_session_stop_performance_telemetry(session: ProjectSession) -> ProjectSession {
+    return project_session_with_performance_telemetry_state(session, session.telemetry_enabled, false, session.performance_telemetry_sent_count, session.last_performance_telemetry);
+}
+
+fn project_session_send_performance_telemetry(session: ProjectSession) -> ProjectSession {
+    if session.telemetry_enabled != true {
+        return session;
+    };
+    if session.performance_telemetry_running != true {
+        return session;
+    };
+    let summary = project_performance_telemetry_from_snapshot(session.current_snapshot);
+    return project_session_with_performance_telemetry_state(session, session.telemetry_enabled, session.performance_telemetry_running, session.performance_telemetry_sent_count + 1, summary);
 }
 
 fn project_session_schedule_snapshot_update(session: ProjectSession, reason: int) -> ProjectSession {

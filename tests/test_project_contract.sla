@@ -818,6 +818,47 @@
     if updated.state.snapshot_id != updated.current_snapshot.snapshot_id { panic(533); };
 }
 
+@test "project session performance telemetry disabled does not start"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let started = project_session_start_performance_telemetry(session);
+    if started.performance_telemetry_running != false { panic(540); };
+    let sent = project_session_send_performance_telemetry(started);
+    if sent.performance_telemetry_sent_count != 0 { panic(541); };
+}
+
+@test "project session performance telemetry sends snapshot counts"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_configure_telemetry(project_session_from_snapshot(state, snapshot), true);
+    let started = project_session_start_performance_telemetry(session);
+    let sent = project_session_send_performance_telemetry(started);
+    if sent.performance_telemetry_running != true { panic(550); };
+    if sent.performance_telemetry_sent_count != 1 { panic(551); };
+    if sent.last_performance_telemetry.sent != true { panic(552); };
+    if sent.last_performance_telemetry.open_file_count != 1 { panic(553); };
+    if sent.last_performance_telemetry.project_count != 1 { panic(554); };
+    if sent.last_performance_telemetry.config_count != 1 { panic(555); };
+}
+
+@test "project session performance telemetry stop prevents sends"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_configure_telemetry(project_session_from_snapshot(state, snapshot), true);
+    let started = project_session_start_performance_telemetry(session);
+    let stopped = project_session_stop_performance_telemetry(started);
+    let sent = project_session_send_performance_telemetry(stopped);
+    if sent.performance_telemetry_running != false { panic(560); };
+    if sent.performance_telemetry_sent_count != 0 { panic(561); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
