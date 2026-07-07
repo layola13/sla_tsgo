@@ -6,6 +6,11 @@
 const DIRECTORY_SEPARATOR: int = 47;
 const BACKSLASH_SEPARATOR: int = 92;
 
+struct PathSlice {
+    ptr: ptr,
+    len: int,
+}
+
 fn is_any_directory_separator(ch: int) -> bool {
     if ch == DIRECTORY_SEPARATOR { return true; };
     if ch == BACKSLASH_SEPARATOR { return true; };
@@ -43,13 +48,212 @@ fn path_is_absolute(path: ptr, len: int) -> bool {
     return false;
 }
 
-fn path_extension_kind(path: ptr) -> int {
-    if str_eq(path, ".ts") { return 1; };
-    if str_eq(path, ".tsx") { return 2; };
-    if str_eq(path, ".js") { return 3; };
-    if str_eq(path, ".jsx") { return 4; };
-    if str_eq(path, ".d.ts") { return 5; };
-    if str_eq(path, ".json") { return 6; };
+fn path_is_volume_character(ch: int) -> bool {
+    if ch >= 65 { if ch <= 90 { return true; }; };
+    if ch >= 97 { if ch <= 122 { return true; }; };
+    return false;
+}
+
+fn path_is_rooted_disk_path(path: ptr, len: int) -> bool {
+    if len <= 0 { return false; };
+    let first = SLA_BYTE_AT(path, 0);
+    if is_any_directory_separator(first) { return true; };
+    if len >= 2 {
+        if path_is_volume_character(first) {
+            if SLA_BYTE_AT(path, 1) == 58 { return true; };
+        };
+    };
+    return false;
+}
+
+fn path_ascii_lower_byte(ch: int) -> int {
+    if ch >= 65 { if ch <= 90 { return ch + 32; }; };
+    return ch;
+}
+
+fn path_canonical_byte(ch: int, use_case_sensitive_file_names: bool) -> int {
+    if is_any_directory_separator(ch) { return DIRECTORY_SEPARATOR; };
+    if use_case_sensitive_file_names { return ch; };
+    return path_ascii_lower_byte(ch);
+}
+
+fn path_byte_eq(a: int, b: int, use_case_sensitive_file_names: bool) -> bool {
+    return path_canonical_byte(a, use_case_sensitive_file_names) == path_canonical_byte(b, use_case_sensitive_file_names);
+}
+
+fn path_get_root_length(path: ptr, len: int) -> int {
+    if len <= 0 { return 0; };
+    let first = SLA_BYTE_AT(path, 0);
+    if is_any_directory_separator(first) { return 1; };
+    if len >= 2 {
+        if path_is_volume_character(first) {
+            if SLA_BYTE_AT(path, 1) == 58 {
+                if len >= 3 {
+                    if is_any_directory_separator(SLA_BYTE_AT(path, 2)) { return 3; };
+                };
+                return 2;
+            };
+        };
+    };
+    return 0;
+}
+
+fn path_is_dot_segment(path: ptr, start: int, len: int) -> bool {
+    if len != 1 { return false; };
+    return SLA_BYTE_AT(path, start) == 46;
+}
+
+fn path_is_dot_dot_segment(path: ptr, start: int, len: int) -> bool {
+    if len != 2 { return false; };
+    if SLA_BYTE_AT(path, start) != 46 { return false; };
+    return SLA_BYTE_AT(path, start + 1) == 46;
+}
+
+fn path_append_byte(out: ptr, out_len: int, ch: int, use_case_sensitive_file_names: bool) -> int {
+    SLA_BYTE_PUT(out, out_len, path_canonical_byte(ch, use_case_sensitive_file_names));
+    return out_len + 1;
+}
+
+fn path_remove_last_segment(out: ptr, out_len: int, root_len: int) -> int {
+    if out_len <= root_len { return root_len; };
+    let i = out_len - 1;
+    while i > root_len {
+        if SLA_BYTE_AT(out, i - 1) == DIRECTORY_SEPARATOR { return i - 1; };
+        i = i - 1;
+    }
+    return root_len;
+}
+
+fn path_copy_normalized_input(file_name: ptr, file_name_len: int, base_path: ptr, base_path_len: int) -> PathSlice {
+    let rooted = path_is_rooted_disk_path(file_name, file_name_len);
+    let needs_join_separator = false;
+    if rooted != true {
+        if base_path_len > 0 {
+            if path_has_trailing_directory_separator(base_path, base_path_len) != true { needs_join_separator = true; };
+        };
+    };
+    let cap = file_name_len;
+    if rooted != true {
+        cap = base_path_len + file_name_len;
+        if needs_join_separator { cap = cap + 1; };
+    };
+    if cap <= 0 { return PathSlice { ptr: "", len: 0 }; };
+    let out = SLA_BUF_ALLOC(cap);
+    let w = 0;
+    if rooted != true {
+        let bi = 0;
+        while bi < base_path_len {
+            w = path_append_byte(out, w, SLA_BYTE_AT(base_path, bi), true);
+            bi = bi + 1;
+        }
+        if needs_join_separator {
+            w = path_append_byte(out, w, DIRECTORY_SEPARATOR, true);
+        };
+    };
+    let fi = 0;
+    while fi < file_name_len {
+        w = path_append_byte(out, w, SLA_BYTE_AT(file_name, fi), true);
+        fi = fi + 1;
+    }
+    return PathSlice { ptr: out, len: w };
+}
+
+fn path_normalize_slice(input: PathSlice, use_case_sensitive_file_names: bool) -> PathSlice {
+    if input.len <= 0 { return PathSlice { ptr: "", len: 0 }; };
+    let out = SLA_BUF_ALLOC(input.len + 1);
+    let root_len = path_get_root_length(input.ptr, input.len);
+    let w = 0;
+    let ri = 0;
+    while ri < root_len {
+        w = path_append_byte(out, w, SLA_BYTE_AT(input.ptr, ri), use_case_sensitive_file_names);
+        ri = ri + 1;
+    }
+    if root_len == 2 {
+        if input.len == 2 {
+            w = path_append_byte(out, w, DIRECTORY_SEPARATOR, use_case_sensitive_file_names);
+        };
+    };
+    let i = root_len;
+    while i < input.len {
+        while i < input.len {
+            if is_any_directory_separator(SLA_BYTE_AT(input.ptr, i)) != true { break; };
+            i = i + 1;
+        }
+        if i >= input.len { break; };
+        let start = i;
+        while i < input.len {
+            if is_any_directory_separator(SLA_BYTE_AT(input.ptr, i)) { break; };
+            i = i + 1;
+        }
+        let seg_len = i - start;
+        if path_is_dot_segment(input.ptr, start, seg_len) {
+        } else {
+            if path_is_dot_dot_segment(input.ptr, start, seg_len) {
+                if w > root_len {
+                    w = path_remove_last_segment(out, w, root_len);
+                } else {
+                    if root_len == 0 {
+                        if w > 0 { w = path_append_byte(out, w, DIRECTORY_SEPARATOR, use_case_sensitive_file_names); };
+                        w = path_append_byte(out, w, 46, use_case_sensitive_file_names);
+                        w = path_append_byte(out, w, 46, use_case_sensitive_file_names);
+                    };
+                };
+            } else {
+                if w > 0 {
+                    if SLA_BYTE_AT(out, w - 1) != DIRECTORY_SEPARATOR {
+                        w = path_append_byte(out, w, DIRECTORY_SEPARATOR, use_case_sensitive_file_names);
+                    };
+                };
+                let si = 0;
+                while si < seg_len {
+                    w = path_append_byte(out, w, SLA_BYTE_AT(input.ptr, start + si), use_case_sensitive_file_names);
+                    si = si + 1;
+                }
+            };
+        };
+    }
+    return PathSlice { ptr: out, len: w };
+}
+
+fn path_to_path(file_name: ptr, file_name_len: int, base_path: ptr, base_path_len: int, use_case_sensitive_file_names: bool) -> PathSlice {
+    let combined = path_copy_normalized_input(file_name, file_name_len, base_path, base_path_len);
+    return path_normalize_slice(combined, use_case_sensitive_file_names);
+}
+
+fn path_slice_eq(a: PathSlice, b: PathSlice) -> bool {
+    if a.len != b.len { return false; };
+    let i = 0;
+    while i < a.len {
+        if SLA_BYTE_AT(a.ptr, i) != SLA_BYTE_AT(b.ptr, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn path_to_path_eq(candidate: ptr, candidate_len: int, file_name: ptr, file_name_len: int, base_path: ptr, base_path_len: int, use_case_sensitive_file_names: bool) -> bool {
+    let left = path_to_path(candidate, candidate_len, base_path, base_path_len, use_case_sensitive_file_names);
+    let right = path_to_path(file_name, file_name_len, base_path, base_path_len, use_case_sensitive_file_names);
+    return path_slice_eq(left, right);
+}
+
+fn path_ends_with_ascii(path: ptr, path_len: int, suffix: ptr, suffix_len: int) -> bool {
+    if path_len < suffix_len { return false; };
+    let off = path_len - suffix_len;
+    let i = 0;
+    while i < suffix_len {
+        if SLA_BYTE_AT(path, off + i) != SLA_BYTE_AT(suffix, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn path_extension_kind_len(path: ptr, path_len: int) -> int {
+    if path_ends_with_ascii(path, path_len, STR_PTR(".d.ts"), STR_LEN(".d.ts")) { return 5; };
+    if path_ends_with_ascii(path, path_len, STR_PTR(".tsx"), STR_LEN(".tsx")) { return 2; };
+    if path_ends_with_ascii(path, path_len, STR_PTR(".jsx"), STR_LEN(".jsx")) { return 4; };
+    if path_ends_with_ascii(path, path_len, STR_PTR(".json"), STR_LEN(".json")) { return 6; };
+    if path_ends_with_ascii(path, path_len, STR_PTR(".ts"), STR_LEN(".ts")) { return 1; };
+    if path_ends_with_ascii(path, path_len, STR_PTR(".js"), STR_LEN(".js")) { return 3; };
     return 0;
 }
 

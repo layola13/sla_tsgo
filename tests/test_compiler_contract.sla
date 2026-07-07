@@ -96,6 +96,23 @@
     if lookup.found != true { panic(170); };
 }
 
+@test "program get source file normalizes relative path segments"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_case_sensitivity(program_options_with_project(STR_PTR("/repo/project"), STR_LEN("/repo/project"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options()), false);
+    let program = program_new_single_file(opts, STR_PTR("/repo/project/a.ts"), STR_LEN("/repo/project/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("./src/../A.ts"), STR_LEN("./src/../A.ts"));
+    if lookup.found != true { panic(171); };
+    if lookup.file.file_name_len != STR_LEN("/repo/project/a.ts") { panic(172); };
+}
+
+@test "program get source file normalizes absolute path segments"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/other"), STR_LEN("/other"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/project/a.ts"), STR_LEN("/repo/project/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("/repo/project/src/../a.ts"), STR_LEN("/repo/project/src/../a.ts"));
+    if lookup.found != true { panic(173); };
+}
+
 @test "file state defaults"() {
     let fs = file_state_new(3);
     if fs.status != STATUS_OK { panic(13); };

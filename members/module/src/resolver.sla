@@ -96,7 +96,7 @@ fn resolved_module_for_path(path_ptr: ptr, path_len: int, spec_slice: ptr, defau
 fn resolve_existing_path(path_ptr: ptr, path_len: int, default_ext: int) -> ResolutionResult {
     let exists = SLA_FS_EXISTS(path_ptr, path_len);
     if exists != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind(path_ptr);
+    let ext_tag = path_extension_kind_len(path_ptr, path_len);
     if ext_tag != EXT_NONE {
         return resolution_ok(resolved_module_valid(path_ptr, path_len, ext_tag));
     };
@@ -171,7 +171,7 @@ fn resolve_node_modules_package_json(dir: ptr, dir_len: int, pkg: ptr, pkg_len: 
     off = buf_append(buf, off, esrc, eff_len);
     let ex2 = SLA_FS_EXISTS(buf, total);
     if ex2 != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind(buf);
+    let ext_tag = path_extension_kind_len(buf, total);
     if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
     return resolution_ok(resolved_module_valid(buf, total, ext_tag));
 }
@@ -210,7 +210,7 @@ fn resolve_node_modules_exports(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) 
     off2 = buf_append(buf, off2, esrc, eff_len);
     let ex2 = SLA_FS_EXISTS(buf, total);
     if ex2 != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind(buf);
+    let ext_tag = path_extension_kind_len(buf, total);
     if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
     return resolution_ok(resolved_module_valid(buf, total, ext_tag));
 }
@@ -492,7 +492,7 @@ fn resolve_hash_import_in_dir(specifier: ptr, specifier_len: int, dir: ptr, dir_
     wo = buf_append(out, wo, esrc, eff_len);
     let ex2 = SLA_FS_EXISTS(out, total);
     if ex2 != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind(out);
+    let ext_tag = path_extension_kind_len(out, total);
     if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
     return resolution_ok(resolved_module_valid(out, total, ext_tag));
 }

@@ -61,6 +61,15 @@
     if lookup.file.file_name_len != STR_LEN("/repo/b.ts") { panic(34); };
 }
 
+@test "ls language service active file normalizes program path"() {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo/project"), STR_LEN("/repo/project"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/project/b.ts"), STR_LEN("/repo/project/b.ts"), STR_PTR(text), STR_LEN(text));
+    let service = language_service_new(STR_PTR("/repo/project/tsconfig.json"), STR_LEN("/repo/project/tsconfig.json"), program, STR_PTR("./src/../b.ts"), STR_LEN("./src/../b.ts"));
+    let lookup = language_service_try_get_active_source_file(service);
+    if lookup.found != true { panic(35); };
+}
+
 @test "ls format document"() {
     let text = "let value = 1;";
     let parse = parse_tokens(STR_PTR(text), STR_LEN(text));

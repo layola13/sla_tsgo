@@ -28,10 +28,10 @@
 }
 
 @test "extension kind"() {
-    if path_extension_kind(".ts") != 1 { panic(40); };
-    if path_extension_kind(".tsx") != 2 { panic(41); };
-    if path_extension_kind(".js") != 3 { panic(42); };
-    if path_extension_kind(".json") != 6 { panic(43); };
+    if path_extension_kind_len(STR_PTR(".ts"), STR_LEN(".ts")) != 1 { panic(40); };
+    if path_extension_kind_len(STR_PTR(".tsx"), STR_LEN(".tsx")) != 2 { panic(41); };
+    if path_extension_kind_len(STR_PTR(".js"), STR_LEN(".js")) != 3 { panic(42); };
+    if path_extension_kind_len(STR_PTR(".json"), STR_LEN(".json")) != 6 { panic(43); };
 }
 
 @test "extension groups"() {
@@ -44,9 +44,30 @@
 @test "tspath helpers"() {
     if path_is_absolute(STR_PTR("C:/tmp/file.ts"), STR_LEN("C:/tmp/file.ts")) != true { panic(60); };
     if path_is_absolute(STR_PTR("C:/"), STR_LEN("C:/")) != true { panic(61); };
-    if path_extension_kind(".d.ts") != 5 { panic(62); };
-    if path_extension_kind(".jsx") != 4 { panic(63); };
+    if path_extension_kind_len(STR_PTR(".d.ts"), STR_LEN(".d.ts")) != 5 { panic(62); };
+    if path_extension_kind_len(STR_PTR(".jsx"), STR_LEN(".jsx")) != 4 { panic(63); };
     if path_is_ts_like_extension(5) != true { panic(64); };
     if path_is_js_like_extension(4) != true { panic(65); };
     if is_any_directory_separator(47) != true { panic(66); };
+}
+
+@test "to path normalizes relative current directory path"() {
+    let base = "/repo/project";
+    let file = "./src/../A.ts";
+    let expected = "/repo/project/a.ts";
+    if path_to_path_eq(STR_PTR(expected), STR_LEN(expected), STR_PTR(file), STR_LEN(file), STR_PTR(base), STR_LEN(base), false) != true { panic(70); };
+}
+
+@test "to path normalizes duplicate separators and dot segments"() {
+    let base = "/repo/project";
+    let file = "src//./main.ts";
+    let expected = "/repo/project/src/main.ts";
+    if path_to_path_eq(STR_PTR(expected), STR_LEN(expected), STR_PTR(file), STR_LEN(file), STR_PTR(base), STR_LEN(base), true) != true { panic(71); };
+}
+
+@test "to path keeps case sensitive canonical names distinct"() {
+    let base = "/repo/project";
+    let file = "./src/../A.ts";
+    let expected = "/repo/project/a.ts";
+    if path_to_path_eq(STR_PTR(expected), STR_LEN(expected), STR_PTR(file), STR_LEN(file), STR_PTR(base), STR_LEN(base), true) != false { panic(72); };
 }

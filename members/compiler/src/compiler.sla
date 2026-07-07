@@ -153,35 +153,8 @@ fn program_path_eq(a: ptr, a_len: int, b: ptr, b_len: int, use_case_sensitive: b
     return true;
 }
 
-fn program_path_prefix_eq(a: ptr, b: ptr, compare_len: int, use_case_sensitive: bool) -> bool {
-    let i = 0;
-    while i < compare_len {
-        let ab = SLA_BYTE_AT(a, i);
-        let bb = SLA_BYTE_AT(b, i);
-        if program_path_byte_eq(ab, bb, use_case_sensitive) != true { return false; };
-        i = i + 1;
-    }
-    return true;
-}
-
-fn program_path_matches_current_directory_relative(source_path: ptr, source_path_len: int, query: ptr, query_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive: bool) -> bool {
-    if query_len <= 0 { return false; };
-    if current_directory_len <= 0 { return false; };
-    if path_is_absolute(query, query_len) { return false; };
-    if source_path_len <= current_directory_len { return false; };
-    if program_path_prefix_eq(source_path, current_directory, current_directory_len, use_case_sensitive) != true { return false; };
-    if path_has_trailing_directory_separator(current_directory, current_directory_len) {
-        if source_path_len != current_directory_len + query_len { return false; };
-        return program_path_prefix_eq(SLA_PTR_ADD(source_path, current_directory_len), query, query_len, use_case_sensitive);
-    };
-    if source_path_len != current_directory_len + 1 + query_len { return false; };
-    if is_any_directory_separator(SLA_BYTE_AT(source_path, current_directory_len)) != true { return false; };
-    return program_path_prefix_eq(SLA_PTR_ADD(source_path, current_directory_len + 1), query, query_len, use_case_sensitive);
-}
-
 fn program_source_path_matches_query(source: ProgramSourceFile, query: ptr, query_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
-    if program_path_eq(source.path, source.path_len, query, query_len, use_case_sensitive_file_names) { return true; };
-    return program_path_matches_current_directory_relative(source.path, source.path_len, query, query_len, current_directory, current_directory_len, use_case_sensitive_file_names);
+    return path_to_path_eq(source.path, source.path_len, query, query_len, current_directory, current_directory_len, use_case_sensitive_file_names);
 }
 
 fn file_state_new(file_index: int) -> FileState {
