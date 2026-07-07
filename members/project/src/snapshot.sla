@@ -72,6 +72,12 @@ struct ProjectLanguageServiceLookup {
     service: LanguageService,
 }
 
+struct ProjectLanguageServiceAndSnapshotLookup {
+    found: bool,
+    snapshot: ProjectSnapshot,
+    service: LanguageService,
+}
+
 struct ProjectCollection {
     configured_project_count: int,
     has_primary_configured_project: bool,
@@ -199,6 +205,15 @@ fn project_language_service_lookup_missing() -> ProjectLanguageServiceLookup {
 
 fn project_language_service_lookup_found(service: LanguageService) -> ProjectLanguageServiceLookup {
     return ProjectLanguageServiceLookup { found: true, service: service };
+}
+
+fn project_language_service_and_snapshot_lookup_missing(snapshot: ProjectSnapshot) -> ProjectLanguageServiceAndSnapshotLookup {
+    let empty_program = project_empty_program();
+    return ProjectLanguageServiceAndSnapshotLookup { found: false, snapshot: snapshot, service: language_service_new("", 0, empty_program, "", 0) };
+}
+
+fn project_language_service_and_snapshot_lookup_found(snapshot: ProjectSnapshot, service: LanguageService) -> ProjectLanguageServiceAndSnapshotLookup {
+    return ProjectLanguageServiceAndSnapshotLookup { found: true, snapshot: snapshot, service: service };
 }
 
 fn project_language_service_list_from_projects(projects: ProjectList, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
@@ -908,4 +923,16 @@ fn project_session_get_current_language_service_with_auto_imports(session: Proje
         return project_language_service_lookup_missing();
     };
     return project_language_service_lookup_found(project_language_service_from_project(project.project, file_name, file_name_len));
+}
+
+fn project_session_prepare_language_service_and_snapshot(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
+    return project_session_prepare_language_service(session, file_name, file_name_len);
+}
+
+fn project_session_get_language_service_and_snapshot(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectLanguageServiceAndSnapshotLookup {
+    let project = project_snapshot_get_default_project(session.current_snapshot, file_name, file_name_len);
+    if project.found != true {
+        return project_language_service_and_snapshot_lookup_missing(session.current_snapshot);
+    };
+    return project_language_service_and_snapshot_lookup_found(session.current_snapshot, project_language_service_from_project(project.project, file_name, file_name_len));
 }

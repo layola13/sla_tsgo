@@ -594,6 +594,33 @@
     if service.found != false { panic(420); };
 }
 
+@test "project session language service and snapshot returns same prepared snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_language_service_and_snapshot(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let result = project_session_get_language_service_and_snapshot(prepared, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if result.found != true { panic(430); };
+    if result.snapshot.snapshot_id != prepared.current_snapshot.snapshot_id { panic(431); };
+    if result.service.project_path_len != STR_LEN("/repo/tsconfig.json") { panic(432); };
+    if result.service.active_file_len != STR_LEN("/repo/a.ts") { panic(433); };
+}
+
+@test "project session language service and snapshot reports missing with updated snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_language_service_and_snapshot(session, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    let result = project_session_get_language_service_and_snapshot(prepared, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    if result.found != false { panic(440); };
+    if result.snapshot.snapshot_id != prepared.current_snapshot.snapshot_id { panic(441); };
+    if result.snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED { panic(442); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
