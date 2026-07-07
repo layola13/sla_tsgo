@@ -1,0 +1,20 @@
+@import "../members/compiler/src/compiler.sla"
+@import "sa_std/string.sa"
+
+@test "program checker pool merges and takes new global diagnostics"() {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let diagnostics = program_get_diagnostics_checker(program);
+    let released = program_release_diagnostics_checker_with_global_diagnostics(diagnostics.program, diagnostics.checker_id, 2);
+    let global_count = released.checker_pool.global_diagnostic_count;
+    let first_take = program_take_new_global_diagnostics(released);
+    let first_changed = first_take.changed;
+    let first_count = first_take.diagnostic_count;
+    let second_take = program_take_new_global_diagnostics(first_take.program);
+    if global_count != 2 { panic(577); };
+    if first_changed != true { panic(578); };
+    if first_count != 2 { panic(579); };
+    if second_take.changed != false { panic(580); };
+    if second_take.diagnostic_count != 2 { panic(581); };
+}

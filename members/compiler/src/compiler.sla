@@ -168,6 +168,7 @@ struct ProgramCheckerPoolState {
     diagnostics_canceled: bool,
     diagnostics_acquire_count: int,
     diagnostics_release_count: int,
+    diagnostics_global_seen_count: int,
     query_checker_count: int,
     query_checker_id: int,
     query_held: bool,
@@ -176,6 +177,7 @@ struct ProgramCheckerPoolState {
     query_file_path_len: int,
     query_acquire_count: int,
     query_release_count: int,
+    query_global_seen_count: int,
     idle_cleanup_scheduled: bool,
     idle_cleanup_generation: int,
     persistent_checker_id: int,
@@ -184,12 +186,20 @@ struct ProgramCheckerPoolState {
     next_checker_id: int,
     api_acquire_count: int,
     api_release_count: int,
+    global_diagnostic_count: int,
+    global_diagnostic_changed: bool,
 }
 
 struct ProgramCheckerLease {
     program: Program,
     checker_id: int,
     lifetime: int,
+}
+
+struct ProgramGlobalDiagnosticsTakeResult {
+    program: Program,
+    changed: bool,
+    diagnostic_count: int,
 }
 
 // Go-aligned shell for internal/compiler.ProgramOptions. Pointer fields retain
@@ -336,6 +346,7 @@ fn program_checker_pool_new() -> ProgramCheckerPoolState {
         diagnostics_canceled: false,
         diagnostics_acquire_count: 0,
         diagnostics_release_count: 0,
+        diagnostics_global_seen_count: 0,
         query_checker_count: 0,
         query_checker_id: 0,
         query_held: false,
@@ -344,6 +355,7 @@ fn program_checker_pool_new() -> ProgramCheckerPoolState {
         query_file_path_len: 0,
         query_acquire_count: 0,
         query_release_count: 0,
+        query_global_seen_count: 0,
         idle_cleanup_scheduled: false,
         idle_cleanup_generation: 0,
         persistent_checker_id: 0,
@@ -352,6 +364,8 @@ fn program_checker_pool_new() -> ProgramCheckerPoolState {
         next_checker_id: 1,
         api_acquire_count: 0,
         api_release_count: 0,
+        global_diagnostic_count: 0,
+        global_diagnostic_changed: false,
     };
 }
 
@@ -365,6 +379,7 @@ fn program_checker_pool_with_api_state(pool: ProgramCheckerPoolState, persistent
         diagnostics_canceled: pool.diagnostics_canceled,
         diagnostics_acquire_count: pool.diagnostics_acquire_count,
         diagnostics_release_count: pool.diagnostics_release_count,
+        diagnostics_global_seen_count: pool.diagnostics_global_seen_count,
         query_checker_count: pool.query_checker_count,
         query_checker_id: pool.query_checker_id,
         query_held: pool.query_held,
@@ -373,6 +388,7 @@ fn program_checker_pool_with_api_state(pool: ProgramCheckerPoolState, persistent
         query_file_path_len: pool.query_file_path_len,
         query_acquire_count: pool.query_acquire_count,
         query_release_count: pool.query_release_count,
+        query_global_seen_count: pool.query_global_seen_count,
         idle_cleanup_scheduled: pool.idle_cleanup_scheduled,
         idle_cleanup_generation: pool.idle_cleanup_generation,
         persistent_checker_id: persistent_checker_id,
@@ -381,6 +397,8 @@ fn program_checker_pool_with_api_state(pool: ProgramCheckerPoolState, persistent
         next_checker_id: next_checker_id,
         api_acquire_count: api_acquire_count,
         api_release_count: api_release_count,
+        global_diagnostic_count: pool.global_diagnostic_count,
+        global_diagnostic_changed: pool.global_diagnostic_changed,
     };
 }
 
@@ -394,6 +412,7 @@ fn program_checker_pool_with_diagnostics_state(pool: ProgramCheckerPoolState, ch
         diagnostics_canceled: canceled,
         diagnostics_acquire_count: acquire_count,
         diagnostics_release_count: release_count,
+        diagnostics_global_seen_count: pool.diagnostics_global_seen_count,
         query_checker_count: pool.query_checker_count,
         query_checker_id: pool.query_checker_id,
         query_held: pool.query_held,
@@ -402,6 +421,7 @@ fn program_checker_pool_with_diagnostics_state(pool: ProgramCheckerPoolState, ch
         query_file_path_len: pool.query_file_path_len,
         query_acquire_count: pool.query_acquire_count,
         query_release_count: pool.query_release_count,
+        query_global_seen_count: pool.query_global_seen_count,
         idle_cleanup_scheduled: idle_scheduled,
         idle_cleanup_generation: idle_generation,
         persistent_checker_id: pool.persistent_checker_id,
@@ -410,6 +430,8 @@ fn program_checker_pool_with_diagnostics_state(pool: ProgramCheckerPoolState, ch
         next_checker_id: next_checker_id,
         api_acquire_count: pool.api_acquire_count,
         api_release_count: pool.api_release_count,
+        global_diagnostic_count: pool.global_diagnostic_count,
+        global_diagnostic_changed: pool.global_diagnostic_changed,
     };
 }
 
@@ -423,6 +445,7 @@ fn program_checker_pool_with_query_state(pool: ProgramCheckerPoolState, checker_
         diagnostics_canceled: pool.diagnostics_canceled,
         diagnostics_acquire_count: pool.diagnostics_acquire_count,
         diagnostics_release_count: pool.diagnostics_release_count,
+        diagnostics_global_seen_count: pool.diagnostics_global_seen_count,
         query_checker_count: checker_count,
         query_checker_id: checker_id,
         query_held: held,
@@ -431,6 +454,7 @@ fn program_checker_pool_with_query_state(pool: ProgramCheckerPoolState, checker_
         query_file_path_len: file_path_len,
         query_acquire_count: acquire_count,
         query_release_count: release_count,
+        query_global_seen_count: pool.query_global_seen_count,
         idle_cleanup_scheduled: idle_scheduled,
         idle_cleanup_generation: idle_generation,
         persistent_checker_id: pool.persistent_checker_id,
@@ -439,6 +463,8 @@ fn program_checker_pool_with_query_state(pool: ProgramCheckerPoolState, checker_
         next_checker_id: next_checker_id,
         api_acquire_count: pool.api_acquire_count,
         api_release_count: pool.api_release_count,
+        global_diagnostic_count: pool.global_diagnostic_count,
+        global_diagnostic_changed: pool.global_diagnostic_changed,
     };
 }
 
@@ -452,6 +478,7 @@ fn program_checker_pool_discard(pool: ProgramCheckerPoolState) -> ProgramChecker
         diagnostics_canceled: pool.diagnostics_canceled,
         diagnostics_acquire_count: pool.diagnostics_acquire_count,
         diagnostics_release_count: pool.diagnostics_release_count,
+        diagnostics_global_seen_count: pool.diagnostics_global_seen_count,
         query_checker_count: pool.query_checker_count,
         query_checker_id: pool.query_checker_id,
         query_held: pool.query_held,
@@ -460,6 +487,7 @@ fn program_checker_pool_discard(pool: ProgramCheckerPoolState) -> ProgramChecker
         query_file_path_len: pool.query_file_path_len,
         query_acquire_count: pool.query_acquire_count,
         query_release_count: pool.query_release_count,
+        query_global_seen_count: pool.query_global_seen_count,
         idle_cleanup_scheduled: false,
         idle_cleanup_generation: pool.idle_cleanup_generation + 1,
         persistent_checker_id: pool.persistent_checker_id,
@@ -468,11 +496,72 @@ fn program_checker_pool_discard(pool: ProgramCheckerPoolState) -> ProgramChecker
         next_checker_id: pool.next_checker_id,
         api_acquire_count: pool.api_acquire_count,
         api_release_count: pool.api_release_count,
+        global_diagnostic_count: pool.global_diagnostic_count,
+        global_diagnostic_changed: pool.global_diagnostic_changed,
     };
 }
 
 fn program_checker_pool_clear_persistent(pool: ProgramCheckerPoolState) -> ProgramCheckerPoolState {
     return program_checker_pool_with_api_state(pool, 0, false, false, pool.next_checker_id, pool.api_acquire_count, pool.api_release_count);
+}
+
+fn program_checker_pool_with_global_diagnostics_state(pool: ProgramCheckerPoolState, diagnostics_seen_count: int, query_seen_count: int, global_count: int, changed: bool) -> ProgramCheckerPoolState {
+    return ProgramCheckerPoolState {
+        max_checkers: pool.max_checkers,
+        query_checker_slots: pool.query_checker_slots,
+        discarded: pool.discarded,
+        diagnostics_checker_id: pool.diagnostics_checker_id,
+        diagnostics_held: pool.diagnostics_held,
+        diagnostics_canceled: pool.diagnostics_canceled,
+        diagnostics_acquire_count: pool.diagnostics_acquire_count,
+        diagnostics_release_count: pool.diagnostics_release_count,
+        diagnostics_global_seen_count: diagnostics_seen_count,
+        query_checker_count: pool.query_checker_count,
+        query_checker_id: pool.query_checker_id,
+        query_held: pool.query_held,
+        query_canceled: pool.query_canceled,
+        query_file_path: pool.query_file_path,
+        query_file_path_len: pool.query_file_path_len,
+        query_acquire_count: pool.query_acquire_count,
+        query_release_count: pool.query_release_count,
+        query_global_seen_count: query_seen_count,
+        idle_cleanup_scheduled: pool.idle_cleanup_scheduled,
+        idle_cleanup_generation: pool.idle_cleanup_generation,
+        persistent_checker_id: pool.persistent_checker_id,
+        persistent_held: pool.persistent_held,
+        persistent_canceled: pool.persistent_canceled,
+        next_checker_id: pool.next_checker_id,
+        api_acquire_count: pool.api_acquire_count,
+        api_release_count: pool.api_release_count,
+        global_diagnostic_count: global_count,
+        global_diagnostic_changed: changed,
+    };
+}
+
+fn program_checker_pool_merge_diagnostics_global(pool: ProgramCheckerPoolState, checker_global_count: int) -> ProgramCheckerPoolState {
+    if checker_global_count == pool.diagnostics_global_seen_count {
+        return pool;
+    };
+    let global_count = pool.global_diagnostic_count;
+    let changed = pool.global_diagnostic_changed;
+    if checker_global_count > global_count {
+        global_count = checker_global_count;
+        changed = true;
+    };
+    return program_checker_pool_with_global_diagnostics_state(pool, checker_global_count, pool.query_global_seen_count, global_count, changed);
+}
+
+fn program_checker_pool_merge_query_global(pool: ProgramCheckerPoolState, checker_global_count: int) -> ProgramCheckerPoolState {
+    if checker_global_count == pool.query_global_seen_count {
+        return pool;
+    };
+    let global_count = pool.global_diagnostic_count;
+    let changed = pool.global_diagnostic_changed;
+    if checker_global_count > global_count {
+        global_count = checker_global_count;
+        changed = true;
+    };
+    return program_checker_pool_with_global_diagnostics_state(pool, pool.diagnostics_global_seen_count, checker_global_count, global_count, changed);
 }
 
 fn program_checker_pool_cleanup_idle(pool: ProgramCheckerPoolState) -> ProgramCheckerPoolState {
@@ -488,6 +577,7 @@ fn program_checker_pool_cleanup_idle(pool: ProgramCheckerPoolState) -> ProgramCh
         diagnostics_canceled: false,
         diagnostics_acquire_count: pool.diagnostics_acquire_count,
         diagnostics_release_count: pool.diagnostics_release_count,
+        diagnostics_global_seen_count: 0,
         query_checker_count: 0,
         query_checker_id: 0,
         query_held: false,
@@ -496,6 +586,7 @@ fn program_checker_pool_cleanup_idle(pool: ProgramCheckerPoolState) -> ProgramCh
         query_file_path_len: 0,
         query_acquire_count: pool.query_acquire_count,
         query_release_count: pool.query_release_count,
+        query_global_seen_count: 0,
         idle_cleanup_scheduled: false,
         idle_cleanup_generation: pool.idle_cleanup_generation + 1,
         persistent_checker_id: pool.persistent_checker_id,
@@ -504,6 +595,8 @@ fn program_checker_pool_cleanup_idle(pool: ProgramCheckerPoolState) -> ProgramCh
         next_checker_id: pool.next_checker_id,
         api_acquire_count: pool.api_acquire_count,
         api_release_count: pool.api_release_count,
+        global_diagnostic_count: pool.global_diagnostic_count,
+        global_diagnostic_changed: pool.global_diagnostic_changed,
     };
 }
 
@@ -830,6 +923,19 @@ fn program_release_diagnostics_checker(program: Program, checker_id: int) -> Pro
     return program_with_checker_pool(program, released);
 }
 
+fn program_release_diagnostics_checker_with_global_diagnostics(program: Program, checker_id: int, checker_global_count: int) -> Program {
+    let pool = program.checker_pool;
+    if pool.diagnostics_checker_id != checker_id {
+        return program;
+    };
+    if pool.diagnostics_canceled {
+        return program_release_diagnostics_checker(program, checker_id);
+    };
+    let merged_pool = program_checker_pool_merge_diagnostics_global(pool, checker_global_count);
+    let merged_program = program_with_checker_pool(program, merged_pool);
+    return program_release_diagnostics_checker(merged_program, checker_id);
+}
+
 fn program_cancel_diagnostics_checker(program: Program, checker_id: int) -> Program {
     let pool = program.checker_pool;
     if pool.diagnostics_checker_id != checker_id {
@@ -873,6 +979,19 @@ fn program_release_query_checker(program: Program, checker_id: int) -> Program {
     return program_with_checker_pool(program, released);
 }
 
+fn program_release_query_checker_with_global_diagnostics(program: Program, checker_id: int, checker_global_count: int) -> Program {
+    let pool = program.checker_pool;
+    if pool.query_checker_id != checker_id {
+        return program;
+    };
+    if pool.query_canceled {
+        return program_release_query_checker(program, checker_id);
+    };
+    let merged_pool = program_checker_pool_merge_query_global(pool, checker_global_count);
+    let merged_program = program_with_checker_pool(program, merged_pool);
+    return program_release_query_checker(merged_program, checker_id);
+}
+
 fn program_cancel_query_checker(program: Program, checker_id: int) -> Program {
     let pool = program.checker_pool;
     if pool.query_checker_id != checker_id {
@@ -912,6 +1031,18 @@ fn program_discard_checker_pool(program: Program) -> Program {
 fn program_cleanup_idle_checkers(program: Program) -> Program {
     let cleaned = program_checker_pool_cleanup_idle(program.checker_pool);
     return program_with_checker_pool(program, cleaned);
+}
+
+fn program_get_global_diagnostic_count(program: Program) -> int {
+    return program.checker_pool.global_diagnostic_count;
+}
+
+fn program_take_new_global_diagnostics(program: Program) -> ProgramGlobalDiagnosticsTakeResult {
+    let pool = program.checker_pool;
+    let changed = pool.global_diagnostic_changed;
+    let next_pool = program_checker_pool_with_global_diagnostics_state(pool, pool.diagnostics_global_seen_count, pool.query_global_seen_count, pool.global_diagnostic_count, false);
+    let next_program = program_with_checker_pool(program, next_pool);
+    return ProgramGlobalDiagnosticsTakeResult { program: next_program, changed: changed, diagnostic_count: pool.global_diagnostic_count };
 }
 
 fn program_current_directory_len(program: Program) -> int {
