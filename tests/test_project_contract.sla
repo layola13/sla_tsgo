@@ -82,6 +82,47 @@
     if containing.secondary.kind != PROJECT_KIND_INFERRED { panic(72); };
 }
 
+@test "session language service uses configured default project"() {
+    let text = "let configured = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let result = session_get_language_service_from_snapshot(snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_OK { panic(80); };
+    if result.has_language_service != true { panic(81); };
+    if result.project_kind != PROJECT_KIND_CONFIGURED { panic(82); };
+    if result.service.project_path_len != STR_LEN("/repo/tsconfig.json") { panic(83); };
+    let lookup = language_service_try_get_active_source_file(result.service);
+    if lookup.found != true { panic(84); };
+}
+
+@test "session language service falls back to inferred project"() {
+    let configured_text = "let configured = 1;";
+    let loose_text = "let loose = 2;";
+    let session = session_parse_file(empty_session(), STR_PTR(configured_text), STR_LEN(configured_text));
+    let configured_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), configured_opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(configured_text), STR_LEN(configured_text));
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR(loose_text), STR_LEN(loose_text));
+    let with_inferred = project_snapshot_with_inferred(snapshot, inferred_program);
+    let result = session_get_language_service_from_snapshot(with_inferred, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_OK { panic(90); };
+    if result.project_kind != PROJECT_KIND_INFERRED { panic(91); };
+    let lookup = language_service_try_get_active_source_file(result.service);
+    if lookup.found != true { panic(92); };
+}
+
+@test "session language service reports missing project"() {
+    let text = "let configured = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let result = session_get_language_service_from_snapshot(snapshot, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_NO_PROJECT { panic(100); };
+    if result.has_language_service != false { panic(101); };
+    if result.project_count != 1 { panic(102); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));

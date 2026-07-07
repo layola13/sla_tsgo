@@ -8,6 +8,9 @@
 const PROJECT_KIND_INFERRED: int = 0;
 const PROJECT_KIND_CONFIGURED: int = 1;
 
+const SESSION_LANGUAGE_SERVICE_OK: int = 0;
+const SESSION_LANGUAGE_SERVICE_NO_PROJECT: int = 1;
+
 struct Project {
     kind: int,
     config_file_path: ptr,
@@ -40,6 +43,14 @@ struct ProjectCollection {
     has_inferred_project: bool,
     inferred_project: Project,
     open_file_count: int,
+}
+
+struct SessionLanguageServiceResult {
+    status: int,
+    has_language_service: bool,
+    project_kind: int,
+    project_count: int,
+    service: LanguageService,
 }
 
 struct ProjectSnapshot {
@@ -189,6 +200,29 @@ fn project_collection_get_projects_containing_file(collection: ProjectCollection
     return list;
 }
 
+fn session_language_service_missing(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> SessionLanguageServiceResult {
+    let empty_program = project_empty_program();
+    let service = language_service_new("", 0, empty_program, file_name, file_name_len);
+    return SessionLanguageServiceResult {
+        status: SESSION_LANGUAGE_SERVICE_NO_PROJECT,
+        has_language_service: false,
+        project_kind: PROJECT_KIND_INFERRED,
+        project_count: snapshot.project_count,
+        service: service,
+    };
+}
+
+fn session_language_service_found(snapshot: ProjectSnapshot, project: Project, file_name: ptr, file_name_len: int) -> SessionLanguageServiceResult {
+    let service = language_service_new(project.config_file_path, project.config_file_path_len, project.program, file_name, file_name_len);
+    return SessionLanguageServiceResult {
+        status: SESSION_LANGUAGE_SERVICE_OK,
+        has_language_service: true,
+        project_kind: project.kind,
+        project_count: snapshot.project_count,
+        service: service,
+    };
+}
+
 fn project_program_state_from_session(session: SessionState, options: CompilerOptions) -> ProgramState {
     return program_state_from_counts(session.open_file_count, session.total_errors, options);
 }
@@ -253,4 +287,12 @@ fn project_snapshot_get_language_service(snapshot: ProjectSnapshot) -> LanguageS
         return language_service_new(project.project.config_file_path, project.project.config_file_path_len, project.project.program, snapshot.active_file, snapshot.active_file_len);
     };
     return language_service_new(snapshot.config_file_path, snapshot.config_file_path_len, snapshot.program, snapshot.active_file, snapshot.active_file_len);
+}
+
+fn session_get_language_service_from_snapshot(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> SessionLanguageServiceResult {
+    let project = project_snapshot_get_default_project(snapshot, file_name, file_name_len);
+    if project.found {
+        return session_language_service_found(snapshot, project.project, file_name, file_name_len);
+    };
+    return session_language_service_missing(snapshot, file_name, file_name_len);
 }
