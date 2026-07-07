@@ -13,8 +13,17 @@ const SESSION_LANGUAGE_SERVICE_NO_PROJECT: int = 1;
 
 const PROJECT_UPDATE_REASON_UNKNOWN: int = 0;
 const PROJECT_UPDATE_REASON_DID_OPEN_FILE: int = 1;
-const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE: int = 2;
-const PROJECT_UPDATE_REASON_PROJECT_DIRTY: int = 3;
+const PROJECT_UPDATE_REASON_DID_CLOSE_FILE: int = 2;
+const PROJECT_UPDATE_REASON_DID_CHANGE_COMPILER_OPTIONS_FOR_INFERRED_PROJECTS: int = 3;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES: int = 4;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED: int = 5;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_FOR_FILE_NOT_OPEN: int = 6;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY: int = 7;
+const PROJECT_UPDATE_REASON_REQUESTED_LOAD_PROJECT_TREE: int = 8;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_WITH_AUTO_IMPORTS: int = 9;
+const PROJECT_UPDATE_REASON_IDLE_CLEAN_DISK_CACHE: int = 10;
+const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE: int = 4;
+const PROJECT_UPDATE_REASON_PROJECT_DIRTY: int = 7;
 
 const PROJECT_FILE_CHANGE_KIND_OPEN: int = 0;
 const PROJECT_FILE_CHANGE_KIND_CLOSE: int = 1;
@@ -529,6 +538,25 @@ fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnaps
     };
 }
 
+fn project_session_update_snapshot_from_pending(session: ProjectSession, reason: int) -> ProjectSession {
+    if session.pending_file_change_count == 0 {
+        return session;
+    };
+    let flushed = project_session_flush_changes(session);
+    if flushed.summary.opened_len != 0 {
+        return project_session_update_snapshot(flushed.session, project_snapshot_change_active_file(reason, flushed.summary.opened, flushed.summary.opened_len));
+    };
+    return project_session_update_snapshot(flushed.session, project_snapshot_change(reason));
+}
+
+fn project_session_update_snapshot_from_pending_for_file(session: ProjectSession, reason: int, file_name: ptr, file_name_len: int) -> ProjectSession {
+    if session.pending_file_change_count == 0 {
+        return session;
+    };
+    let flushed = project_session_flush_changes(session);
+    return project_session_update_snapshot(flushed.session, project_snapshot_change_active_file(reason, file_name, file_name_len));
+}
+
 fn project_session_with_pending(session: ProjectSession, summary: ProjectFileChangeSummary, pending_count: int) -> ProjectSession {
     return ProjectSession {
         state: session.state,
@@ -541,7 +569,8 @@ fn project_session_with_pending(session: ProjectSession, summary: ProjectFileCha
 
 fn project_session_did_open_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
     let summary = project_file_change_summary_open(session.pending_file_changes, uri, uri_len);
-    return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    let pending = project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    return project_session_update_snapshot_from_pending_for_file(pending, PROJECT_UPDATE_REASON_DID_OPEN_FILE, uri, uri_len);
 }
 
 fn project_session_did_close_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
@@ -558,4 +587,11 @@ fn project_session_flush_changes(session: ProjectSession) -> ProjectSessionFlush
     let flushed = session.pending_file_changes;
     let cleared = project_session_with_pending(session, project_file_change_summary_empty(), 0);
     return ProjectSessionFlushResult { session: cleared, summary: flushed };
+}
+
+fn project_session_prepare_language_service(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
+    if session.pending_file_change_count != 0 {
+        return project_session_update_snapshot_from_pending_for_file(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES, file_name, file_name_len);
+    };
+    return session;
 }

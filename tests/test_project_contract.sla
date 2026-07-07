@@ -258,29 +258,27 @@
     if project_file_change_summary_has_excessive_watch_events(excessive) != true { panic(172); };
 }
 
-@test "project session did open records pending change"() {
+@test "project session did open immediately updates snapshot"() {
     let text = "let configured = 1;";
     let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
     let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
     let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
     let session = project_session_from_snapshot(state, snapshot);
     let opened = project_session_did_open_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
-    if opened.pending_file_change_count != 1 { panic(180); };
-    if opened.pending_file_changes.opened_len != STR_LEN("/repo/a.ts") { panic(181); };
-    if project_file_change_summary_is_empty(opened.pending_file_changes) != false { panic(182); };
+    if opened.pending_file_change_count != 0 { panic(180); };
+    if opened.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(182); };
+    if opened.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(183); };
+    if opened.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_OPEN_FILE { panic(184); };
+    if opened.current_snapshot.active_file_len != STR_LEN("/repo/a.ts") { panic(185); };
 }
 
-@test "project session close then open marks reopened"() {
-    let text = "let configured = 1;";
-    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
-    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
-    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
-    let session = project_session_from_snapshot(state, snapshot);
-    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
-    let reopened = project_session_did_open_file(closed, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
-    if reopened.pending_file_change_count != 2 { panic(190); };
-    if reopened.pending_file_changes.closed_count != 1 { panic(191); };
-    if reopened.pending_file_changes.reopened_len != STR_LEN("/repo/a.ts") { panic(192); };
+@test "project file change summary close then open marks reopened"() {
+    let empty = project_file_change_summary_empty();
+    let closed = project_file_change_summary_close(empty);
+    let reopened = project_file_change_summary_open(closed, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if reopened.closed_count != 1 { panic(190); };
+    if reopened.opened_len != STR_LEN("/repo/a.ts") { panic(191); };
+    if reopened.reopened_len != STR_LEN("/repo/a.ts") { panic(192); };
 }
 
 @test "project session flush clears pending changes"() {
@@ -294,6 +292,48 @@
     if flushed.summary.changed_count != 1 { panic(200); };
     if flushed.session.pending_file_change_count != 0 { panic(201); };
     if project_file_change_summary_is_empty(flushed.session.pending_file_changes) != true { panic(202); };
+}
+
+@test "project session pending change updates snapshot on language service request"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let changed = project_session_did_change_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let prepared = project_session_prepare_language_service(changed, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if prepared.pending_file_change_count != 0 { panic(210); };
+    if prepared.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(212); };
+    if prepared.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(213); };
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(214); };
+    let result = project_session_get_language_service(prepared, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_OK { panic(215); };
+    if result.project_kind != PROJECT_KIND_CONFIGURED { panic(216); };
+}
+
+@test "project session close flush updates snapshot with close reason"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let updated = project_session_update_snapshot_from_pending(closed, PROJECT_UPDATE_REASON_DID_CLOSE_FILE);
+    if updated.pending_file_change_count != 0 { panic(220); };
+    if updated.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(221); };
+    if updated.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CLOSE_FILE { panic(222); };
+}
+
+@test "project session language service without pending changes reuses snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_language_service(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if prepared.current_snapshot.snapshot_id != snapshot.snapshot_id { panic(230); };
+    let result = project_session_get_language_service(prepared, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_OK { panic(231); };
 }
 
 @test "project snapshot preserves constructor import resolution"() {
