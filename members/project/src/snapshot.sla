@@ -83,6 +83,22 @@ struct ProjectSnapshotChange {
     active_file_len: int,
 }
 
+struct ProjectResourceRequest {
+    documents_count: int,
+    document: ptr,
+    document_len: int,
+    configured_project_documents_count: int,
+    configured_project_document: ptr,
+    configured_project_document_len: int,
+    configured_project_document_is_open: bool,
+    projects_count: int,
+    project_path: ptr,
+    project_path_len: int,
+    has_project_tree: bool,
+    auto_imports: ptr,
+    auto_imports_len: int,
+}
+
 struct ProjectFileChangeSummary {
     opened: ptr,
     opened_len: int,
@@ -443,6 +459,49 @@ fn project_snapshot_change_active_file(reason: int, active_file: ptr, active_fil
     return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len };
 }
 
+fn project_resource_request_empty() -> ProjectResourceRequest {
+    return ProjectResourceRequest {
+        documents_count: 0,
+        document: "",
+        document_len: 0,
+        configured_project_documents_count: 0,
+        configured_project_document: "",
+        configured_project_document_len: 0,
+        configured_project_document_is_open: false,
+        projects_count: 0,
+        project_path: "",
+        project_path_len: 0,
+        has_project_tree: false,
+        auto_imports: "",
+        auto_imports_len: 0,
+    };
+}
+
+fn project_resource_request_document(file_name: ptr, file_name_len: int) -> ProjectResourceRequest {
+    let request = project_resource_request_empty();
+    return ProjectResourceRequest { documents_count: 1, document: file_name, document_len: file_name_len, configured_project_documents_count: request.configured_project_documents_count, configured_project_document: request.configured_project_document, configured_project_document_len: request.configured_project_document_len, configured_project_document_is_open: request.configured_project_document_is_open, projects_count: request.projects_count, project_path: request.project_path, project_path_len: request.project_path_len, has_project_tree: request.has_project_tree, auto_imports: request.auto_imports, auto_imports_len: request.auto_imports_len };
+}
+
+fn project_resource_request_configured_document(file_name: ptr, file_name_len: int, is_open: bool) -> ProjectResourceRequest {
+    let request = project_resource_request_empty();
+    return ProjectResourceRequest { documents_count: request.documents_count, document: request.document, document_len: request.document_len, configured_project_documents_count: 1, configured_project_document: file_name, configured_project_document_len: file_name_len, configured_project_document_is_open: is_open, projects_count: request.projects_count, project_path: request.project_path, project_path_len: request.project_path_len, has_project_tree: request.has_project_tree, auto_imports: request.auto_imports, auto_imports_len: request.auto_imports_len };
+}
+
+fn project_resource_request_project(project_path: ptr, project_path_len: int) -> ProjectResourceRequest {
+    let request = project_resource_request_empty();
+    return ProjectResourceRequest { documents_count: request.documents_count, document: request.document, document_len: request.document_len, configured_project_documents_count: request.configured_project_documents_count, configured_project_document: request.configured_project_document, configured_project_document_len: request.configured_project_document_len, configured_project_document_is_open: request.configured_project_document_is_open, projects_count: 1, project_path: project_path, project_path_len: project_path_len, has_project_tree: request.has_project_tree, auto_imports: request.auto_imports, auto_imports_len: request.auto_imports_len };
+}
+
+fn project_resource_request_project_tree() -> ProjectResourceRequest {
+    let request = project_resource_request_empty();
+    return ProjectResourceRequest { documents_count: request.documents_count, document: request.document, document_len: request.document_len, configured_project_documents_count: request.configured_project_documents_count, configured_project_document: request.configured_project_document, configured_project_document_len: request.configured_project_document_len, configured_project_document_is_open: request.configured_project_document_is_open, projects_count: request.projects_count, project_path: request.project_path, project_path_len: request.project_path_len, has_project_tree: true, auto_imports: request.auto_imports, auto_imports_len: request.auto_imports_len };
+}
+
+fn project_resource_request_auto_imports(file_name: ptr, file_name_len: int) -> ProjectResourceRequest {
+    let request = project_resource_request_empty();
+    return ProjectResourceRequest { documents_count: request.documents_count, document: request.document, document_len: request.document_len, configured_project_documents_count: request.configured_project_documents_count, configured_project_document: request.configured_project_document, configured_project_document_len: request.configured_project_document_len, configured_project_document_is_open: request.configured_project_document_is_open, projects_count: request.projects_count, project_path: request.project_path, project_path_len: request.project_path_len, has_project_tree: request.has_project_tree, auto_imports: file_name, auto_imports_len: file_name_len };
+}
+
 fn project_program_state_from_session(session: SessionState, options: CompilerOptions) -> ProgramState {
     return program_state_from_counts(session.open_file_count, session.total_errors, options);
 }
@@ -681,16 +740,54 @@ fn project_session_flush_changes(session: ProjectSession) -> ProjectSessionFlush
     return ProjectSessionFlushResult { session: cleared, summary: flushed };
 }
 
-fn project_session_prepare_language_service(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
+fn project_session_prepare_resource_request(session: ProjectSession, request: ProjectResourceRequest) -> ProjectSession {
     if session.pending_file_change_count != 0 {
-        return project_session_update_snapshot_from_pending_for_file(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES, file_name, file_name_len);
+        if request.documents_count > 0 {
+            return project_session_update_snapshot_from_pending_for_file(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES, request.document, request.document_len);
+        };
+        if request.configured_project_documents_count > 0 {
+            return project_session_update_snapshot_from_pending_for_file(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES, request.configured_project_document, request.configured_project_document_len);
+        };
+        if request.auto_imports_len != 0 {
+            return project_session_update_snapshot_from_pending_for_file(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES, request.auto_imports, request.auto_imports_len);
+        };
+        return project_session_update_snapshot_from_pending(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES);
     };
-    let project = project_snapshot_get_default_project(session.current_snapshot, file_name, file_name_len);
-    if project.found != true {
-        return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED, file_name, file_name_len));
+    if request.projects_count > 0 {
+        return project_session_update_snapshot(session, project_snapshot_change(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY));
     };
-    if project.project.dirty {
-        return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY, file_name, file_name_len));
+    if request.has_project_tree {
+        return project_session_update_snapshot(session, project_snapshot_change(PROJECT_UPDATE_REASON_REQUESTED_LOAD_PROJECT_TREE));
+    };
+    if request.auto_imports_len != 0 {
+        return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_WITH_AUTO_IMPORTS, request.auto_imports, request.auto_imports_len));
+    };
+    if request.documents_count > 0 {
+        let project = project_snapshot_get_default_project(session.current_snapshot, request.document, request.document_len);
+        if project.found != true {
+            return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED, request.document, request.document_len));
+        };
+        if project.project.dirty {
+            return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY, request.document, request.document_len));
+        };
+        return session;
+    };
+    if request.configured_project_documents_count > 0 {
+        if request.configured_project_document_is_open != true {
+            return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_FOR_FILE_NOT_OPEN, request.configured_project_document, request.configured_project_document_len));
+        };
+        let project = project_snapshot_get_default_project(session.current_snapshot, request.configured_project_document, request.configured_project_document_len);
+        if project.found != true {
+            return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED, request.configured_project_document, request.configured_project_document_len));
+        };
+        if project.project.dirty {
+            return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY, request.configured_project_document, request.configured_project_document_len));
+        };
+        return session;
     };
     return session;
+}
+
+fn project_session_prepare_language_service(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
+    return project_session_prepare_resource_request(session, project_resource_request_document(file_name, file_name_len));
 }

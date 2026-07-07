@@ -380,6 +380,60 @@
     if lookup.project.dirty != false { panic(261); };
 }
 
+@test "project resource request pending changes outrank request reason"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let changed = project_session_did_change_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let prepared = project_session_prepare_resource_request(changed, project_resource_request_project(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json")));
+    if prepared.pending_file_change_count != 0 { panic(270); };
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(271); };
+}
+
+@test "project resource request projects outrank other request kinds"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let request = ProjectResourceRequest { documents_count: 1, document: STR_PTR("/repo/missing.ts"), document_len: STR_LEN("/repo/missing.ts"), configured_project_documents_count: 1, configured_project_document: STR_PTR("/repo/missing.ts"), configured_project_document_len: STR_LEN("/repo/missing.ts"), configured_project_document_is_open: false, projects_count: 1, project_path: STR_PTR("/repo/tsconfig.json"), project_path_len: STR_LEN("/repo/tsconfig.json"), has_project_tree: true, auto_imports: STR_PTR("/repo/a.ts"), auto_imports_len: STR_LEN("/repo/a.ts") };
+    let prepared = project_session_prepare_resource_request(session, request);
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY { panic(280); };
+}
+
+@test "project resource request project tree uses load tree reason"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_resource_request(session, project_resource_request_project_tree());
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LOAD_PROJECT_TREE { panic(290); };
+}
+
+@test "project resource request auto imports uses auto imports reason"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_resource_request(session, project_resource_request_auto_imports(STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts")));
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_WITH_AUTO_IMPORTS { panic(300); };
+    if prepared.current_snapshot.active_file_len != STR_LEN("/repo/a.ts") { panic(301); };
+}
+
+@test "project resource request configured document not open uses file not open reason"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_resource_request(session, project_resource_request_configured_document(STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), false));
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_FOR_FILE_NOT_OPEN { panic(310); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
