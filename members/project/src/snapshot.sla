@@ -936,3 +936,11 @@ fn project_session_get_language_service_and_snapshot(session: ProjectSession, fi
     };
     return project_language_service_and_snapshot_lookup_found(session.current_snapshot, project_language_service_from_project(project.project, file_name, file_name_len));
 }
+
+fn project_session_prepare_snapshot_loading_project_tree(session: ProjectSession) -> ProjectSession {
+    return project_session_prepare_resource_request(session, project_resource_request_project_tree());
+}
+
+fn project_session_get_snapshot_loading_project_tree(session: ProjectSession) -> ProjectSnapshot {
+    return project_session_current_snapshot(session);
+}

@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 47 contract test files, 1229 tests
+tests/                                # 47 contract test files, 1231 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1229 tests)
+## Test Summary (1231 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -92,7 +92,7 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_sourcemap_contract: 8 (mapping state, VLQ, reset helpers)
 - test_transformer_contract: 14 (visitor state and transform pipeline helpers)
 - test_compiler_contract: 37 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, retained processedFiles resolved module/type-resolution/package-json cache hooks, real resolver-backed module/package-json cache entrypoints, constructor-time import resolution into retained caches, and program pipeline helpers)
-- test_project_contract: 49 (project-owned Program construction from session state, session-owned current snapshot retention/update, Go-aligned `ResourceRequest` shell and `Session.getSnapshot` branch priority, pending file changes, DidOpen immediate snapshot update, DidChange flush on language-service preparation, DidClose flush/update reason, requested missing/dirty project snapshot updates, project/project-tree/auto-import/configured-document request reasons, Go-shaped `Session.GetProjectsForFile`, `Session.GetLanguageServiceAndProjectsForFile`, `Session.GetLanguageServicesForDocuments`, `Session.GetLanguageServiceForProjectWithFile`, `Session.GetCurrentLanguageServiceWithAutoImports`, request-level `Session.GetLanguageServiceWithAutoImports(baseSnapshot, ...)`, and `Session.WithLanguageServiceAndSnapshot` preparation/query APIs, dirty default-project marking/clearing, immutable snapshot clone parent/reason tracking, ProjectCollection default/configured/inferred project selection, `GetProjectByPath` and `Projects` ordering, containing-project enumeration, Session.GetLanguageService-shaped snapshot routing, LanguageService creation from snapshot, and retained import-resolution cache preservation)
+- test_project_contract: 51 (project-owned Program construction from session state, session-owned current snapshot retention/update, Go-aligned `ResourceRequest` shell and `Session.getSnapshot` branch priority, pending file changes, DidOpen immediate snapshot update, DidChange flush on language-service preparation, DidClose flush/update reason, requested missing/dirty project snapshot updates, project/project-tree/auto-import/configured-document request reasons, Go-shaped `Session.GetProjectsForFile`, `Session.GetLanguageServiceAndProjectsForFile`, `Session.GetLanguageServicesForDocuments`, `Session.GetLanguageServiceForProjectWithFile`, `Session.GetCurrentLanguageServiceWithAutoImports`, request-level `Session.GetLanguageServiceWithAutoImports(baseSnapshot, ...)`, `Session.WithLanguageServiceAndSnapshot`, and `Session.WithSnapshotLoadingProjectTree` preparation/query APIs, dirty default-project marking/clearing, immutable snapshot clone parent/reason tracking, ProjectCollection default/configured/inferred project selection, `GetProjectByPath` and `Projects` ordering, containing-project enumeration, Session.GetLanguageService-shaped snapshot routing, LanguageService creation from snapshot, and retained import-resolution cache preservation)
 - test_emitter_contract: 20 (emit context, result, and output-path helpers)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)

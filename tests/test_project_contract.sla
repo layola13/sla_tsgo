@@ -621,6 +621,33 @@
     if result.snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED { panic(442); };
 }
 
+@test "project session snapshot loading project tree returns loaded snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_snapshot_loading_project_tree(session);
+    let loaded = project_session_get_snapshot_loading_project_tree(prepared);
+    if loaded.snapshot_id != snapshot.snapshot_id + 1 { panic(450); };
+    if loaded.parent_snapshot_id != snapshot.snapshot_id { panic(451); };
+    if loaded.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LOAD_PROJECT_TREE { panic(452); };
+}
+
+@test "project session snapshot loading project tree flushes pending changes first"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let changed = project_session_did_change_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let prepared = project_session_prepare_snapshot_loading_project_tree(changed);
+    let loaded = project_session_get_snapshot_loading_project_tree(prepared);
+    if prepared.pending_file_change_count != 0 { panic(460); };
+    if loaded.snapshot_id != snapshot.snapshot_id + 1 { panic(461); };
+    if loaded.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(462); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
