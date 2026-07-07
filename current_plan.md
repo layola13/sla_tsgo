@@ -41,6 +41,7 @@ Current package-boundary audit:
 
 ## Completed This Iteration
 
+- Corrected the compiler/project ownership boundary to match Go direction: `members/compiler` no longer imports `members/project/src/session.sla`, and session-derived Program construction now lives in new `members/project/src/snapshot.sla`. The project snapshot shell retains a `Program`, exposes snapshot-owned Program access, and creates `LanguageService` from that Program, preserving constructor-time import-resolution cache state across snapshot -> LS access. Added `tests/test_project_contract.sla` (5) and moved the old compiler-side session bridge assertions into project ownership. Also fixed tsconfig enum option parsing to compare JSON string slices by explicit length; `tests/test_tsconfig_contract.sla` is now 18/19 under SA, with the remaining dynamic extends path FS read corruption documented in SLA compiler docs.
 - Added parser-level import specifier scanning and constructor-time Program import resolution: `parse_import_specifiers(...)` retains up to two static import specifier slices, and `program_new_single_file(...)` / `program_new_two_files(...)` now consume them to fill retained `resolvedModules` through the real module resolver during Program construction.
 - Connected `compiler.Program` retained resolver/cache state to real module and package-json paths: `program_resolve_module(...)` now calls `members/module.resolve_module(...)` using a containing-file-derived directory, and `program_cache_package_json_from_path(...)` now reads package-json metadata through `members/packagejson` before retaining it on `ProgramProcessedFilesRetained`.
 - Moved module relative resolution closer to Go `Resolver.ResolveModuleName` semantics by resolving relative specifiers against the containing directory with shared `tspath.ToPath` normalization. Restored package-json imports exact/wildcard parsing through a packagejson-owned path API and ownership-safe JSON key copies.
@@ -182,7 +183,7 @@ SA fallback note: use `--test-backend sa` for focused LS/protocol validation whi
 
 ## Next Candidate Work
 
-1. Program/project state: thread constructor-filled `ProgramProcessedFilesRetained` resolver/package-json state through project snapshots/session so project-owned Programs preserve resolved module caches across LS access.
+1. Program/project collection lifecycle: grow the new project snapshot shell into a real Go-shaped `Session`/`ProjectCollection` lifecycle with configured/inferred projects, immutable snapshots, project-owned Programs, and `Session.GetLanguageService(...)` routing rather than count-only `SessionState` updates.
 2. Completion resolve: once retained completion item data, checker symbols, string-literal contexts, and auto-import fixes are available, replace the current summary counts with exact `ResolveCompletionItem` behavior from upstream `internal/ls/completions.go`.
 3. Document symbols: improve symbol-kind/detail summaries when parser exposes richer declaration/member data.
 4. Multi-document highlights and VS references: once retained source files, cross-project orchestration, and checker reference entries are available, replace the current summary counts with exact `ProvideMultiDocumentHighlights` and `ProvideVSReferences` behavior from upstream `documenthighlights.go` / `findallreferences.go`.

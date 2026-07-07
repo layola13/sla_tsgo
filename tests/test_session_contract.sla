@@ -26,7 +26,8 @@
 
 @test "session open project reads tsconfig"() {
     let state = empty_session();
-    let updated = session_open_project(state, STR_PTR("/tmp/tsconfig.json"), STR_LEN("/tmp/tsconfig.json"));
+    let path = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/tsconfig/basic/tsconfig.json";
+    let updated = session_open_project(state, STR_PTR(path), STR_LEN(path));
     if updated.tsconfig_found != true { panic(10); };
     if updated.tsconfig_parse_ok != true { panic(11); };
     if updated.project_count != 1 { panic(12); };

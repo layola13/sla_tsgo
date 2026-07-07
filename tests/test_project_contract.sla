@@ -1,0 +1,54 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project builds program state from session"() {
+    let session = empty_session();
+    let prog = project_program_state_from_session(session, default_compiler_options());
+    if prog.file_count != 0 { panic(1); };
+    if prog.has_errors != false { panic(2); };
+}
+
+@test "project retained program wrapper from session"() {
+    let text = "let retained = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), session.open_file_count, default_compiler_options());
+    let program = project_program_new_from_session(session, opts);
+    if program.opts.current_directory_len != STR_LEN("/repo") { panic(10); };
+    if program.source_file_count != 1 { panic(11); };
+    if program.has_checker_pool != true { panic(12); };
+    if program.has_module_resolver != true { panic(13); };
+    let state = program_state_view(program);
+    if state.file_count != 1 { panic(14); };
+}
+
+@test "project program state propagates parse errors"() {
+    let session = SessionState { snapshot_id: 0, project_count: 0, open_file_count: 0, overlay_count: 0, tsconfig_found: false, tsconfig_parse_ok: false, tsconfig_file_count: 0, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 2 };
+    let prog = project_program_state_from_session(session, default_compiler_options());
+    if prog.total_errors <= 0 { panic(20); };
+    if prog.has_errors != true { panic(21); };
+}
+
+@test "project snapshot owns program for language service"() {
+    let text = "let retained = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    if snapshot.has_program != true { panic(30); };
+    let service = project_snapshot_get_language_service(snapshot);
+    if service.project_path_len != STR_LEN("/repo/tsconfig.json") { panic(31); };
+    let lookup = language_service_try_get_active_source_file(service);
+    if lookup.found != true { panic(32); };
+    if lookup.file.declaration_count != 1 { panic(33); };
+}
+
+@test "project snapshot preserves constructor import resolution"() {
+    let text = "import { foo } from 'foo';\nlet retained = foo;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/tsconfig.json"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/tsconfig.json"), opts, STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/a.ts"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/a.ts"), STR_PTR(text), STR_LEN(text));
+    let program = project_snapshot_get_program(snapshot);
+    if program_resolved_module_count(program) != 1 { panic(40); };
+    let cached = program_get_resolved_module(program, STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/a.ts"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/a.ts"), STR_PTR("foo"), STR_LEN("foo"), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(41); };
+}
+

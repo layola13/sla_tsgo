@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 46 contract test files, 1193 tests
+tests/                                # 47 contract test files, 1185 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1193 tests)
+## Test Summary (1185 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -87,11 +87,12 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_hover_contract: 6 (hover markup/documentation/range, verbosity, truncation, and error summaries)
 - test_autoinsert_contract: 6 (VS onAutoInsert trigger, snippet edit, closing tag/fragment, and error summaries)
 - test_protocol_contract: 45 (API/LSP surface invariants, including completion resolve, VS references, multi-document highlights, call hierarchy, references, formatting family, selection range, linked editing, folding range, CodeLens, inlay hints, semantic tokens, definition-family, rename prepare, workspace willRenameFiles, signature help, hover, VS onAutoInsert, and workspace symbol resolve capabilities)
-- test_tsconfig_contract: 5 (tsconfig result shapes + real file parsing from disk)
-- test_session_contract: 6 (session state + project open + file-path helpers)
+- test_tsconfig_contract: 19 (tsconfig result shapes, option extraction, on-disk parsing, and one-level extends coverage; child extends merge is currently blocked by a documented SA dynamic-path FS read issue)
+- test_session_contract: 24 (session state, project open, file-path helpers, TSX parsing, and multi-file fixture splitting)
 - test_sourcemap_contract: 8 (mapping state, VLQ, reset helpers)
 - test_transformer_contract: 14 (visitor state and transform pipeline helpers)
-- test_compiler_contract: 41 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, retained processedFiles resolved module/type-resolution/package-json cache hooks, real resolver-backed module/package-json cache entrypoints, constructor-time import resolution into retained caches, and program pipeline helpers)
+- test_compiler_contract: 37 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, retained processedFiles resolved module/type-resolution/package-json cache hooks, real resolver-backed module/package-json cache entrypoints, constructor-time import resolution into retained caches, and program pipeline helpers)
+- test_project_contract: 5 (project-owned Program construction from session state, snapshot-owned Program retention, LanguageService creation from snapshot, and retained import-resolution cache preservation)
 - test_emitter_contract: 20 (emit context, result, and output-path helpers)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)

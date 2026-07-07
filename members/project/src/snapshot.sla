@@ -1,0 +1,52 @@
+// Project snapshot/program ownership shell aligned with tsgo/internal/project.
+
+@import "session.sla"
+@import "../../compiler/src/compiler.sla"
+@import "../../ls/src/ls.sla"
+
+struct ProjectSnapshot {
+    snapshot_id: int,
+    project_count: int,
+    config_file_path: ptr,
+    config_file_path_len: int,
+    active_file: ptr,
+    active_file_len: int,
+    has_program: bool,
+    program: Program,
+}
+
+fn project_program_state_from_session(session: SessionState, options: CompilerOptions) -> ProgramState {
+    return program_state_from_counts(session.open_file_count, session.total_errors, options);
+}
+
+fn project_program_new_from_session(session: SessionState, opts: ProgramOptions) -> Program {
+    let state = project_program_state_from_session(session, opts.options);
+    return program_new(opts, state);
+}
+
+fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, config_file_path_len: int, active_file: ptr, active_file_len: int, program: Program) -> ProjectSnapshot {
+    return ProjectSnapshot {
+        snapshot_id: session.snapshot_id,
+        project_count: session.project_count,
+        config_file_path: config_file_path,
+        config_file_path_len: config_file_path_len,
+        active_file: active_file,
+        active_file_len: active_file_len,
+        has_program: true,
+        program: program,
+    };
+}
+
+fn project_snapshot_from_single_file(session: SessionState, config_file_path: ptr, config_file_path_len: int, opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> ProjectSnapshot {
+    let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
+    return project_snapshot_from_program(session, config_file_path, config_file_path_len, file_name, file_name_len, program);
+}
+
+fn project_snapshot_get_program(snapshot: ProjectSnapshot) -> Program {
+    return snapshot.program;
+}
+
+fn project_snapshot_get_language_service(snapshot: ProjectSnapshot) -> LanguageService {
+    return language_service_new(snapshot.config_file_path, snapshot.config_file_path_len, snapshot.program, snapshot.active_file, snapshot.active_file_len);
+}
+

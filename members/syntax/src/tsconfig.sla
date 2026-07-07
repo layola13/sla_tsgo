@@ -56,6 +56,11 @@ struct TsCompilerOptions {
     paths_count: int,
 }
 
+struct TsconfigPathSlice {
+    ptr: ptr,
+    len: int,
+}
+
 fn default_ts_compiler_options() -> TsCompilerOptions {
     return TsCompilerOptions {
         present: false,
@@ -118,70 +123,74 @@ fn tsconfig_ok(options_tag: int, file_count: int, ref_count: int) -> TsconfigRes
     };
 }
 
-// Length-aware string compare: `s` is a Slice (ptr+len) built from JSON data,
-// `lit` is a string literal (also a Slice). str_eq compares bytes, not C-strings.
-fn slice_eq(s: ptr, lit: ptr) -> bool {
-    return str_eq(s, lit);
+fn ts_slice_eq(s: ptr, s_len: int, lit: ptr, lit_len: int) -> bool {
+    if s_len != lit_len { return false; };
+    let i = 0;
+    while i < s_len {
+        if SLA_BYTE_AT(s, i) != SLA_BYTE_AT(lit, i) { return false; };
+        i = i + 1;
+    }
+    return true;
 }
 
 // Map a "target" string slice to a core.ScriptTarget ordinal.
-fn ts_target_from_slice(s: ptr) -> int {
-    if slice_eq(s, "es5") { return 1; };
-    if slice_eq(s, "es6") { return 2; };
-    if slice_eq(s, "es2015") { return 2; };
-    if slice_eq(s, "es2016") { return 3; };
-    if slice_eq(s, "es2017") { return 4; };
-    if slice_eq(s, "es2018") { return 5; };
-    if slice_eq(s, "es2019") { return 6; };
-    if slice_eq(s, "es2020") { return 7; };
-    if slice_eq(s, "es2021") { return 8; };
-    if slice_eq(s, "es2022") { return 9; };
-    if slice_eq(s, "es2023") { return 10; };
-    if slice_eq(s, "es2024") { return 11; };
-    if slice_eq(s, "es2025") { return 12; };
-    if slice_eq(s, "esnext") { return 99; };
+fn ts_target_from_slice(s: ptr, s_len: int) -> int {
+    if ts_slice_eq(s, s_len, STR_PTR("es5"), STR_LEN("es5")) { return 1; };
+    if ts_slice_eq(s, s_len, STR_PTR("es6"), STR_LEN("es6")) { return 2; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2015"), STR_LEN("es2015")) { return 2; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2016"), STR_LEN("es2016")) { return 3; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2017"), STR_LEN("es2017")) { return 4; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2018"), STR_LEN("es2018")) { return 5; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2019"), STR_LEN("es2019")) { return 6; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2020"), STR_LEN("es2020")) { return 7; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2021"), STR_LEN("es2021")) { return 8; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2022"), STR_LEN("es2022")) { return 9; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2023"), STR_LEN("es2023")) { return 10; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2024"), STR_LEN("es2024")) { return 11; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2025"), STR_LEN("es2025")) { return 12; };
+    if ts_slice_eq(s, s_len, STR_PTR("esnext"), STR_LEN("esnext")) { return 99; };
     return -1;
 }
 
 // Map a "module" string slice to a core.ModuleKind ordinal.
-fn ts_module_from_slice(s: ptr) -> int {
-    if slice_eq(s, "none") { return 0; };
-    if slice_eq(s, "commonjs") { return 1; };
-    if slice_eq(s, "amd") { return 2; };
-    if slice_eq(s, "umd") { return 3; };
-    if slice_eq(s, "system") { return 4; };
-    if slice_eq(s, "es6") { return 5; };
-    if slice_eq(s, "es2015") { return 5; };
-    if slice_eq(s, "es2020") { return 6; };
-    if slice_eq(s, "es2022") { return 7; };
-    if slice_eq(s, "esnext") { return 99; };
-    if slice_eq(s, "node16") { return 100; };
-    if slice_eq(s, "node18") { return 101; };
-    if slice_eq(s, "node20") { return 102; };
-    if slice_eq(s, "nodenext") { return 199; };
-    if slice_eq(s, "preserve") { return 200; };
+fn ts_module_from_slice(s: ptr, s_len: int) -> int {
+    if ts_slice_eq(s, s_len, STR_PTR("none"), STR_LEN("none")) { return 0; };
+    if ts_slice_eq(s, s_len, STR_PTR("commonjs"), STR_LEN("commonjs")) { return 1; };
+    if ts_slice_eq(s, s_len, STR_PTR("amd"), STR_LEN("amd")) { return 2; };
+    if ts_slice_eq(s, s_len, STR_PTR("umd"), STR_LEN("umd")) { return 3; };
+    if ts_slice_eq(s, s_len, STR_PTR("system"), STR_LEN("system")) { return 4; };
+    if ts_slice_eq(s, s_len, STR_PTR("es6"), STR_LEN("es6")) { return 5; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2015"), STR_LEN("es2015")) { return 5; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2020"), STR_LEN("es2020")) { return 6; };
+    if ts_slice_eq(s, s_len, STR_PTR("es2022"), STR_LEN("es2022")) { return 7; };
+    if ts_slice_eq(s, s_len, STR_PTR("esnext"), STR_LEN("esnext")) { return 99; };
+    if ts_slice_eq(s, s_len, STR_PTR("node16"), STR_LEN("node16")) { return 100; };
+    if ts_slice_eq(s, s_len, STR_PTR("node18"), STR_LEN("node18")) { return 101; };
+    if ts_slice_eq(s, s_len, STR_PTR("node20"), STR_LEN("node20")) { return 102; };
+    if ts_slice_eq(s, s_len, STR_PTR("nodenext"), STR_LEN("nodenext")) { return 199; };
+    if ts_slice_eq(s, s_len, STR_PTR("preserve"), STR_LEN("preserve")) { return 200; };
     return -1;
 }
 
 // Map a "moduleResolution" string slice to a core.ModuleResolutionKind ordinal.
-fn ts_module_resolution_from_slice(s: ptr) -> int {
-    if slice_eq(s, "classic") { return 1; };
-    if slice_eq(s, "node") { return 2; };
-    if slice_eq(s, "node10") { return 2; };
-    if slice_eq(s, "node16") { return 3; };
-    if slice_eq(s, "nodenext") { return 99; };
-    if slice_eq(s, "bundler") { return 100; };
+fn ts_module_resolution_from_slice(s: ptr, s_len: int) -> int {
+    if ts_slice_eq(s, s_len, STR_PTR("classic"), STR_LEN("classic")) { return 1; };
+    if ts_slice_eq(s, s_len, STR_PTR("node"), STR_LEN("node")) { return 2; };
+    if ts_slice_eq(s, s_len, STR_PTR("node10"), STR_LEN("node10")) { return 2; };
+    if ts_slice_eq(s, s_len, STR_PTR("node16"), STR_LEN("node16")) { return 3; };
+    if ts_slice_eq(s, s_len, STR_PTR("nodenext"), STR_LEN("nodenext")) { return 99; };
+    if ts_slice_eq(s, s_len, STR_PTR("bundler"), STR_LEN("bundler")) { return 100; };
     return -1;
 }
 
 // Map a "jsx" string slice to a core.JsxEmit ordinal.
-fn ts_jsx_from_slice(s: ptr) -> int {
-    if slice_eq(s, "none") { return 0; };
-    if slice_eq(s, "preserve") { return 1; };
-    if slice_eq(s, "react-native") { return 2; };
-    if slice_eq(s, "react") { return 3; };
-    if slice_eq(s, "react-jsx") { return 4; };
-    if slice_eq(s, "react-jsxdev") { return 5; };
+fn ts_jsx_from_slice(s: ptr, s_len: int) -> int {
+    if ts_slice_eq(s, s_len, STR_PTR("none"), STR_LEN("none")) { return 0; };
+    if ts_slice_eq(s, s_len, STR_PTR("preserve"), STR_LEN("preserve")) { return 1; };
+    if ts_slice_eq(s, s_len, STR_PTR("react-native"), STR_LEN("react-native")) { return 2; };
+    if ts_slice_eq(s, s_len, STR_PTR("react"), STR_LEN("react")) { return 3; };
+    if ts_slice_eq(s, s_len, STR_PTR("react-jsx"), STR_LEN("react-jsx")) { return 4; };
+    if ts_slice_eq(s, s_len, STR_PTR("react-jsxdev"), STR_LEN("react-jsxdev")) { return 5; };
     return -1;
 }
 
@@ -195,11 +204,10 @@ fn ts_enum_option(co: ptr, key: ptr, key_len: int, kind_tag: int) -> int {
     };
     let sptr = SLA_JSON_STRING_PTR(node);
     let slen = SLA_JSON_STRING_LEN(node);
-    let s = STRING_FROM_PARTS(sptr, slen);
-    if kind_tag == 1 { return ts_target_from_slice(s); };
-    if kind_tag == 2 { return ts_module_from_slice(s); };
-    if kind_tag == 3 { return ts_module_resolution_from_slice(s); };
-    if kind_tag == 4 { return ts_jsx_from_slice(s); };
+    if kind_tag == 1 { return ts_target_from_slice(sptr, slen); };
+    if kind_tag == 2 { return ts_module_from_slice(sptr, slen); };
+    if kind_tag == 3 { return ts_module_resolution_from_slice(sptr, slen); };
+    if kind_tag == 4 { return ts_jsx_from_slice(sptr, slen); };
     return -1;
 }
 
@@ -366,6 +374,22 @@ fn ts_dir_prefix_len(path: ptr, path_len: int) -> int {
     return 0;
 }
 
+fn ts_buf_append(dst: ptr, off: int, src: ptr, n: int) -> int {
+    let i = 0;
+    while i < n {
+        SLA_BYTE_PUT(dst, off + i, SLA_BYTE_AT(src, i));
+        i = i + 1;
+    }
+    return off + n;
+}
+
+fn ts_buf_clone(src: ptr, n: int) -> TsconfigPathSlice {
+    let out = SLA_BUF_ALLOC(n);
+    let off = 0;
+    off = ts_buf_append(out, off, src, n);
+    return TsconfigPathSlice { ptr: out, len: n };
+}
+
 // Parse a tsconfig.json from an in-memory text buffer.
 // Returns a fully-populated TsconfigResult (found is always true here since
 // the caller supplied the text; parse_ok reflects whether the JSON was a valid
@@ -412,8 +436,8 @@ fn parse_tsconfig_from_text(data: ptr, data_len: int) -> TsconfigResult {
 // Parse a tsconfig.json file from disk.
 // Returns TsconfigResult with found/parse_ok/counts/options populated.
 // Honors a top-level `"extends": "./base.json"` string: the base config is
-// resolved relative to this file's directory, parsed recursively, and its
-// compilerOptions are merged under this file's (child wins). Include/exclude/
+// resolved relative to this file's directory and its compilerOptions are merged
+// under this file's (child wins). Include/exclude/
 // files counts and reference counts remain those of the child (this file).
 fn parse_tsconfig_from_path(path: ptr, path_len: int) -> TsconfigResult {
     let exists = SLA_FS_EXISTS(path, path_len);
@@ -448,22 +472,20 @@ fn parse_tsconfig_from_path(path: ptr, path_len: int) -> TsconfigResult {
     let eff_len = ext_len - estart;
     let dir_len = ts_dir_prefix_len(path, path_len);
     let total = dir_len + eff_len;
-    let base_buf = SLA_BUF_ALLOC(total);
+    let base_buf = SLA_BUF_ALLOC(total + 1);
     let w = 0;
-    let di = 0;
-    while di < dir_len {
-        SLA_BYTE_PUT(base_buf, w, SLA_BYTE_AT(path, di));
-        w = w + 1;
-        di = di + 1;
-    }
-    let bi = 0;
-    while bi < eff_len {
-        SLA_BYTE_PUT(base_buf, w, SLA_BYTE_AT(ext_ptr, estart + bi));
-        w = w + 1;
-        bi = bi + 1;
-    }
+    w = ts_buf_append(base_buf, w, path, dir_len);
+    w = ts_buf_append(base_buf, w, SLA_PTR_ADD(ext_ptr, estart), eff_len);
+    SLA_BYTE_PUT(base_buf, total, 0);
+    let base_probe = ts_buf_clone(base_buf, total + 1);
 
-    let base = parse_tsconfig_from_path(base_buf, total);
+    let base_exists = SLA_FS_EXISTS(base_probe.ptr, total);
+    if base_exists != 1 { return child; };
+    let base_buf_handle = SLA_FS_READ_TO_STRING(base_probe.ptr, total, 65536);
+    let base_data = SLA_FS_BUFFER_DATA(base_buf_handle);
+    let base_data_len = SLA_FS_BUFFER_LEN(base_buf_handle);
+    if base_data_len == 0 { return child; };
+    let base = parse_tsconfig_from_text(base_data, base_data_len);
     if base.parse_ok != true { return child; };
 
     let merged = merge_ts_compiler_options(base.options, child.options);

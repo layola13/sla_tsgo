@@ -340,43 +340,10 @@
     if fs.emit_output_paths < 4 { panic(59); };
 }
 
-@test "program from session"() {
-    let session = empty_session();
-    let prog = program_from_session(session);
-    if prog.file_count != 0 { panic(60); };
-    if prog.has_errors != false { panic(61); };
-}
-
-@test "program retained wrapper from session"() {
-    let text = "let retained = 1;";
-    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
-    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), session.open_file_count, default_compiler_options());
-    let program = program_new_from_session(session, opts);
-    if program.opts.current_directory_len != STR_LEN("/repo") { panic(63); };
-    if program.source_file_count != 1 { panic(64); };
-    if program.has_checker_pool != true { panic(65); };
-    if program.has_module_resolver != true { panic(66); };
-    let state = program_state_view(program);
-    if state.file_count != 1 { panic(62); };
-}
-
 @test "program compile"() {
     let prog = program_state_new();
     let compiled = program_compile(prog);
     if compiled.current_phase != PHASE_DONE { panic(70); };
-}
-
-@test "program from session with errors"() {
-    let session = empty_session();
-    let prog = program_from_session(session);
-    if prog.total_errors < 0 { panic(71); };
-}
-
-@test "program from session propagates parse errors"() {
-    let session = SessionState { snapshot_id: 0, project_count: 0, open_file_count: 0, overlay_count: 0, tsconfig_found: false, tsconfig_parse_ok: false, tsconfig_file_count: 0, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 2 };
-    let prog = program_from_session(session);
-    if prog.total_errors <= 0 { panic(72); };
-    if prog.has_errors != true { panic(73); };
 }
 
 @test "program is success"() {

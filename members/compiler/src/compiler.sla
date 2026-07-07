@@ -9,7 +9,6 @@
 @import "../../tsoptions/src/options.sla"
 @import "../../module/src/resolver.sla"
 @import "../../packagejson/src/packagejson.sla"
-@import "../../project/src/session.sla"
 @import "../../syntax/src/tsconfig.sla"
 @import "../../tspath/src/path.sla"
 @import "../../platform/src/ptr_helpers.sa"
@@ -475,6 +474,21 @@ fn program_new(opts: ProgramOptions, state: ProgramState) -> Program {
     };
 }
 
+fn program_state_from_counts(file_count: int, total_errors: int, options: CompilerOptions) -> ProgramState {
+    let diag = diagnostic_from_parse_error(total_errors);
+    return ProgramState {
+        file_count: file_count,
+        current_phase: PHASE_PARSE,
+        total_symbols: 0,
+        total_flow_nodes: 0,
+        total_types: 0,
+        total_errors: diag.error_count,
+        total_warnings: diag.warning_count,
+        options: options,
+        has_errors: diagnostic_collection_has_errors(diag),
+    };
+}
+
 fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> Program {
     let parse = parse_tokens(text, text_len);
     let imports = parse_import_specifiers(text, text_len);
@@ -524,11 +538,6 @@ fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_
     };
     let first_resolved = program_resolve_import_scan_for_file(program, first_file_name, first_file_name_len, first_imports);
     return program_resolve_import_scan_for_file(first_resolved, second_file_name, second_file_name_len, second_imports);
-}
-
-fn program_new_from_session(session: SessionState, opts: ProgramOptions) -> Program {
-    let state = program_from_session(session);
-    return program_new(opts, state);
 }
 
 fn program_state_view(program: Program) -> ProgramState {
@@ -907,22 +916,6 @@ fn compile_file_full_with_options(text: ptr, text_len: int, options: CompilerOpt
     let fs3 = compile_check_file(fs2, parse, bind);
     let fs4 = compile_emit_file_with_options(fs3, options);
     return fs4;
-}
-
-// Build a program state from a session
-fn program_from_session(session: SessionState) -> ProgramState {
-    let diag = diagnostic_from_parse_error(session.total_errors);
-    return ProgramState {
-        file_count: session.open_file_count,
-        current_phase: PHASE_PARSE,
-        total_symbols: 0,
-        total_flow_nodes: 0,
-        total_types: 0,
-        total_errors: diag.error_count,
-        total_warnings: diag.warning_count,
-        options: default_compiler_options(),
-        has_errors: diagnostic_collection_has_errors(diag),
-    };
 }
 
 // Run full compilation pipeline on a program
