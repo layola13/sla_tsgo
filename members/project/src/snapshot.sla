@@ -208,6 +208,13 @@ struct ProjectSession {
     seen_configured_project_info: bool,
     seen_inferred_project_info: bool,
     last_project_info_telemetry: ProjectInfoTelemetrySummary,
+    background_task_count: int,
+    last_background_snapshot_id: int,
+    watch_update_count: int,
+    program_diagnostics_publish_count: int,
+    warm_auto_import_cache_request_count: int,
+    last_warm_auto_import_file: ptr,
+    last_warm_auto_import_file_len: int,
 }
 
 fn project_empty_program() -> Program {
@@ -917,6 +924,13 @@ fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot)
         seen_configured_project_info: false,
         seen_inferred_project_info: false,
         last_project_info_telemetry: project_info_telemetry_empty(),
+        background_task_count: 0,
+        last_background_snapshot_id: 0,
+        watch_update_count: 0,
+        program_diagnostics_publish_count: 0,
+        warm_auto_import_cache_request_count: 0,
+        last_warm_auto_import_file: "",
+        last_warm_auto_import_file_len: 0,
     };
 }
 
@@ -967,18 +981,96 @@ fn project_session_with_current_snapshot(session: ProjectSession, snapshot: Proj
         seen_configured_project_info: session.seen_configured_project_info,
         seen_inferred_project_info: session.seen_inferred_project_info,
         last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
     };
 }
 
+fn project_session_with_background_work_state(session: ProjectSession, background_count: int, snapshot_id: int, watch_count: int, diagnostics_count: int, warm_count: int, warm_file: ptr, warm_file_len: int) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: session.pending_file_change_count,
+        pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: background_count,
+        last_background_snapshot_id: snapshot_id,
+        watch_update_count: watch_count,
+        program_diagnostics_publish_count: diagnostics_count,
+        warm_auto_import_cache_request_count: warm_count,
+        last_warm_auto_import_file: warm_file,
+        last_warm_auto_import_file_len: warm_file_len,
+    };
+}
+
+fn project_snapshot_change_should_warm_auto_import_cache(change: ProjectSnapshotChange) -> bool {
+    if change.reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { return false; };
+    return change.has_active_file;
+}
+
+fn project_session_enqueue_update_snapshot_background_work(session: ProjectSession, snapshot_id: int, change: ProjectSnapshotChange) -> ProjectSession {
+    let next = session;
+    let warm_count = next.warm_auto_import_cache_request_count;
+    let warm_file = next.last_warm_auto_import_file;
+    let warm_file_len = next.last_warm_auto_import_file_len;
+    if project_snapshot_change_should_warm_auto_import_cache(change) {
+        warm_count = warm_count + 1;
+        warm_file = change.active_file;
+        warm_file_len = change.active_file_len;
+    };
+    let background_count = next.background_task_count + 1;
+    let watch_count = next.watch_update_count + 1;
+    let diagnostics_count = next.program_diagnostics_publish_count + 1;
+    return project_session_with_background_work_state(next, background_count, snapshot_id, watch_count, diagnostics_count, warm_count, warm_file, warm_file_len);
+}
+
+fn project_session_wait_for_background_tasks(session: ProjectSession) -> ProjectSession {
+    let without_idle = project_session_cancel_idle_cache_clean(session);
+    let snapshot_id = without_idle.last_background_snapshot_id;
+    let watch_count = without_idle.watch_update_count;
+    let diagnostics_count = without_idle.program_diagnostics_publish_count;
+    let warm_count = without_idle.warm_auto_import_cache_request_count;
+    let warm_file = without_idle.last_warm_auto_import_file;
+    let warm_file_len = without_idle.last_warm_auto_import_file_len;
+    return project_session_with_background_work_state(without_idle, 0, snapshot_id, watch_count, diagnostics_count, warm_count, warm_file, warm_file_len);
+}
+
 fn project_session_update_snapshot_result(session: ProjectSession, change: ProjectSnapshotChange, caller_ref: bool) -> ProjectSessionUpdateSnapshotResult {
+    let updated = project_session_update_snapshot_session(session, change);
+    let result_snapshot = updated.current_snapshot;
+    return ProjectSessionUpdateSnapshotResult { session: updated, snapshot: result_snapshot, caller_ref: caller_ref };
+}
+
+fn project_session_update_snapshot_session(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
     let next = project_snapshot_clone(session.current_snapshot, change);
+    let snapshot_id = next.snapshot_id;
     let updated = project_session_with_current_snapshot(session, next);
-    return ProjectSessionUpdateSnapshotResult { session: updated, snapshot: next, caller_ref: caller_ref };
+    let with_background = project_session_enqueue_update_snapshot_background_work(updated, snapshot_id, change);
+    return with_background;
 }
 
 fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
-    let result = project_session_update_snapshot_result(session, change, false);
-    return result.session;
+    return project_session_update_snapshot_session(session, change);
 }
 
 fn project_session_update_snapshot_ref(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSessionUpdateSnapshotResult {
@@ -1033,6 +1125,45 @@ fn project_session_with_pending(session: ProjectSession, summary: ProjectFileCha
         seen_configured_project_info: session.seen_configured_project_info,
         seen_inferred_project_info: session.seen_inferred_project_info,
         last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
+    };
+}
+
+fn project_session_with_pending_count(session: ProjectSession, pending_count: int) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: pending_count,
+        pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
     };
 }
 
@@ -1058,6 +1189,13 @@ fn project_session_with_scheduler_state(session: ProjectSession, has_snapshot_up
         seen_configured_project_info: session.seen_configured_project_info,
         seen_inferred_project_info: session.seen_inferred_project_info,
         last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
     };
 }
 
@@ -1083,6 +1221,13 @@ fn project_session_with_idle_cache_clean_state(session: ProjectSession, schedule
         seen_configured_project_info: session.seen_configured_project_info,
         seen_inferred_project_info: session.seen_inferred_project_info,
         last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
     };
 }
 
@@ -1108,6 +1253,13 @@ fn project_session_with_performance_telemetry_state(session: ProjectSession, ena
         seen_configured_project_info: session.seen_configured_project_info,
         seen_inferred_project_info: session.seen_inferred_project_info,
         last_project_info_telemetry: session.last_project_info_telemetry,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
     };
 }
 
@@ -1133,6 +1285,13 @@ fn project_session_with_project_info_telemetry_state(session: ProjectSession, se
         seen_configured_project_info: seen_configured,
         seen_inferred_project_info: seen_inferred,
         last_project_info_telemetry: summary,
+        background_task_count: session.background_task_count,
+        last_background_snapshot_id: session.last_background_snapshot_id,
+        watch_update_count: session.watch_update_count,
+        program_diagnostics_publish_count: session.program_diagnostics_publish_count,
+        warm_auto_import_cache_request_count: session.warm_auto_import_cache_request_count,
+        last_warm_auto_import_file: session.last_warm_auto_import_file,
+        last_warm_auto_import_file_len: session.last_warm_auto_import_file_len,
     };
 }
 
@@ -1279,7 +1438,8 @@ fn project_session_did_change_file(session: ProjectSession, uri: ptr, uri_len: i
 
 fn project_session_did_save_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
     let scheduled_idle = project_session_schedule_idle_cache_clean(session);
-    return project_session_with_pending(scheduled_idle, scheduled_idle.pending_file_changes, scheduled_idle.pending_file_change_count + 1);
+    let pending_count = scheduled_idle.pending_file_change_count + 1;
+    return project_session_with_pending_count(scheduled_idle, pending_count);
 }
 
 fn project_session_did_change_watched_file(session: ProjectSession, uri: ptr, uri_len: int, kind: int) -> ProjectSession {

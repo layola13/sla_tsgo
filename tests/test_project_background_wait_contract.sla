@@ -1,0 +1,17 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project session wait for background tasks drains queue and cancels idle clean"() {
+    let state = SessionState { snapshot_id: 1, project_count: 1, open_file_count: 1, overlay_count: 0, tsconfig_found: true, tsconfig_parse_ok: true, tsconfig_file_count: 1, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    let session_state = SessionState { snapshot_id: 1, project_count: 1, open_file_count: 1, overlay_count: 0, tsconfig_found: true, tsconfig_parse_ok: true, tsconfig_file_count: 1, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    let program = project_empty_program();
+    let snapshot = project_snapshot_from_program(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(session_state, snapshot);
+    let saved = project_session_did_save_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let updated = project_session_update_snapshot(saved, project_snapshot_change(PROJECT_UPDATE_REASON_PROJECT_DIRTY));
+    let waited = project_session_wait_for_background_tasks(updated);
+    if waited.idle_cache_clean_scheduled != false { panic(515); };
+    if waited.background_task_count != 0 { panic(516); };
+    if waited.watch_update_count != 1 { panic(517); };
+    if waited.program_diagnostics_publish_count != 1 { panic(518); };
+}

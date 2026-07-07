@@ -1,0 +1,15 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project session update snapshot enqueues background work"() {
+    let state = SessionState { snapshot_id: 1, project_count: 1, open_file_count: 1, overlay_count: 0, tsconfig_found: true, tsconfig_parse_ok: true, tsconfig_file_count: 1, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    let session_state = SessionState { snapshot_id: 1, project_count: 1, open_file_count: 1, overlay_count: 0, tsconfig_found: true, tsconfig_parse_ok: true, tsconfig_file_count: 1, tsconfig_ref_count: 0, total_nodes: 0, total_statements: 0, total_declarations: 0, total_errors: 0 };
+    let program = project_empty_program();
+    let snapshot = project_snapshot_from_program(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(session_state, snapshot);
+    let updated = project_session_update_snapshot(session, project_snapshot_change(PROJECT_UPDATE_REASON_DID_CLOSE_FILE));
+    if updated.background_task_count != 1 { panic(505); };
+    if updated.last_background_snapshot_id != updated.current_snapshot.snapshot_id { panic(506); };
+    if updated.watch_update_count != 1 { panic(507); };
+    if updated.program_diagnostics_publish_count != 1 { panic(508); };
+}

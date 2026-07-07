@@ -737,10 +737,11 @@
     let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
     let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
     let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let snapshot_id = snapshot.snapshot_id;
     let session = project_session_from_snapshot(state, snapshot);
     let saved = project_session_did_save_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
     if saved.pending_file_change_count != 1 { panic(510); };
-    if saved.current_snapshot.snapshot_id != snapshot.snapshot_id { panic(511); };
+    if saved.current_snapshot.snapshot_id != snapshot_id { panic(511); };
     if saved.idle_cache_clean_scheduled != true { panic(512); };
     let prepared = project_session_prepare_language_service(saved, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
     if prepared.pending_file_change_count != 0 { panic(513); };
