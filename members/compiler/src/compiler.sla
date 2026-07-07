@@ -202,6 +202,17 @@ struct ProgramGlobalDiagnosticsTakeResult {
     diagnostic_count: int,
 }
 
+struct CompileEmitTextResult {
+    phase: int,
+    status: int,
+    emit_files: int,
+    diagnostics_count: int,
+    file_name: ptr,
+    file_name_len: int,
+    text: ptr,
+    text_len: int,
+}
+
 // Go-aligned shell for internal/compiler.ProgramOptions. Pointer fields retain
 // the source strings so later slices can replace the current count-only state
 // with real host/config/module-resolution plumbing.
@@ -1417,6 +1428,26 @@ fn compile_file_full_with_options(text: ptr, text_len: int, options: CompilerOpt
     let fs3 = compile_check_file(fs2, parse, bind);
     let fs4 = compile_emit_file_with_options(fs3, options);
     return fs4;
+}
+
+fn compile_ts_to_js_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileEmitTextResult {
+    let fs1 = compile_parse_file(text, text_len);
+    let parse = parse_tokens(text, text_len);
+    let bind = bind_source(parse, fs1.diag_errors == 0);
+    let fs2 = compile_bind_file(fs1, parse);
+    let fs3 = compile_check_file(fs2, parse, bind);
+    let emitted = emit_source_text(file_name, file_name_len, text, text_len, EMIT_JS);
+    let status = STATUS_OK;
+    if emitted.success != true { status = STATUS_EMIT_ERROR; };
+    let files_written = emitted.files_written;
+    let emitted_diagnostics = emitted.diagnostics_count;
+    let fs_diagnostics = fs3.diag_errors;
+    let diag_count = fs_diagnostics + emitted_diagnostics;
+    let out_file = emitted.file_name;
+    let out_file_len = emitted.file_name_len;
+    let out_text = emitted.text;
+    let out_text_len = emitted.text_len;
+    return CompileEmitTextResult { phase: PHASE_DONE, status: status, emit_files: files_written, diagnostics_count: diag_count, file_name: out_file, file_name_len: out_file_len, text: out_text, text_len: out_text_len };
 }
 
 // Run full compilation pipeline on a program

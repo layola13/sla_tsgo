@@ -1,0 +1,21 @@
+@import "../members/emitter/src/emitter.sla"
+
+fn js_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+    if actual_len != want_len { panic(code); };
+    let i = 0;
+    while i < actual_len {
+        let a = SLA_BYTE_AT(actual, i);
+        let b = SLA_BYTE_AT(want, i);
+        if a != b { panic(code); };
+        i = i + 1;
+    }
+}
+
+@test "emit js text erases simple type annotation"() {
+    let src = "let x: number = 42;";
+    let want = "let x = 42;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 10);
+}
