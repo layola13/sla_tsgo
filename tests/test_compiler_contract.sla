@@ -137,6 +137,49 @@
     if lookup.found != true { panic(176); };
 }
 
+@test "program retains mode aware resolved modules"() {
+    let text = "import x from 'pkg';";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR(text), STR_LEN(text));
+    let program = program_with_resolved_module(base, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("pkg"), STR_LEN("pkg"), 4, STR_PTR("/repo/node_modules/pkg/index.d.ts"), STR_LEN("/repo/node_modules/pkg/index.d.ts"), 5, true);
+    if program_resolution_entry_capacity() != 2 { panic(177); };
+    if program_resolved_module_count(program) != 1 { panic(178); };
+    let hit = program_get_resolved_module(program, STR_PTR("src/dir/../a.ts"), STR_LEN("src/dir/../a.ts"), STR_PTR("pkg"), STR_LEN("pkg"), 4);
+    if hit.found != true { panic(179); };
+    if hit.entry.resolved_path_len != STR_LEN("/repo/node_modules/pkg/index.d.ts") { panic(180); };
+    let mode_miss = program_get_resolved_module(program, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("pkg"), STR_LEN("pkg"), 1);
+    if mode_miss.found != false { panic(181); };
+    let name_miss = program_get_resolved_module(program, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("Pkg"), STR_LEN("Pkg"), 4);
+    if name_miss.found != false { panic(182); };
+}
+
+@test "program retains type reference resolutions"() {
+    let text = "/// <reference types=\"node\" />";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR(text), STR_LEN(text));
+    let program = program_with_type_resolution(base, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("node"), STR_LEN("node"), 4, STR_PTR("/repo/node_modules/@types/node/index.d.ts"), STR_LEN("/repo/node_modules/@types/node/index.d.ts"));
+    if program_type_resolution_count(program) != 1 { panic(183); };
+    let hit = program_get_type_resolution(program, STR_PTR("src/a.ts"), STR_LEN("src/a.ts"), STR_PTR("node"), STR_LEN("node"), 4);
+    if hit.found != true { panic(184); };
+    if hit.entry.resolved_path_len != STR_LEN("/repo/node_modules/@types/node/index.d.ts") { panic(185); };
+    if program_has_type_resolution(program, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("node"), STR_LEN("node"), 1) != false { panic(186); };
+}
+
+@test "program retains package json cache entries"() {
+    let text = "import x from 'pkg';";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR(text), STR_LEN(text));
+    let program = program_with_package_json_cache(base, STR_PTR("/repo/node_modules/pkg/package.json"), STR_LEN("/repo/node_modules/pkg/package.json"), STR_PTR("/repo/node_modules/pkg"), STR_LEN("/repo/node_modules/pkg"), 2, true, false, true);
+    if program_package_json_cache_entry_capacity() != 2 { panic(187); };
+    if program.has_package_json_cache != true { panic(188); };
+    if program_package_json_cache_entry_count(program) != 1 { panic(189); };
+    let hit = program_get_package_json_cache_entry(program, STR_PTR("node_modules/pkg/package.json"), STR_LEN("node_modules/pkg/package.json"));
+    if hit.found != true { panic(190); };
+    if hit.entry.package_directory_len != STR_LEN("/repo/node_modules/pkg") { panic(191); };
+    if hit.entry.has_exports != true { panic(192); };
+    if program_has_package_json_cache_entry(program, STR_PTR("/repo/node_modules/other/package.json"), STR_LEN("/repo/node_modules/other/package.json")) != false { panic(193); };
+}
+
 @test "file state defaults"() {
     let fs = file_state_new(3);
     if fs.status != STATUS_OK { panic(13); };

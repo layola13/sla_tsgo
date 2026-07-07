@@ -27,6 +27,8 @@ const STATUS_CHECK_ERROR: int = 3;
 const STATUS_EMIT_ERROR: int = 4;
 
 const PROGRAM_SOURCE_FILE_CAPACITY: int = 2;
+const PROGRAM_RESOLUTION_ENTRY_CAPACITY: int = 2;
+const PROGRAM_PACKAGE_JSON_CACHE_ENTRY_CAPACITY: int = 2;
 
 struct FileState {
     file_index: int,
@@ -78,6 +80,81 @@ struct ProgramSourceFileLookup {
     file: ProgramSourceFile,
 }
 
+struct ProgramResolverState {
+    has_resolver: bool,
+    resolved_module_count: int,
+    type_resolution_count: int,
+    package_json_cache_entry_count: int,
+    package_json_cache_hit_count: int,
+}
+
+struct ProgramResolvedModuleEntry {
+    containing_file_path: ptr,
+    containing_file_path_len: int,
+    module_name: ptr,
+    module_name_len: int,
+    resolution_mode: int,
+    resolved_path: ptr,
+    resolved_path_len: int,
+    extension: int,
+    is_external: bool,
+    is_resolved: bool,
+}
+
+struct ProgramResolvedModuleLookup {
+    found: bool,
+    entry: ProgramResolvedModuleEntry,
+}
+
+struct ProgramTypeResolutionEntry {
+    containing_file_path: ptr,
+    containing_file_path_len: int,
+    type_name: ptr,
+    type_name_len: int,
+    resolution_mode: int,
+    resolved_path: ptr,
+    resolved_path_len: int,
+    is_resolved: bool,
+}
+
+struct ProgramTypeResolutionLookup {
+    found: bool,
+    entry: ProgramTypeResolutionEntry,
+}
+
+struct ProgramPackageJsonCacheEntry {
+    package_json_path: ptr,
+    package_json_path_len: int,
+    package_directory: ptr,
+    package_directory_len: int,
+    package_type: int,
+    has_exports: bool,
+    has_imports: bool,
+    has_types: bool,
+    exists: bool,
+}
+
+struct ProgramPackageJsonCacheLookup {
+    found: bool,
+    entry: ProgramPackageJsonCacheEntry,
+}
+
+struct ProgramProcessedFilesRetained {
+    resolver: ProgramResolverState,
+    has_primary_resolved_module: bool,
+    primary_resolved_module: ProgramResolvedModuleEntry,
+    has_secondary_resolved_module: bool,
+    secondary_resolved_module: ProgramResolvedModuleEntry,
+    has_primary_type_resolution: bool,
+    primary_type_resolution: ProgramTypeResolutionEntry,
+    has_secondary_type_resolution: bool,
+    secondary_type_resolution: ProgramTypeResolutionEntry,
+    has_primary_package_json_cache_entry: bool,
+    primary_package_json_cache_entry: ProgramPackageJsonCacheEntry,
+    has_secondary_package_json_cache_entry: bool,
+    secondary_package_json_cache_entry: ProgramPackageJsonCacheEntry,
+}
+
 // Go-aligned shell for internal/compiler.ProgramOptions. Pointer fields retain
 // the source strings so later slices can replace the current count-only state
 // with real host/config/module-resolution plumbing.
@@ -112,6 +189,7 @@ struct Program {
     primary_source_file: ProgramSourceFile,
     has_secondary_source_file: bool,
     secondary_source_file: ProgramSourceFile,
+    processed_files: ProgramProcessedFilesRetained,
 }
 
 fn program_empty_source_file() -> ProgramSourceFile {
@@ -128,6 +206,76 @@ fn program_source_file_lookup_missing() -> ProgramSourceFileLookup {
 
 fn program_source_file_lookup_found(file: ProgramSourceFile) -> ProgramSourceFileLookup {
     return ProgramSourceFileLookup { found: true, file: file };
+}
+
+fn program_resolver_state_empty() -> ProgramResolverState {
+    return ProgramResolverState { has_resolver: true, resolved_module_count: 0, type_resolution_count: 0, package_json_cache_entry_count: 0, package_json_cache_hit_count: 0 };
+}
+
+fn program_empty_resolved_module_entry() -> ProgramResolvedModuleEntry {
+    return ProgramResolvedModuleEntry { containing_file_path: "", containing_file_path_len: 0, module_name: "", module_name_len: 0, resolution_mode: 0, resolved_path: "", resolved_path_len: 0, extension: 0, is_external: false, is_resolved: false };
+}
+
+fn program_resolved_module_entry(containing_file_path: ptr, containing_file_path_len: int, module_name: ptr, module_name_len: int, resolution_mode: int, resolved_path: ptr, resolved_path_len: int, extension: int, is_external: bool) -> ProgramResolvedModuleEntry {
+    return ProgramResolvedModuleEntry { containing_file_path: containing_file_path, containing_file_path_len: containing_file_path_len, module_name: module_name, module_name_len: module_name_len, resolution_mode: resolution_mode, resolved_path: resolved_path, resolved_path_len: resolved_path_len, extension: extension, is_external: is_external, is_resolved: true };
+}
+
+fn program_resolved_module_lookup_missing() -> ProgramResolvedModuleLookup {
+    return ProgramResolvedModuleLookup { found: false, entry: program_empty_resolved_module_entry() };
+}
+
+fn program_resolved_module_lookup_found(entry: ProgramResolvedModuleEntry) -> ProgramResolvedModuleLookup {
+    return ProgramResolvedModuleLookup { found: true, entry: entry };
+}
+
+fn program_empty_type_resolution_entry() -> ProgramTypeResolutionEntry {
+    return ProgramTypeResolutionEntry { containing_file_path: "", containing_file_path_len: 0, type_name: "", type_name_len: 0, resolution_mode: 0, resolved_path: "", resolved_path_len: 0, is_resolved: false };
+}
+
+fn program_type_resolution_entry(containing_file_path: ptr, containing_file_path_len: int, type_name: ptr, type_name_len: int, resolution_mode: int, resolved_path: ptr, resolved_path_len: int) -> ProgramTypeResolutionEntry {
+    return ProgramTypeResolutionEntry { containing_file_path: containing_file_path, containing_file_path_len: containing_file_path_len, type_name: type_name, type_name_len: type_name_len, resolution_mode: resolution_mode, resolved_path: resolved_path, resolved_path_len: resolved_path_len, is_resolved: true };
+}
+
+fn program_type_resolution_lookup_missing() -> ProgramTypeResolutionLookup {
+    return ProgramTypeResolutionLookup { found: false, entry: program_empty_type_resolution_entry() };
+}
+
+fn program_type_resolution_lookup_found(entry: ProgramTypeResolutionEntry) -> ProgramTypeResolutionLookup {
+    return ProgramTypeResolutionLookup { found: true, entry: entry };
+}
+
+fn program_empty_package_json_cache_entry() -> ProgramPackageJsonCacheEntry {
+    return ProgramPackageJsonCacheEntry { package_json_path: "", package_json_path_len: 0, package_directory: "", package_directory_len: 0, package_type: 0, has_exports: false, has_imports: false, has_types: false, exists: false };
+}
+
+fn program_package_json_cache_entry(package_json_path: ptr, package_json_path_len: int, package_directory: ptr, package_directory_len: int, package_type: int, has_exports: bool, has_imports: bool, has_types: bool) -> ProgramPackageJsonCacheEntry {
+    return ProgramPackageJsonCacheEntry { package_json_path: package_json_path, package_json_path_len: package_json_path_len, package_directory: package_directory, package_directory_len: package_directory_len, package_type: package_type, has_exports: has_exports, has_imports: has_imports, has_types: has_types, exists: true };
+}
+
+fn program_package_json_cache_lookup_missing() -> ProgramPackageJsonCacheLookup {
+    return ProgramPackageJsonCacheLookup { found: false, entry: program_empty_package_json_cache_entry() };
+}
+
+fn program_package_json_cache_lookup_found(entry: ProgramPackageJsonCacheEntry) -> ProgramPackageJsonCacheLookup {
+    return ProgramPackageJsonCacheLookup { found: true, entry: entry };
+}
+
+fn program_processed_files_empty() -> ProgramProcessedFilesRetained {
+    return ProgramProcessedFilesRetained {
+        resolver: program_resolver_state_empty(),
+        has_primary_resolved_module: false,
+        primary_resolved_module: program_empty_resolved_module_entry(),
+        has_secondary_resolved_module: false,
+        secondary_resolved_module: program_empty_resolved_module_entry(),
+        has_primary_type_resolution: false,
+        primary_type_resolution: program_empty_type_resolution_entry(),
+        has_secondary_type_resolution: false,
+        secondary_type_resolution: program_empty_type_resolution_entry(),
+        has_primary_package_json_cache_entry: false,
+        primary_package_json_cache_entry: program_empty_package_json_cache_entry(),
+        has_secondary_package_json_cache_entry: false,
+        secondary_package_json_cache_entry: program_empty_package_json_cache_entry(),
+    };
 }
 
 fn program_ascii_lower_byte(ch: int) -> int {
@@ -155,6 +303,47 @@ fn program_path_eq(a: ptr, a_len: int, b: ptr, b_len: int, use_case_sensitive: b
 
 fn program_source_path_matches_query(source: ProgramSourceFile, query: ptr, query_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
     return path_to_path_eq(source.path, source.path_len, query, query_len, current_directory, current_directory_len, use_case_sensitive_file_names);
+}
+
+fn program_slice_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
+    return program_path_eq(a, a_len, b, b_len, true);
+}
+
+fn program_resolved_module_entry_matches(entry: ProgramResolvedModuleEntry, containing_file_path: ptr, containing_file_path_len: int, module_name: ptr, module_name_len: int, resolution_mode: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
+    if entry.is_resolved != true { return false; };
+    if entry.resolution_mode != resolution_mode { return false; };
+    if program_slice_eq(entry.module_name, entry.module_name_len, module_name, module_name_len) != true { return false; };
+    return path_to_path_eq(entry.containing_file_path, entry.containing_file_path_len, containing_file_path, containing_file_path_len, current_directory, current_directory_len, use_case_sensitive_file_names);
+}
+
+fn program_type_resolution_entry_matches(entry: ProgramTypeResolutionEntry, containing_file_path: ptr, containing_file_path_len: int, type_name: ptr, type_name_len: int, resolution_mode: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
+    if entry.is_resolved != true { return false; };
+    if entry.resolution_mode != resolution_mode { return false; };
+    if program_slice_eq(entry.type_name, entry.type_name_len, type_name, type_name_len) != true { return false; };
+    return path_to_path_eq(entry.containing_file_path, entry.containing_file_path_len, containing_file_path, containing_file_path_len, current_directory, current_directory_len, use_case_sensitive_file_names);
+}
+
+fn program_package_json_cache_entry_matches(entry: ProgramPackageJsonCacheEntry, package_json_path: ptr, package_json_path_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
+    if entry.exists != true { return false; };
+    return path_to_path_eq(entry.package_json_path, entry.package_json_path_len, package_json_path, package_json_path_len, current_directory, current_directory_len, use_case_sensitive_file_names);
+}
+
+fn program_with_processed_files(program: Program, processed_files: ProgramProcessedFilesRetained) -> Program {
+    return Program {
+        opts: program.opts,
+        state: program.state,
+        processed_file_count: program.processed_file_count,
+        source_file_count: program.source_file_count,
+        has_checker_pool: program.has_checker_pool,
+        has_module_resolver: program.has_module_resolver,
+        has_package_json_cache: processed_files.resolver.package_json_cache_entry_count > 0,
+        uses_uri_style_node_core_modules: program.uses_uri_style_node_core_modules,
+        has_primary_source_file: program.has_primary_source_file,
+        primary_source_file: program.primary_source_file,
+        has_secondary_source_file: program.has_secondary_source_file,
+        secondary_source_file: program.secondary_source_file,
+        processed_files: processed_files,
+    };
 }
 
 fn file_state_new(file_index: int) -> FileState {
@@ -257,6 +446,7 @@ fn program_new(opts: ProgramOptions, state: ProgramState) -> Program {
         primary_source_file: program_empty_source_file(),
         has_secondary_source_file: false,
         secondary_source_file: program_empty_source_file(),
+        processed_files: program_processed_files_empty(),
     };
 }
 
@@ -277,6 +467,7 @@ fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: 
         primary_source_file: source,
         has_secondary_source_file: false,
         secondary_source_file: program_empty_source_file(),
+        processed_files: program_processed_files_empty(),
     };
 }
 
@@ -300,6 +491,7 @@ fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_
         primary_source_file: first_source,
         has_secondary_source_file: true,
         secondary_source_file: second_source,
+        processed_files: program_processed_files_empty(),
     };
 }
 
@@ -336,6 +528,90 @@ fn program_source_file_capacity() -> int {
     return PROGRAM_SOURCE_FILE_CAPACITY;
 }
 
+fn program_resolution_entry_capacity() -> int {
+    return PROGRAM_RESOLUTION_ENTRY_CAPACITY;
+}
+
+fn program_package_json_cache_entry_capacity() -> int {
+    return PROGRAM_PACKAGE_JSON_CACHE_ENTRY_CAPACITY;
+}
+
+fn program_resolved_module_count(program: Program) -> int {
+    return program.processed_files.resolver.resolved_module_count;
+}
+
+fn program_type_resolution_count(program: Program) -> int {
+    return program.processed_files.resolver.type_resolution_count;
+}
+
+fn program_package_json_cache_entry_count(program: Program) -> int {
+    return program.processed_files.resolver.package_json_cache_entry_count;
+}
+
+fn program_package_json_cache_hit_count(program: Program) -> int {
+    return program.processed_files.resolver.package_json_cache_hit_count;
+}
+
+fn program_with_resolved_module_entry(program: Program, entry: ProgramResolvedModuleEntry) -> Program {
+    let processed = program.processed_files;
+    if processed.has_primary_resolved_module != true {
+        let resolver = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count + 1, type_resolution_count: processed.resolver.type_resolution_count, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
+        let next = ProgramProcessedFilesRetained { resolver: resolver, has_primary_resolved_module: true, primary_resolved_module: entry, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: processed.has_primary_package_json_cache_entry, primary_package_json_cache_entry: processed.primary_package_json_cache_entry, has_secondary_package_json_cache_entry: processed.has_secondary_package_json_cache_entry, secondary_package_json_cache_entry: processed.secondary_package_json_cache_entry };
+        return program_with_processed_files(program, next);
+    };
+    if processed.has_secondary_resolved_module != true {
+        let resolver2 = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count + 1, type_resolution_count: processed.resolver.type_resolution_count, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
+        let next2 = ProgramProcessedFilesRetained { resolver: resolver2, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: true, secondary_resolved_module: entry, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: processed.has_primary_package_json_cache_entry, primary_package_json_cache_entry: processed.primary_package_json_cache_entry, has_secondary_package_json_cache_entry: processed.has_secondary_package_json_cache_entry, secondary_package_json_cache_entry: processed.secondary_package_json_cache_entry };
+        return program_with_processed_files(program, next2);
+    };
+    return program;
+}
+
+fn program_with_resolved_module(program: Program, containing_file_path: ptr, containing_file_path_len: int, module_name: ptr, module_name_len: int, resolution_mode: int, resolved_path: ptr, resolved_path_len: int, extension: int, is_external: bool) -> Program {
+    let entry = program_resolved_module_entry(containing_file_path, containing_file_path_len, module_name, module_name_len, resolution_mode, resolved_path, resolved_path_len, extension, is_external);
+    return program_with_resolved_module_entry(program, entry);
+}
+
+fn program_with_type_resolution_entry(program: Program, entry: ProgramTypeResolutionEntry) -> Program {
+    let processed = program.processed_files;
+    if processed.has_primary_type_resolution != true {
+        let resolver = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count, type_resolution_count: processed.resolver.type_resolution_count + 1, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
+        let next = ProgramProcessedFilesRetained { resolver: resolver, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: true, primary_type_resolution: entry, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: processed.has_primary_package_json_cache_entry, primary_package_json_cache_entry: processed.primary_package_json_cache_entry, has_secondary_package_json_cache_entry: processed.has_secondary_package_json_cache_entry, secondary_package_json_cache_entry: processed.secondary_package_json_cache_entry };
+        return program_with_processed_files(program, next);
+    };
+    if processed.has_secondary_type_resolution != true {
+        let resolver2 = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count, type_resolution_count: processed.resolver.type_resolution_count + 1, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
+        let next2 = ProgramProcessedFilesRetained { resolver: resolver2, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: true, secondary_type_resolution: entry, has_primary_package_json_cache_entry: processed.has_primary_package_json_cache_entry, primary_package_json_cache_entry: processed.primary_package_json_cache_entry, has_secondary_package_json_cache_entry: processed.has_secondary_package_json_cache_entry, secondary_package_json_cache_entry: processed.secondary_package_json_cache_entry };
+        return program_with_processed_files(program, next2);
+    };
+    return program;
+}
+
+fn program_with_type_resolution(program: Program, containing_file_path: ptr, containing_file_path_len: int, type_name: ptr, type_name_len: int, resolution_mode: int, resolved_path: ptr, resolved_path_len: int) -> Program {
+    let entry = program_type_resolution_entry(containing_file_path, containing_file_path_len, type_name, type_name_len, resolution_mode, resolved_path, resolved_path_len);
+    return program_with_type_resolution_entry(program, entry);
+}
+
+fn program_with_package_json_cache_entry(program: Program, entry: ProgramPackageJsonCacheEntry) -> Program {
+    let processed = program.processed_files;
+    if processed.has_primary_package_json_cache_entry != true {
+        let resolver = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count, type_resolution_count: processed.resolver.type_resolution_count, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count + 1, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
+        let next = ProgramProcessedFilesRetained { resolver: resolver, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: true, primary_package_json_cache_entry: entry, has_secondary_package_json_cache_entry: processed.has_secondary_package_json_cache_entry, secondary_package_json_cache_entry: processed.secondary_package_json_cache_entry };
+        return program_with_processed_files(program, next);
+    };
+    if processed.has_secondary_package_json_cache_entry != true {
+        let resolver2 = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count, type_resolution_count: processed.resolver.type_resolution_count, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count + 1, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
+        let next2 = ProgramProcessedFilesRetained { resolver: resolver2, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: processed.has_primary_package_json_cache_entry, primary_package_json_cache_entry: processed.primary_package_json_cache_entry, has_secondary_package_json_cache_entry: true, secondary_package_json_cache_entry: entry };
+        return program_with_processed_files(program, next2);
+    };
+    return program;
+}
+
+fn program_with_package_json_cache(program: Program, package_json_path: ptr, package_json_path_len: int, package_directory: ptr, package_directory_len: int, package_type: int, has_exports: bool, has_imports: bool, has_types: bool) -> Program {
+    let entry = program_package_json_cache_entry(package_json_path, package_json_path_len, package_directory, package_directory_len, package_type, has_exports, has_imports, has_types);
+    return program_with_package_json_cache_entry(program, entry);
+}
+
 fn program_get_source_file_at(program: Program, index: int) -> ProgramSourceFileLookup {
     if index == 0 {
         if program.has_primary_source_file { return program_source_file_lookup_found(program.primary_source_file); };
@@ -364,6 +640,66 @@ fn program_get_source_file_by_path(program: Program, path: ptr, path_len: int) -
 
 fn program_has_source_file_path(program: Program, path: ptr, path_len: int) -> bool {
     let lookup = program_get_source_file_by_path(program, path, path_len);
+    return lookup.found;
+}
+
+fn program_get_resolved_module(program: Program, containing_file_path: ptr, containing_file_path_len: int, module_name: ptr, module_name_len: int, resolution_mode: int) -> ProgramResolvedModuleLookup {
+    let processed = program.processed_files;
+    if processed.has_primary_resolved_module {
+        if program_resolved_module_entry_matches(processed.primary_resolved_module, containing_file_path, containing_file_path_len, module_name, module_name_len, resolution_mode, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
+            return program_resolved_module_lookup_found(processed.primary_resolved_module);
+        };
+    };
+    if processed.has_secondary_resolved_module {
+        if program_resolved_module_entry_matches(processed.secondary_resolved_module, containing_file_path, containing_file_path_len, module_name, module_name_len, resolution_mode, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
+            return program_resolved_module_lookup_found(processed.secondary_resolved_module);
+        };
+    };
+    return program_resolved_module_lookup_missing();
+}
+
+fn program_has_resolved_module(program: Program, containing_file_path: ptr, containing_file_path_len: int, module_name: ptr, module_name_len: int, resolution_mode: int) -> bool {
+    let lookup = program_get_resolved_module(program, containing_file_path, containing_file_path_len, module_name, module_name_len, resolution_mode);
+    return lookup.found;
+}
+
+fn program_get_type_resolution(program: Program, containing_file_path: ptr, containing_file_path_len: int, type_name: ptr, type_name_len: int, resolution_mode: int) -> ProgramTypeResolutionLookup {
+    let processed = program.processed_files;
+    if processed.has_primary_type_resolution {
+        if program_type_resolution_entry_matches(processed.primary_type_resolution, containing_file_path, containing_file_path_len, type_name, type_name_len, resolution_mode, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
+            return program_type_resolution_lookup_found(processed.primary_type_resolution);
+        };
+    };
+    if processed.has_secondary_type_resolution {
+        if program_type_resolution_entry_matches(processed.secondary_type_resolution, containing_file_path, containing_file_path_len, type_name, type_name_len, resolution_mode, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
+            return program_type_resolution_lookup_found(processed.secondary_type_resolution);
+        };
+    };
+    return program_type_resolution_lookup_missing();
+}
+
+fn program_has_type_resolution(program: Program, containing_file_path: ptr, containing_file_path_len: int, type_name: ptr, type_name_len: int, resolution_mode: int) -> bool {
+    let lookup = program_get_type_resolution(program, containing_file_path, containing_file_path_len, type_name, type_name_len, resolution_mode);
+    return lookup.found;
+}
+
+fn program_get_package_json_cache_entry(program: Program, package_json_path: ptr, package_json_path_len: int) -> ProgramPackageJsonCacheLookup {
+    let processed = program.processed_files;
+    if processed.has_primary_package_json_cache_entry {
+        if program_package_json_cache_entry_matches(processed.primary_package_json_cache_entry, package_json_path, package_json_path_len, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
+            return program_package_json_cache_lookup_found(processed.primary_package_json_cache_entry);
+        };
+    };
+    if processed.has_secondary_package_json_cache_entry {
+        if program_package_json_cache_entry_matches(processed.secondary_package_json_cache_entry, package_json_path, package_json_path_len, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names) {
+            return program_package_json_cache_lookup_found(processed.secondary_package_json_cache_entry);
+        };
+    };
+    return program_package_json_cache_lookup_missing();
+}
+
+fn program_has_package_json_cache_entry(program: Program, package_json_path: ptr, package_json_path_len: int) -> bool {
+    let lookup = program_get_package_json_cache_entry(program, package_json_path, package_json_path_len);
     return lookup.found;
 }
 

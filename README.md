@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 46 contract test files, 1172 tests
+tests/                                # 46 contract test files, 1175 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1172 tests)
+## Test Summary (1175 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -91,7 +91,7 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_session_contract: 6 (session state + project open + file-path helpers)
 - test_sourcemap_contract: 8 (mapping state, VLQ, reset helpers)
 - test_transformer_contract: 14 (visitor state and transform pipeline helpers)
-- test_compiler_contract: 33 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, and program pipeline helpers)
+- test_compiler_contract: 36 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, retained processedFiles resolved module/type-resolution/package-json cache hooks, and program pipeline helpers)
 - test_emitter_contract: 20 (emit context, result, and output-path helpers)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)
