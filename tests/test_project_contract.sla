@@ -250,6 +250,52 @@
     if result.project_kind != PROJECT_KIND_CONFIGURED { panic(163); };
 }
 
+@test "project file change summary empty and excessive"() {
+    let empty = project_file_change_summary_empty();
+    if project_file_change_summary_is_empty(empty) != true { panic(170); };
+    if project_file_change_summary_has_excessive_watch_events(empty) != false { panic(171); };
+    let excessive = ProjectFileChangeSummary { opened: empty.opened, opened_len: empty.opened_len, reopened: empty.reopened, reopened_len: empty.reopened_len, closed_count: empty.closed_count, changed_count: 1001, created_count: empty.created_count, deleted_count: empty.deleted_count, includes_watch_change_outside_node_modules: false, invalidate_all: false };
+    if project_file_change_summary_has_excessive_watch_events(excessive) != true { panic(172); };
+}
+
+@test "project session did open records pending change"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if opened.pending_file_change_count != 1 { panic(180); };
+    if opened.pending_file_changes.opened_len != STR_LEN("/repo/a.ts") { panic(181); };
+    if project_file_change_summary_is_empty(opened.pending_file_changes) != false { panic(182); };
+}
+
+@test "project session close then open marks reopened"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let reopened = project_session_did_open_file(closed, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if reopened.pending_file_change_count != 2 { panic(190); };
+    if reopened.pending_file_changes.closed_count != 1 { panic(191); };
+    if reopened.pending_file_changes.reopened_len != STR_LEN("/repo/a.ts") { panic(192); };
+}
+
+@test "project session flush clears pending changes"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let changed = project_session_did_change_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let flushed = project_session_flush_changes(changed);
+    if flushed.summary.changed_count != 1 { panic(200); };
+    if flushed.session.pending_file_change_count != 0 { panic(201); };
+    if project_file_change_summary_is_empty(flushed.session.pending_file_changes) != true { panic(202); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));

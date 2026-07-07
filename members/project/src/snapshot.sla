@@ -16,6 +16,15 @@ const PROJECT_UPDATE_REASON_DID_OPEN_FILE: int = 1;
 const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE: int = 2;
 const PROJECT_UPDATE_REASON_PROJECT_DIRTY: int = 3;
 
+const PROJECT_FILE_CHANGE_KIND_OPEN: int = 0;
+const PROJECT_FILE_CHANGE_KIND_CLOSE: int = 1;
+const PROJECT_FILE_CHANGE_KIND_CHANGE: int = 2;
+const PROJECT_FILE_CHANGE_KIND_SAVE: int = 3;
+const PROJECT_FILE_CHANGE_KIND_WATCH_CREATE: int = 4;
+const PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE: int = 5;
+const PROJECT_FILE_CHANGE_KIND_WATCH_DELETE: int = 6;
+const PROJECT_EXCESSIVE_CHANGE_THRESHOLD: int = 1000;
+
 struct Project {
     kind: int,
     config_file_path: ptr,
@@ -65,6 +74,24 @@ struct ProjectSnapshotChange {
     active_file_len: int,
 }
 
+struct ProjectFileChangeSummary {
+    opened: ptr,
+    opened_len: int,
+    reopened: ptr,
+    reopened_len: int,
+    closed_count: int,
+    changed_count: int,
+    created_count: int,
+    deleted_count: int,
+    includes_watch_change_outside_node_modules: bool,
+    invalidate_all: bool,
+}
+
+struct ProjectSessionFlushResult {
+    session: ProjectSession,
+    summary: ProjectFileChangeSummary,
+}
+
 struct ProjectSnapshot {
     snapshot_id: int,
     parent_snapshot_id: int,
@@ -83,6 +110,8 @@ struct ProjectSession {
     state: SessionState,
     has_current_snapshot: bool,
     current_snapshot: ProjectSnapshot,
+    pending_file_change_count: int,
+    pending_file_changes: ProjectFileChangeSummary,
 }
 
 fn project_empty_program() -> Program {
@@ -113,6 +142,54 @@ fn project_lookup_found(project: Project) -> ProjectLookup {
 
 fn project_list_empty() -> ProjectList {
     return ProjectList { count: 0, has_primary: false, primary: project_empty_project(), has_secondary: false, secondary: project_empty_project() };
+}
+
+fn project_file_change_summary_empty() -> ProjectFileChangeSummary {
+    return ProjectFileChangeSummary {
+        opened: "",
+        opened_len: 0,
+        reopened: "",
+        reopened_len: 0,
+        closed_count: 0,
+        changed_count: 0,
+        created_count: 0,
+        deleted_count: 0,
+        includes_watch_change_outside_node_modules: false,
+        invalidate_all: false,
+    };
+}
+
+fn project_file_change_summary_is_empty(summary: ProjectFileChangeSummary) -> bool {
+    if summary.invalidate_all { return false; };
+    if summary.opened_len != 0 { return false; };
+    if summary.reopened_len != 0 { return false; };
+    if summary.closed_count != 0 { return false; };
+    if summary.changed_count != 0 { return false; };
+    if summary.created_count != 0 { return false; };
+    if summary.deleted_count != 0 { return false; };
+    return true;
+}
+
+fn project_file_change_summary_has_excessive_watch_events(summary: ProjectFileChangeSummary) -> bool {
+    if summary.invalidate_all { return true; };
+    return summary.created_count + summary.deleted_count + summary.changed_count > PROJECT_EXCESSIVE_CHANGE_THRESHOLD;
+}
+
+fn project_file_change_summary_open(summary: ProjectFileChangeSummary, uri: ptr, uri_len: int) -> ProjectFileChangeSummary {
+    let reopened = false;
+    if summary.closed_count > 0 { reopened = true; };
+    if reopened {
+        return ProjectFileChangeSummary { opened: uri, opened_len: uri_len, reopened: uri, reopened_len: uri_len, closed_count: summary.closed_count, changed_count: summary.changed_count, created_count: summary.created_count, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: summary.includes_watch_change_outside_node_modules, invalidate_all: summary.invalidate_all };
+    };
+    return ProjectFileChangeSummary { opened: uri, opened_len: uri_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count, changed_count: summary.changed_count, created_count: summary.created_count, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: summary.includes_watch_change_outside_node_modules, invalidate_all: summary.invalidate_all };
+}
+
+fn project_file_change_summary_close(summary: ProjectFileChangeSummary) -> ProjectFileChangeSummary {
+    return ProjectFileChangeSummary { opened: summary.opened, opened_len: summary.opened_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count + 1, changed_count: summary.changed_count, created_count: summary.created_count, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: summary.includes_watch_change_outside_node_modules, invalidate_all: summary.invalidate_all };
+}
+
+fn project_file_change_summary_change(summary: ProjectFileChangeSummary) -> ProjectFileChangeSummary {
+    return ProjectFileChangeSummary { opened: summary.opened, opened_len: summary.opened_len, reopened: summary.reopened, reopened_len: summary.reopened_len, closed_count: summary.closed_count, changed_count: summary.changed_count + 1, created_count: summary.created_count, deleted_count: summary.deleted_count, includes_watch_change_outside_node_modules: summary.includes_watch_change_outside_node_modules, invalidate_all: summary.invalidate_all };
 }
 
 fn configured_project_new(config_file_path: ptr, config_file_path_len: int, current_directory: ptr, current_directory_len: int, program: Program, snapshot_id: int) -> Project {
@@ -411,6 +488,8 @@ fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot)
         state: state,
         has_current_snapshot: true,
         current_snapshot: snapshot,
+        pending_file_change_count: 0,
+        pending_file_changes: project_file_change_summary_empty(),
     };
 }
 
@@ -445,5 +524,38 @@ fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnaps
         state: next_state,
         has_current_snapshot: true,
         current_snapshot: next,
+        pending_file_change_count: session.pending_file_change_count,
+        pending_file_changes: session.pending_file_changes,
     };
+}
+
+fn project_session_with_pending(session: ProjectSession, summary: ProjectFileChangeSummary, pending_count: int) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: pending_count,
+        pending_file_changes: summary,
+    };
+}
+
+fn project_session_did_open_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
+    let summary = project_file_change_summary_open(session.pending_file_changes, uri, uri_len);
+    return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+}
+
+fn project_session_did_close_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
+    let summary = project_file_change_summary_close(session.pending_file_changes);
+    return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+}
+
+fn project_session_did_change_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
+    let summary = project_file_change_summary_change(session.pending_file_changes);
+    return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+}
+
+fn project_session_flush_changes(session: ProjectSession) -> ProjectSessionFlushResult {
+    let flushed = session.pending_file_changes;
+    let cleared = project_session_with_pending(session, project_file_change_summary_empty(), 0);
+    return ProjectSessionFlushResult { session: cleared, summary: flushed };
 }
