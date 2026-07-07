@@ -71,3 +71,21 @@
     let expected = "/repo/project/a.ts";
     if path_to_path_eq(STR_PTR(expected), STR_LEN(expected), STR_PTR(file), STR_LEN(file), STR_PTR(base), STR_LEN(base), true) != false { panic(72); };
 }
+
+@test "root length covers unc url and untitled roots"() {
+    if path_get_root_length(STR_PTR("//server/share/file.ts"), STR_LEN("//server/share/file.ts")) != STR_LEN("//server/") { panic(73); };
+    if path_get_root_length(STR_PTR("file://server/path.ts"), STR_LEN("file://server/path.ts")) != STR_LEN("file://server/") { panic(74); };
+    if path_get_root_length(STR_PTR("^/untitled/Untitled-1.ts"), STR_LEN("^/untitled/Untitled-1.ts")) != 2 { panic(75); };
+}
+
+@test "absolute path recognizes url unc and untitled"() {
+    if path_is_absolute(STR_PTR("//server/share/file.ts"), STR_LEN("//server/share/file.ts")) != true { panic(76); };
+    if path_is_absolute(STR_PTR("file://server/path.ts"), STR_LEN("file://server/path.ts")) != true { panic(77); };
+    if path_is_absolute(STR_PTR("^/untitled/Untitled-1.ts"), STR_LEN("^/untitled/Untitled-1.ts")) != true { panic(78); };
+}
+
+@test "to path does not join base for url or untitled roots"() {
+    let base = "/repo/project";
+    if path_to_path_eq(STR_PTR("file://server/b.ts"), STR_LEN("file://server/b.ts"), STR_PTR("file://server/a/../b.ts"), STR_LEN("file://server/a/../b.ts"), STR_PTR(base), STR_LEN(base), true) != true { panic(79); };
+    if path_to_path_eq(STR_PTR("^/untitled/b.ts"), STR_LEN("^/untitled/b.ts"), STR_PTR("^/untitled/a/../b.ts"), STR_LEN("^/untitled/a/../b.ts"), STR_PTR(base), STR_LEN(base), true) != true { panic(80); };
+}

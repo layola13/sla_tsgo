@@ -113,6 +113,22 @@
     if lookup.found != true { panic(173); };
 }
 
+@test "program get source file keeps url root out of current directory"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo/project"), STR_LEN("/repo/project"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("file://server/a.ts"), STR_LEN("file://server/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("file://server/dir/../a.ts"), STR_LEN("file://server/dir/../a.ts"));
+    if lookup.found != true { panic(174); };
+}
+
+@test "program get source file keeps unc root out of current directory"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo/project"), STR_LEN("/repo/project"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("//server/share/a.ts"), STR_LEN("//server/share/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("//server/share/dir/../a.ts"), STR_LEN("//server/share/dir/../a.ts"));
+    if lookup.found != true { panic(175); };
+}
+
 @test "file state defaults"() {
     let fs = file_state_new(3);
     if fs.status != STATUS_OK { panic(13); };

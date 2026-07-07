@@ -33,19 +33,7 @@ fn path_is_dynamic_file_name(path: ptr, len: int) -> bool {
 }
 
 fn path_is_absolute(path: ptr, len: int) -> bool {
-    if len <= 0 { return false; };
-    let first = SLA_BYTE_AT(path, 0);
-    if first == 47 { return true; };
-    if len >= 3 {
-        let second = SLA_BYTE_AT(path, 1);
-        let third = SLA_BYTE_AT(path, 2);
-        if second == 58 { if is_any_directory_separator(third) { return true; }; };
-    };
-    if len >= 7 {
-        if str_eq(path, "file://") { return true; };
-        if str_eq(path, "http://") { return true; };
-    };
-    return false;
+    return path_get_root_length(path, len) != 0;
 }
 
 fn path_is_volume_character(ch: int) -> bool {
@@ -63,7 +51,32 @@ fn path_is_rooted_disk_path(path: ptr, len: int) -> bool {
             if SLA_BYTE_AT(path, 1) == 58 { return true; };
         };
     };
+    if len >= 2 {
+        if first == 94 { if SLA_BYTE_AT(path, 1) == 47 { return true; }; };
+    };
     return false;
+}
+
+fn path_find_url_scheme_separator(path: ptr, len: int) -> int {
+    let i = 0;
+    while i + 2 < len {
+        if SLA_BYTE_AT(path, i) == 58 {
+            if SLA_BYTE_AT(path, i + 1) == 47 {
+                if SLA_BYTE_AT(path, i + 2) == 47 { return i; };
+            };
+        };
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn path_find_byte_from(path: ptr, len: int, start: int, ch: int) -> int {
+    let i = start;
+    while i < len {
+        if SLA_BYTE_AT(path, i) == ch { return i; };
+        i = i + 1;
+    }
+    return -1;
 }
 
 fn path_ascii_lower_byte(ch: int) -> int {
@@ -84,7 +97,13 @@ fn path_byte_eq(a: int, b: int, use_case_sensitive_file_names: bool) -> bool {
 fn path_get_root_length(path: ptr, len: int) -> int {
     if len <= 0 { return 0; };
     let first = SLA_BYTE_AT(path, 0);
-    if is_any_directory_separator(first) { return 1; };
+    if is_any_directory_separator(first) {
+        if len == 1 { return 1; };
+        if SLA_BYTE_AT(path, 1) != first { return 1; };
+        let p1 = path_find_byte_from(path, len, 2, first);
+        if p1 < 0 { return len; };
+        return p1 + 1;
+    };
     if len >= 2 {
         if path_is_volume_character(first) {
             if SLA_BYTE_AT(path, 1) == 58 {
@@ -94,6 +113,16 @@ fn path_get_root_length(path: ptr, len: int) -> int {
                 return 2;
             };
         };
+    };
+    if len >= 2 {
+        if first == 94 { if SLA_BYTE_AT(path, 1) == 47 { return 2; }; };
+    };
+    let scheme_end = path_find_url_scheme_separator(path, len);
+    if scheme_end >= 0 {
+        let authority_start = scheme_end + 3;
+        let authority_end = path_find_byte_from(path, len, authority_start, DIRECTORY_SEPARATOR);
+        if authority_end < 0 { return len; };
+        return authority_end + 1;
     };
     return 0;
 }
@@ -125,22 +154,22 @@ fn path_remove_last_segment(out: ptr, out_len: int, root_len: int) -> int {
 }
 
 fn path_copy_normalized_input(file_name: ptr, file_name_len: int, base_path: ptr, base_path_len: int) -> PathSlice {
-    let rooted = path_is_rooted_disk_path(file_name, file_name_len);
+    let root_len = path_get_root_length(file_name, file_name_len);
     let needs_join_separator = false;
-    if rooted != true {
+    if root_len == 0 {
         if base_path_len > 0 {
             if path_has_trailing_directory_separator(base_path, base_path_len) != true { needs_join_separator = true; };
         };
     };
     let cap = file_name_len;
-    if rooted != true {
+    if root_len == 0 {
         cap = base_path_len + file_name_len;
         if needs_join_separator { cap = cap + 1; };
     };
     if cap <= 0 { return PathSlice { ptr: "", len: 0 }; };
     let out = SLA_BUF_ALLOC(cap);
     let w = 0;
-    if rooted != true {
+    if root_len == 0 {
         let bi = 0;
         while bi < base_path_len {
             w = path_append_byte(out, w, SLA_BYTE_AT(base_path, bi), true);
