@@ -657,6 +657,10 @@ fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChan
     };
 }
 
+fn project_snapshot_clone_with_auto_imports(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> ProjectSnapshot {
+    return project_snapshot_clone(snapshot, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_WITH_AUTO_IMPORTS, file_name, file_name_len));
+}
+
 fn project_snapshot_from_single_file(session: SessionState, config_file_path: ptr, config_file_path_len: int, opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> ProjectSnapshot {
     let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
     return project_snapshot_from_program(session, config_file_path, config_file_path_len, file_name, file_name_len, program);
@@ -688,6 +692,14 @@ fn project_snapshot_get_language_service(snapshot: ProjectSnapshot) -> LanguageS
         return language_service_new(project.project.config_file_path, project.project.config_file_path_len, project.project.program, snapshot.active_file, snapshot.active_file_len);
     };
     return language_service_new(snapshot.config_file_path, snapshot.config_file_path_len, snapshot.program, snapshot.active_file, snapshot.active_file_len);
+}
+
+fn project_snapshot_get_language_service_with_auto_imports(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> ProjectLanguageServiceLookup {
+    let project = project_snapshot_get_default_project(snapshot, file_name, file_name_len);
+    if project.found != true {
+        return project_language_service_lookup_missing();
+    };
+    return project_language_service_lookup_found(project_language_service_from_project(project.project, file_name, file_name_len));
 }
 
 fn session_get_language_service_from_snapshot(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> SessionLanguageServiceResult {

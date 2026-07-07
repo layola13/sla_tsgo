@@ -569,6 +569,31 @@
     if service.found != false { panic(401); };
 }
 
+@test "project snapshot language service with auto imports clones base snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let cloned = project_snapshot_clone_with_auto_imports(snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if cloned.snapshot_id != snapshot.snapshot_id + 1 { panic(410); };
+    if cloned.parent_snapshot_id != snapshot.snapshot_id { panic(411); };
+    if cloned.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_WITH_AUTO_IMPORTS { panic(412); };
+    if cloned.active_file_len != STR_LEN("/repo/a.ts") { panic(413); };
+    let service = project_snapshot_get_language_service_with_auto_imports(cloned, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if service.found != true { panic(414); };
+    if service.service.project_path_len != STR_LEN("/repo/tsconfig.json") { panic(415); };
+}
+
+@test "project snapshot language service with auto imports reports missing project"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let cloned = project_snapshot_clone_with_auto_imports(snapshot, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    let service = project_snapshot_get_language_service_with_auto_imports(cloned, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    if service.found != false { panic(420); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
