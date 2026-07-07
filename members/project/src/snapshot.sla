@@ -72,6 +72,13 @@ struct ProjectLanguageServiceList {
     secondary: LanguageService,
 }
 
+struct ProjectOpenConfiguredProjects {
+    count: int,
+    has_primary: bool,
+    primary_project_path: ptr,
+    primary_project_path_len: int,
+}
+
 struct ProjectLanguageServiceLookup {
     found: bool,
     service: LanguageService,
@@ -90,6 +97,14 @@ struct ProjectCollection {
     has_inferred_project: bool,
     inferred_project: Project,
     open_file_count: int,
+    has_open_file: bool,
+    open_file: ptr,
+    open_file_len: int,
+    has_file_default_project: bool,
+    file_default_file: ptr,
+    file_default_file_len: int,
+    file_default_project_path: ptr,
+    file_default_project_path_len: int,
 }
 
 struct SessionLanguageServiceResult {
@@ -251,6 +266,10 @@ fn project_language_service_list_empty() -> ProjectLanguageServiceList {
     let empty_program = project_empty_program();
     let empty_service = language_service_new("", 0, empty_program, "", 0);
     return ProjectLanguageServiceList { count: 0, has_primary: false, primary: empty_service, has_secondary: false, secondary: empty_service };
+}
+
+fn project_open_configured_projects_empty() -> ProjectOpenConfiguredProjects {
+    return ProjectOpenConfiguredProjects { count: 0, has_primary: false, primary_project_path: "", primary_project_path_len: 0 };
 }
 
 fn project_language_service_from_project(project: Project, active_file: ptr, active_file_len: int) -> LanguageService {
@@ -502,10 +521,24 @@ fn project_collection_empty() -> ProjectCollection {
         has_inferred_project: false,
         inferred_project: project_empty_project(),
         open_file_count: 0,
+        has_open_file: false,
+        open_file: "",
+        open_file_len: 0,
+        has_file_default_project: false,
+        file_default_file: "",
+        file_default_file_len: 0,
+        file_default_project_path: "",
+        file_default_project_path_len: 0,
     };
 }
 
-fn project_collection_from_configured(project: Project, open_file_count: int) -> ProjectCollection {
+fn project_collection_from_configured(project: Project, open_file_count: int, open_file: ptr, open_file_len: int) -> ProjectCollection {
+    let has_open_file = false;
+    if open_file_count > 0 {
+        if open_file_len != 0 {
+            has_open_file = true;
+        };
+    };
     return ProjectCollection {
         configured_project_count: 1,
         has_primary_configured_project: true,
@@ -513,6 +546,14 @@ fn project_collection_from_configured(project: Project, open_file_count: int) ->
         has_inferred_project: false,
         inferred_project: project_empty_project(),
         open_file_count: open_file_count,
+        has_open_file: has_open_file,
+        open_file: open_file,
+        open_file_len: open_file_len,
+        has_file_default_project: false,
+        file_default_file: "",
+        file_default_file_len: 0,
+        file_default_project_path: "",
+        file_default_project_path_len: 0,
     };
 }
 
@@ -524,6 +565,14 @@ fn project_collection_with_inferred(configured: ProjectCollection, inferred: Pro
         has_inferred_project: true,
         inferred_project: inferred,
         open_file_count: configured.open_file_count,
+        has_open_file: configured.has_open_file,
+        open_file: configured.open_file,
+        open_file_len: configured.open_file_len,
+        has_file_default_project: configured.has_file_default_project,
+        file_default_file: configured.file_default_file,
+        file_default_file_len: configured.file_default_file_len,
+        file_default_project_path: configured.file_default_project_path,
+        file_default_project_path_len: configured.file_default_project_path_len,
     };
 }
 
@@ -541,6 +590,14 @@ fn project_collection_with_primary_configured_project(collection: ProjectCollect
         has_inferred_project: collection.has_inferred_project,
         inferred_project: collection.inferred_project,
         open_file_count: collection.open_file_count,
+        has_open_file: collection.has_open_file,
+        open_file: collection.open_file,
+        open_file_len: collection.open_file_len,
+        has_file_default_project: collection.has_file_default_project,
+        file_default_file: collection.file_default_file,
+        file_default_file_len: collection.file_default_file_len,
+        file_default_project_path: collection.file_default_project_path,
+        file_default_project_path_len: collection.file_default_project_path_len,
     };
 }
 
@@ -552,6 +609,33 @@ fn project_collection_with_inferred_project(collection: ProjectCollection, proje
         has_inferred_project: true,
         inferred_project: project,
         open_file_count: collection.open_file_count,
+        has_open_file: collection.has_open_file,
+        open_file: collection.open_file,
+        open_file_len: collection.open_file_len,
+        has_file_default_project: collection.has_file_default_project,
+        file_default_file: collection.file_default_file,
+        file_default_file_len: collection.file_default_file_len,
+        file_default_project_path: collection.file_default_project_path,
+        file_default_project_path_len: collection.file_default_project_path_len,
+    };
+}
+
+fn project_collection_with_file_default_project(collection: ProjectCollection, file_name: ptr, file_name_len: int, project_path: ptr, project_path_len: int) -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: collection.configured_project_count,
+        has_primary_configured_project: collection.has_primary_configured_project,
+        primary_configured_project: collection.primary_configured_project,
+        has_inferred_project: collection.has_inferred_project,
+        inferred_project: collection.inferred_project,
+        open_file_count: collection.open_file_count,
+        has_open_file: collection.has_open_file,
+        open_file: collection.open_file,
+        open_file_len: collection.open_file_len,
+        has_file_default_project: true,
+        file_default_file: file_name,
+        file_default_file_len: file_name_len,
+        file_default_project_path: project_path,
+        file_default_project_path_len: project_path_len,
     };
 }
 
@@ -579,6 +663,24 @@ fn project_collection_get_project_by_path(collection: ProjectCollection, project
     return project_lookup_missing();
 }
 
+fn project_collection_get_cached_default_project(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectLookup {
+    if collection.has_file_default_project != true { return project_lookup_missing(); };
+    if project_path_eq(collection.file_default_file, collection.file_default_file_len, file_name, file_name_len) != true {
+        return project_lookup_missing();
+    };
+    if collection.has_primary_configured_project {
+        if project_path_eq(collection.primary_configured_project.config_file_path, collection.primary_configured_project.config_file_path_len, collection.file_default_project_path, collection.file_default_project_path_len) {
+            return project_lookup_found(collection.primary_configured_project);
+        };
+    };
+    if collection.has_inferred_project {
+        if project_path_eq(STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"), collection.file_default_project_path, collection.file_default_project_path_len) {
+            return project_lookup_found(collection.inferred_project);
+        };
+    };
+    return project_lookup_missing();
+}
+
 fn project_collection_projects(collection: ProjectCollection) -> ProjectList {
     let count = project_collection_project_count(collection);
     if collection.has_primary_configured_project {
@@ -594,6 +696,10 @@ fn project_collection_projects(collection: ProjectCollection) -> ProjectList {
 }
 
 fn project_collection_get_default_project(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectLookup {
+    let cached = project_collection_get_cached_default_project(collection, file_name, file_name_len);
+    if cached.found {
+        return cached;
+    };
     if collection.has_primary_configured_project {
         if project_contains_file(collection.primary_configured_project, file_name, file_name_len) {
             return project_lookup_found(collection.primary_configured_project);
@@ -605,6 +711,29 @@ fn project_collection_get_default_project(collection: ProjectCollection, file_na
         };
     };
     return project_lookup_missing();
+}
+
+fn project_collection_get_open_configured_projects(collection: ProjectCollection) -> ProjectOpenConfiguredProjects {
+    if collection.has_open_file != true {
+        return project_open_configured_projects_empty();
+    };
+    if collection.has_file_default_project {
+        if project_path_eq(collection.file_default_file, collection.file_default_file_len, collection.open_file, collection.open_file_len) {
+            if project_path_eq(collection.file_default_project_path, collection.file_default_project_path_len, STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred")) != true {
+                if collection.has_primary_configured_project {
+                    if project_path_eq(collection.primary_configured_project.config_file_path, collection.primary_configured_project.config_file_path_len, collection.file_default_project_path, collection.file_default_project_path_len) {
+                        return ProjectOpenConfiguredProjects { count: 1, has_primary: true, primary_project_path: collection.file_default_project_path, primary_project_path_len: collection.file_default_project_path_len };
+                    };
+                };
+            };
+        };
+    };
+    if collection.has_primary_configured_project {
+        if project_contains_file(collection.primary_configured_project, collection.open_file, collection.open_file_len) {
+            return ProjectOpenConfiguredProjects { count: 1, has_primary: true, primary_project_path: collection.primary_configured_project.config_file_path, primary_project_path_len: collection.primary_configured_project.config_file_path_len };
+        };
+    };
+    return project_open_configured_projects_empty();
 }
 
 fn project_collection_get_projects_containing_file(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectList {
@@ -755,7 +884,7 @@ fn project_program_new_from_session(session: SessionState, opts: ProgramOptions)
 
 fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, config_file_path_len: int, active_file: ptr, active_file_len: int, program: Program) -> ProjectSnapshot {
     let project = configured_project_new(config_file_path, config_file_path_len, program.opts.current_directory, program.opts.current_directory_len, program, session.snapshot_id);
-    let collection = project_collection_from_configured(project, session.open_file_count);
+    let collection = project_collection_from_configured(project, session.open_file_count, active_file, active_file_len);
     return ProjectSnapshot {
         snapshot_id: session.snapshot_id,
         parent_snapshot_id: 0,

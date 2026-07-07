@@ -1,0 +1,15 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project collection open configured projects use cached default"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let collection = project_collection_from_configured(snapshot.collection.primary_configured_project, 1, STR_PTR("/repo/open-but-not-in-program.ts"), STR_LEN("/repo/open-but-not-in-program.ts"));
+    let cached_collection = project_collection_with_file_default_project(collection, STR_PTR("/repo/open-but-not-in-program.ts"), STR_LEN("/repo/open-but-not-in-program.ts"), STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    let open_projects = project_collection_get_open_configured_projects(cached_collection);
+    if open_projects.count != 1 { panic(522); };
+    if open_projects.has_primary != true { panic(523); };
+    if open_projects.primary_project_path_len != STR_LEN("/repo/tsconfig.json") { panic(524); };
+}

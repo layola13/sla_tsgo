@@ -1,0 +1,16 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project collection cached default project can select inferred"() {
+    let text = "let shared = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let configured_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), configured_opts, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR(text), STR_LEN(text));
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR(text), STR_LEN(text));
+    let with_inferred = project_snapshot_with_inferred(snapshot, inferred_program);
+    let cached_collection = project_collection_with_file_default_project(with_inferred.collection, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"));
+    let found = project_collection_get_default_project(cached_collection, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"));
+    if found.found != true { panic(520); };
+    if found.project.kind != PROJECT_KIND_INFERRED { panic(521); };
+}

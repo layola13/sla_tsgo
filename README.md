@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 50 contract test files, 1252 tests
+tests/                                # 52 contract test files, 1254 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1252 tests)
+## Test Summary (1254 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -96,6 +96,8 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_project_background_update_contract: 1 (updateSnapshot background work enqueue summary)
 - test_project_background_warm_contract: 1 (pending-change warm auto-import cache request summary)
 - test_project_background_wait_contract: 1 (WaitForBackgroundTasks draining and idle-clean cancellation)
+- test_project_collection_default_cache_contract: 1 (ProjectCollection fileDefaultProjects default-project cache)
+- test_project_collection_open_contract: 1 (ProjectCollection open configured projects cache)
 - test_emitter_contract: 20 (emit context, result, and output-path helpers)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)
