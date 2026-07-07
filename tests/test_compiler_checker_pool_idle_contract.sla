@@ -1,0 +1,20 @@
+@import "../members/compiler/src/compiler.sla"
+@import "sa_std/string.sa"
+
+@test "program checker pool idle cleanup keeps api checker separate"() {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let api = program_get_api_checker(program);
+    let api_released = program_release_api_checker(api.program, api.checker_id);
+    let diagnostics = program_get_diagnostics_checker(api_released);
+    let diagnostics_released = program_release_diagnostics_checker(diagnostics.program, diagnostics.checker_id);
+    let query = program_get_query_checker_for_file(diagnostics_released, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let query_released = program_release_query_checker(query.program, query.checker_id);
+    let cleaned = program_cleanup_idle_checkers(query_released);
+    if cleaned.checker_pool.diagnostics_checker_id != 0 { panic(572); };
+    if cleaned.checker_pool.query_checker_id != 0 { panic(573); };
+    if cleaned.checker_pool.query_checker_count != 0 { panic(574); };
+    if cleaned.checker_pool.persistent_checker_id != api.checker_id { panic(575); };
+    if cleaned.checker_pool.persistent_checker_id == 0 { panic(576); };
+}

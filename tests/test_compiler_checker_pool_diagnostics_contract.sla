@@ -1,0 +1,17 @@
+@import "../members/compiler/src/compiler.sla"
+@import "sa_std/string.sa"
+
+@test "program diagnostics checker is dedicated and schedules idle cleanup"() {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let first = program_get_diagnostics_checker(program);
+    let released = program_release_diagnostics_checker(first.program, first.checker_id);
+    let second = program_get_diagnostics_checker(released);
+    if first.lifetime != PROGRAM_CHECKER_LIFETIME_DIAGNOSTICS { panic(560); };
+    if first.checker_id == 0 { panic(561); };
+    if second.checker_id != first.checker_id { panic(562); };
+    if released.checker_pool.idle_cleanup_scheduled != true { panic(563); };
+    if second.program.checker_pool.diagnostics_acquire_count != 2 { panic(564); };
+    if second.program.checker_pool.diagnostics_release_count != 1 { panic(565); };
+}

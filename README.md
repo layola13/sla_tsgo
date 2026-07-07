@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 59 contract test files, 1261 tests
+tests/                                # 62 contract test files, 1264 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1261 tests)
+## Test Summary (1264 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -95,6 +95,9 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_compiler_checker_pool_api_contract: 1 (Program checker pool API checker stable identity across release)
 - test_compiler_checker_pool_discard_contract: 1 (Program checker pool discard preserves API checker)
 - test_compiler_checker_pool_cancel_contract: 1 (Program checker pool canceled API checker rebuild)
+- test_compiler_checker_pool_diagnostics_contract: 1 (Program checker pool diagnostics checker dedicated slot and idle cleanup scheduling)
+- test_compiler_checker_pool_query_contract: 1 (Program checker pool query checker file affinity reuse)
+- test_compiler_checker_pool_idle_contract: 1 (Program checker pool idle cleanup keeps API checker separate)
 - test_project_contract: 69 (project-owned Program construction from session state, session-owned current snapshot retention/update/ref/adoption, Go-aligned `ResourceRequest` shell and `Session.getSnapshot` branch priority, pending file changes, DidOpen immediate snapshot update and scheduled-update cancellation, DidChange flush on language-service preparation and diagnostics-refresh cancellation, DidSave pending queueing and idle-clean scheduling, DidClose scheduled snapshot update/run behavior, watched-file pending summaries and diagnostics-refresh/idle-clean scheduling, idle clean disk-cache snapshot updates, performance telemetry start/stop/send measurements, project-info telemetry collection and once-per-project send state, inferred-project compiler-options snapshot updates, requested missing/dirty project snapshot updates, project/project-tree/auto-import/configured-document request reasons, Go-shaped `Session.GetProjectsForFile`, `Session.GetLanguageServiceAndProjectsForFile`, `Session.GetLanguageServicesForDocuments`, `Session.GetLanguageServiceForProjectWithFile`, `Session.GetCurrentLanguageServiceWithAutoImports`, request-level `Session.GetLanguageServiceWithAutoImports(baseSnapshot, ...)`, `Session.WithLanguageServiceAndSnapshot`, `Session.WithSnapshotLoadingProjectTree`, `Session.adoptSnapshotChange`, and `Session.updateSnapshotRef` preparation/query APIs, dirty default-project marking/clearing, immutable snapshot clone parent/reason tracking, ProjectCollection default/configured/inferred project selection, `GetProjectByPath` and `Projects` ordering, containing-project enumeration, Session.GetLanguageService-shaped snapshot routing, LanguageService creation from snapshot, and retained import-resolution cache preservation)
 - test_project_background_update_contract: 1 (updateSnapshot background work enqueue summary)
 - test_project_background_warm_contract: 1 (pending-change warm auto-import cache request summary)
