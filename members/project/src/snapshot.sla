@@ -59,6 +59,14 @@ struct ProjectList {
     secondary: Project,
 }
 
+struct ProjectLanguageServiceList {
+    count: int,
+    has_primary: bool,
+    primary: LanguageService,
+    has_secondary: bool,
+    secondary: LanguageService,
+}
+
 struct ProjectCollection {
     configured_project_count: int,
     has_primary_configured_project: bool,
@@ -167,6 +175,34 @@ fn project_lookup_found(project: Project) -> ProjectLookup {
 
 fn project_list_empty() -> ProjectList {
     return ProjectList { count: 0, has_primary: false, primary: project_empty_project(), has_secondary: false, secondary: project_empty_project() };
+}
+
+fn project_language_service_list_empty() -> ProjectLanguageServiceList {
+    let empty_program = project_empty_program();
+    let empty_service = language_service_new("", 0, empty_program, "", 0);
+    return ProjectLanguageServiceList { count: 0, has_primary: false, primary: empty_service, has_secondary: false, secondary: empty_service };
+}
+
+fn project_language_service_from_project(project: Project, active_file: ptr, active_file_len: int) -> LanguageService {
+    return language_service_new(project.config_file_path, project.config_file_path_len, project.program, active_file, active_file_len);
+}
+
+fn project_language_service_list_from_projects(projects: ProjectList, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
+    let list = project_language_service_list_empty();
+    if projects.has_primary {
+        if projects.primary.has_program {
+            list = ProjectLanguageServiceList { count: 1, has_primary: true, primary: project_language_service_from_project(projects.primary, active_file, active_file_len), has_secondary: false, secondary: list.secondary };
+        };
+    };
+    if projects.has_secondary {
+        if projects.secondary.has_program {
+            if list.count == 0 {
+                return ProjectLanguageServiceList { count: 1, has_primary: true, primary: project_language_service_from_project(projects.secondary, active_file, active_file_len), has_secondary: false, secondary: list.secondary };
+            };
+            return ProjectLanguageServiceList { count: 2, has_primary: true, primary: list.primary, has_secondary: true, secondary: project_language_service_from_project(projects.secondary, active_file, active_file_len) };
+        };
+    };
+    return list;
 }
 
 fn project_with_dirty(project: Project, dirty: bool, snapshot_id: int) -> Project {
@@ -802,4 +838,16 @@ fn project_session_get_projects_for_file(session: ProjectSession, file_name: ptr
 
 fn project_session_prepare_language_service_and_projects_for_file(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
     return project_session_prepare_resource_request(session, project_resource_request_document(file_name, file_name_len));
+}
+
+fn project_session_prepare_language_services_for_documents(session: ProjectSession, active_file: ptr, active_file_len: int) -> ProjectSession {
+    if active_file_len == 0 {
+        return project_session_prepare_resource_request(session, project_resource_request_empty());
+    };
+    return project_session_prepare_resource_request(session, project_resource_request_document(active_file, active_file_len));
+}
+
+fn project_session_get_language_services_for_documents(session: ProjectSession, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
+    let projects = project_snapshot_projects(session.current_snapshot);
+    return project_language_service_list_from_projects(projects, active_file, active_file_len);
 }

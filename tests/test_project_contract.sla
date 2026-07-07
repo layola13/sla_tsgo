@@ -483,6 +483,39 @@
     if projects.secondary.kind != PROJECT_KIND_INFERRED { panic(345); };
 }
 
+@test "project session language services for documents returns all project services"() {
+    let configured_text = "let configured = 1;";
+    let loose_text = "let loose = 2;";
+    let state = session_parse_file(empty_session(), STR_PTR(configured_text), STR_LEN(configured_text));
+    let configured_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), configured_opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(configured_text), STR_LEN(configured_text));
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR(loose_text), STR_LEN(loose_text));
+    let with_inferred = project_snapshot_with_inferred(snapshot, inferred_program);
+    let session = project_session_from_snapshot(state, with_inferred);
+    let prepared = project_session_prepare_language_services_for_documents(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if prepared.current_snapshot.snapshot_id != with_inferred.snapshot_id { panic(350); };
+    let services = project_session_get_language_services_for_documents(prepared, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if services.count != 2 { panic(351); };
+    if services.primary.project_path_len != STR_LEN("/repo/tsconfig.json") { panic(352); };
+    if services.secondary.project_path_len != STR_LEN("/dev/null/inferred") { panic(353); };
+    if services.primary.active_file_len != STR_LEN("/repo/a.ts") { panic(354); };
+    if services.secondary.active_file_len != STR_LEN("/repo/a.ts") { panic(355); };
+}
+
+@test "project session language services for empty documents use empty active file"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_language_services_for_documents(session, "", 0);
+    if prepared.current_snapshot.snapshot_id != snapshot.snapshot_id { panic(360); };
+    let services = project_session_get_language_services_for_documents(prepared, "", 0);
+    if services.count != 1 { panic(361); };
+    if services.primary.active_file_len != 0 { panic(362); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
