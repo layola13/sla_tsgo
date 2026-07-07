@@ -94,7 +94,8 @@ fn resolved_module_for_path(path_ptr: ptr, path_len: int, spec_slice: ptr, defau
 }
 
 fn resolve_existing_path(path_ptr: ptr, path_len: int, default_ext: int) -> ResolutionResult {
-    let exists = SLA_FS_EXISTS(path_ptr, path_len);
+    let probe = buf_clone(path_ptr, path_len);
+    let exists = SLA_FS_EXISTS(probe.ptr, probe.len);
     if exists != 1 { return resolution_not_found(); };
     let ext_tag = path_extension_kind_len(path_ptr, path_len);
     if ext_tag != EXT_NONE {
@@ -117,6 +118,13 @@ fn buf_append(dst: ptr, off: int, src: ptr, n: int) -> int {
     return off + n;
 }
 
+fn buf_clone(src: ptr, n: int) -> PathSlice {
+    let out = SLA_BUF_ALLOC(n);
+    let off = 0;
+    off = buf_append(out, off, src, n);
+    return PathSlice { ptr: out, len: n };
+}
+
 // Build "<dir>/node_modules/<pkg>/<suffix>" into a fresh buffer and probe it.
 // On a hit, returns RESOLVE_OK with the built path and given extension.
 fn probe_node_modules_candidate(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, suffix: ptr, suffix_len: int, ext: int) -> ResolutionResult {
@@ -128,7 +136,8 @@ fn probe_node_modules_candidate(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, 
     off = buf_append(buf, off, STR_PTR(nm), 14);
     off = buf_append(buf, off, pkg, pkg_len);
     off = buf_append(buf, off, suffix, suffix_len);
-    let exists = SLA_FS_EXISTS(buf, total);
+    let probe = buf_clone(buf, total);
+    let exists = SLA_FS_EXISTS(probe.ptr, probe.len);
     if exists != 1 { return resolution_not_found(); };
     return resolution_ok(resolved_module_valid(buf, total, ext));
 }
@@ -147,7 +156,8 @@ fn resolve_node_modules_package_json(dir: ptr, dir_len: int, pkg: ptr, pkg_len: 
     po = buf_append(pj_buf, po, STR_PTR(nm), 14);
     po = buf_append(pj_buf, po, pkg, pkg_len);
     po = buf_append(pj_buf, po, STR_PTR(pj), 13);
-    let exists = SLA_FS_EXISTS(pj_buf, pj_total);
+    let pj_probe = buf_clone(pj_buf, pj_total);
+    let exists = SLA_FS_EXISTS(pj_probe.ptr, pj_probe.len);
     if exists != 1 { return resolution_not_found(); };
     let fields = parse_package_json_from_path(pj_buf, pj_total);
     if fields.parse_ok != true { return resolution_not_found(); };
@@ -169,7 +179,8 @@ fn resolve_node_modules_package_json(dir: ptr, dir_len: int, pkg: ptr, pkg_len: 
     off = buf_append(buf, off, STR_PTR("/"), 1);
     let esrc = SLA_PTR_ADD(entry.entry_ptr, estart);
     off = buf_append(buf, off, esrc, eff_len);
-    let ex2 = SLA_FS_EXISTS(buf, total);
+    let probe = buf_clone(buf, total);
+    let ex2 = SLA_FS_EXISTS(probe.ptr, probe.len);
     if ex2 != 1 { return resolution_not_found(); };
     let ext_tag = path_extension_kind_len(buf, total);
     if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
@@ -189,7 +200,8 @@ fn resolve_node_modules_exports(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) 
     off = buf_append(pj_buf, off, STR_PTR(nm), 14);
     off = buf_append(pj_buf, off, pkg, pkg_len);
     off = buf_append(pj_buf, off, STR_PTR(pj), 13);
-    let exists = SLA_FS_EXISTS(pj_buf, pj_total);
+    let pj_probe = buf_clone(pj_buf, pj_total);
+    let exists = SLA_FS_EXISTS(pj_probe.ptr, pj_probe.len);
     if exists != 1 { return resolution_not_found(); };
     let entry = package_json_exports_entry_from_path(pj_buf, pj_total);
     if entry.present != true { return resolution_not_found(); };
@@ -208,7 +220,8 @@ fn resolve_node_modules_exports(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) 
     off2 = buf_append(buf, off2, STR_PTR("/"), 1);
     let esrc = SLA_PTR_ADD(entry.entry_ptr, estart);
     off2 = buf_append(buf, off2, esrc, eff_len);
-    let ex2 = SLA_FS_EXISTS(buf, total);
+    let probe = buf_clone(buf, total);
+    let ex2 = SLA_FS_EXISTS(probe.ptr, probe.len);
     if ex2 != 1 { return resolution_not_found(); };
     let ext_tag = path_extension_kind_len(buf, total);
     if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
@@ -436,7 +449,8 @@ fn resolve_relative(specifier: ptr, specifier_len: int, containing_dir: ptr, dir
     if is_relative_path(specifier, specifier_len) != true {
         return resolution_not_found();
     };
-    return resolve_existing_path(specifier, specifier_len, EXT_TS);
+    let candidate = path_to_path(specifier, specifier_len, containing_dir, dir_len, true);
+    return resolve_existing_path(candidate.ptr, candidate.len, EXT_TS);
 }
 
 fn resolve_url(specifier: ptr, specifier_len: int) -> ResolutionResult {
@@ -469,28 +483,24 @@ fn resolve_hash_import_in_dir(specifier: ptr, specifier_len: int, dir: ptr, dir_
     let po = 0;
     po = buf_append(pj_buf, po, dir, dir_len);
     po = buf_append(pj_buf, po, STR_PTR(pj), 13);
-    let exists = SLA_FS_EXISTS(pj_buf, pj_total);
-    if exists != 1 { return resolution_not_found(); };
-    let buf = SLA_FS_READ_TO_STRING(pj_buf, pj_total, 1048576);
-    let data = SLA_FS_BUFFER_DATA(buf);
-    let data_len = SLA_FS_BUFFER_LEN(buf);
-    if data_len == 0 { return resolution_not_found(); };
-    let entry = package_json_imports_entry_from_text(data, data_len, specifier, specifier_len);
+    let entry = package_json_imports_entry_from_path(pj_buf, pj_total, specifier, specifier_len);
     if entry.present != true { return resolution_not_found(); };
+    let target = buf_clone(entry.entry_ptr, entry.entry_len);
     // strip a leading "./" from the target for clean joining to <dir>
     let estart = 0;
-    if entry.entry_len >= 2 {
-        if SLA_BYTE_AT(entry.entry_ptr, 0) == 46 { if SLA_BYTE_AT(entry.entry_ptr, 1) == 47 { estart = 2; }; };
+    if target.len >= 2 {
+        if SLA_BYTE_AT(target.ptr, 0) == 46 { if SLA_BYTE_AT(target.ptr, 1) == 47 { estart = 2; }; };
     };
-    let eff_len = entry.entry_len - estart;
+    let eff_len = target.len - estart;
     let total = dir_len + 1 + eff_len;
     let out = SLA_BUF_ALLOC(total);
     let wo = 0;
     wo = buf_append(out, wo, dir, dir_len);
     wo = buf_append(out, wo, STR_PTR("/"), 1);
-    let esrc = SLA_PTR_ADD(entry.entry_ptr, estart);
+    let esrc = SLA_PTR_ADD(target.ptr, estart);
     wo = buf_append(out, wo, esrc, eff_len);
-    let ex2 = SLA_FS_EXISTS(out, total);
+    let probe = buf_clone(out, total);
+    let ex2 = SLA_FS_EXISTS(probe.ptr, probe.len);
     if ex2 != 1 { return resolution_not_found(); };
     let ext_tag = path_extension_kind_len(out, total);
     if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };

@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 46 contract test files, 1175 tests
+tests/                                # 46 contract test files, 1189 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1175 tests)
+## Test Summary (1189 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -91,7 +91,7 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_session_contract: 6 (session state + project open + file-path helpers)
 - test_sourcemap_contract: 8 (mapping state, VLQ, reset helpers)
 - test_transformer_contract: 14 (visitor state and transform pipeline helpers)
-- test_compiler_contract: 36 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, retained processedFiles resolved module/type-resolution/package-json cache hooks, and program pipeline helpers)
+- test_compiler_contract: 39 (compile phases, declaration emit, Go-shaped ProgramOptions/Program shell, retained multi-source-file lookup, ToPath-style normalized source lookup including URL/UNC/file-URL roots, retained processedFiles resolved module/type-resolution/package-json cache hooks, real resolver-backed module/package-json cache entrypoints, and program pipeline helpers)
 - test_emitter_contract: 20 (emit context, result, and output-path helpers)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)
@@ -99,9 +99,10 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_codeactions_contract: 6 (code action helpers)
 - test_execute_contract: 49 (execution dispatch + length-aware CLI arg parsing)
 - test_execute_extra_contract: 23 (execute helper regressions and workspace-symbol/references/VS-references/formatting-family/selection-range/linked-editing/folding/CodeLens/inlay-hint/semantic-token/definition-family/rename/willRenameFiles/signature-help/hover/VS-onAutoInsert dispatch)
-- test_module_contract: 10 (module resolver helpers)
+- test_module_contract: 19 (module resolver helpers, real node_modules/package.json exports/types lookup, ancestor walking, containing-directory relative resolution, and package.json imports hash specifiers)
 - test_tspath_contract: 15 (path separators, dynamic/absolute paths, UNC/URL/untitled/local-file-URL roots, extension suffix classification, and ToPath-style normalization/canonicalization helpers)
 - test_modulespecifiers_contract: 152 (specifier preference, relative preference summary, ending preference inference, allowed-ending ordering and TS-extension preference, rootDirs relative summaries, file-name enumeration with symlink/ignored-path ordering, non-JS declaration real-filename summaries, auto-import ranking and fix sorting, direct path/local-choice/node_modules helpers, package exports/imports entry/target/path matching, package-json imports entry routing, exports/imports value-type dispatch, resolution-order, array/object conditional traversal, package-json directory attempt and loop summaries, paths/baseUrl candidate generation summaries, local options and external boundary summaries, single-path and two-path candidate generation summaries, local bucket aggregation, node_modules path parts, entrypoint endings, @types package-name conversion, redirect/global-cache accessibility)
+- test_packagejson_contract: 22 (package.json metadata helpers, real field parsing, exports root/subpath patterns, imports exact/wildcard entries, and path parsing)
 - test_json_contract: 10 (JSON parse, object/array traversal, iteration, nested access)
 - test_discovery_contract: 3 (file existence checks, candidate search)
 - test_scanner_contract: 15 (identifier, number, string, punctuation, operators, multi-token, EOF)

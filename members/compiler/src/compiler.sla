@@ -7,6 +7,8 @@
 @import "../../checker/src/checker.sla"
 @import "../../emitter/src/emitter.sla"
 @import "../../tsoptions/src/options.sla"
+@import "../../module/src/resolver.sla"
+@import "../../packagejson/src/packagejson.sla"
 @import "../../project/src/session.sla"
 @import "../../syntax/src/tsconfig.sla"
 @import "../../tspath/src/path.sla"
@@ -192,6 +194,16 @@ struct Program {
     processed_files: ProgramProcessedFilesRetained,
 }
 
+struct ProgramModuleResolutionResult {
+    program: Program,
+    resolution: ResolutionResult,
+}
+
+struct ProgramPackageJsonCacheResult {
+    program: Program,
+    info: PackageJsonInfo,
+}
+
 fn program_empty_source_file() -> ProgramSourceFile {
     return ProgramSourceFile { file_name: "", file_name_len: 0, path: "", path_len: 0, text_len: 0, node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, parse_ok: false };
 }
@@ -303,6 +315,19 @@ fn program_path_eq(a: ptr, a_len: int, b: ptr, b_len: int, use_case_sensitive: b
 
 fn program_source_path_matches_query(source: ProgramSourceFile, query: ptr, query_len: int, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> bool {
     return path_to_path_eq(source.path, source.path_len, query, query_len, current_directory, current_directory_len, use_case_sensitive_file_names);
+}
+
+fn program_directory_slice_for_path(program: Program, path: ptr, path_len: int) -> PathSlice {
+    let normalized = path_to_path(path, path_len, program.opts.current_directory, program.opts.current_directory_len, program.opts.use_case_sensitive_file_names);
+    let i = normalized.len;
+    while i > 0 {
+        if SLA_BYTE_AT(normalized.ptr, i - 1) == DIRECTORY_SEPARATOR {
+            if i == 1 { return PathSlice { ptr: normalized.ptr, len: 1 }; };
+            return PathSlice { ptr: normalized.ptr, len: i - 1 };
+        };
+        i = i - 1;
+    }
+    return PathSlice { ptr: program.opts.current_directory, len: program.opts.current_directory_len };
 }
 
 fn program_slice_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
@@ -610,6 +635,34 @@ fn program_with_package_json_cache_entry(program: Program, entry: ProgramPackage
 fn program_with_package_json_cache(program: Program, package_json_path: ptr, package_json_path_len: int, package_directory: ptr, package_directory_len: int, package_type: int, has_exports: bool, has_imports: bool, has_types: bool) -> Program {
     let entry = program_package_json_cache_entry(package_json_path, package_json_path_len, package_directory, package_directory_len, package_type, has_exports, has_imports, has_types);
     return program_with_package_json_cache_entry(program, entry);
+}
+
+fn program_module_resolution_result(program: Program, resolution: ResolutionResult) -> ProgramModuleResolutionResult {
+    return ProgramModuleResolutionResult { program: program, resolution: resolution };
+}
+
+fn program_package_json_cache_result(program: Program, info: PackageJsonInfo) -> ProgramPackageJsonCacheResult {
+    return ProgramPackageJsonCacheResult { program: program, info: info };
+}
+
+fn program_resolve_module(program: Program, containing_file_path: ptr, containing_file_path_len: int, module_name: ptr, module_name_len: int, resolution_mode: int) -> ProgramModuleResolutionResult {
+    let containing_dir = program_directory_slice_for_path(program, containing_file_path, containing_file_path_len);
+    let resolution = resolve_module(module_name, module_name_len, containing_dir.ptr, containing_dir.len, resolution_mode);
+    if resolution.status != RESOLVE_OK {
+        return program_module_resolution_result(program, resolution);
+    };
+    let next = program_with_resolved_module(program, containing_file_path, containing_file_path_len, module_name, module_name_len, resolution_mode, resolution.module.path_ptr, resolution.module.path_len, resolution.module.extension, resolution.module.is_external);
+    return program_module_resolution_result(next, resolution);
+}
+
+fn program_cache_package_json_from_path(program: Program, package_json_path: ptr, package_json_path_len: int) -> ProgramPackageJsonCacheResult {
+    let info = package_json_info_from_path(package_json_path, package_json_path_len);
+    if info.found != true {
+        return program_package_json_cache_result(program, info);
+    };
+    let package_dir = program_directory_slice_for_path(program, package_json_path, package_json_path_len);
+    let next = program_with_package_json_cache(program, package_json_path, package_json_path_len, package_dir.ptr, package_dir.len, info.package_type, info.has_exports, info.has_imports, info.has_types);
+    return program_package_json_cache_result(next, info);
 }
 
 fn program_get_source_file_at(program: Program, index: int) -> ProgramSourceFileLookup {

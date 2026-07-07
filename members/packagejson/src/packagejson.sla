@@ -27,11 +27,31 @@ fn package_json_empty() -> PackageJsonInfo {
     return PackageJsonInfo { found: false, package_type: PACKAGE_JSON_NONE, has_exports: false, has_imports: false, has_types: false };
 }
 
+fn package_json_bytes_eq(text: ptr, text_len: int, expected: ptr, expected_len: int) -> bool {
+    if text_len != expected_len { return false; };
+    let i = 0;
+    while i < expected_len {
+        if SLA_BYTE_AT(text, i) != SLA_BYTE_AT(expected, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn package_json_type_from_parts(kind: ptr, kind_len: int) -> int {
+    if package_json_bytes_eq(kind, kind_len, STR_PTR("module"), STR_LEN("module")) {
+        return PACKAGE_JSON_MODULE;
+    };
+    if package_json_bytes_eq(kind, kind_len, STR_PTR("commonjs"), STR_LEN("commonjs")) {
+        return PACKAGE_JSON_COMMONJS;
+    };
+    return PACKAGE_JSON_NONE;
+}
+
 fn package_json_from_type(kind: ptr) -> PackageJsonInfo {
-    if str_eq(kind, "module") {
+    if package_json_type_from_parts(kind, STR_LEN("module")) == PACKAGE_JSON_MODULE {
         return PackageJsonInfo { found: true, package_type: PACKAGE_JSON_MODULE, has_exports: false, has_imports: false, has_types: false };
     };
-    if str_eq(kind, "commonjs") {
+    if package_json_type_from_parts(kind, STR_LEN("commonjs")) == PACKAGE_JSON_COMMONJS {
         return PackageJsonInfo { found: true, package_type: PACKAGE_JSON_COMMONJS, has_exports: false, has_imports: false, has_types: false };
     };
     return PackageJsonInfo { found: true, package_type: PACKAGE_JSON_NONE, has_exports: false, has_imports: false, has_types: false };
@@ -47,6 +67,58 @@ fn package_json_with_imports(info: PackageJsonInfo) -> PackageJsonInfo {
 
 fn package_json_with_types(info: PackageJsonInfo) -> PackageJsonInfo {
     return PackageJsonInfo { found: info.found, package_type: info.package_type, has_exports: info.has_exports, has_imports: info.has_imports, has_types: true };
+}
+
+fn package_json_info_from_text(data: ptr, data_len: int) -> PackageJsonInfo {
+    if data_len == 0 {
+        return package_json_empty();
+    };
+
+    let root = JSON_PARSE(data, data_len);
+    if JSON_KIND(root) != PKG_JSON_KIND_OBJECT {
+        return package_json_empty();
+    };
+
+    let package_type = PACKAGE_JSON_NONE;
+    let type_node = SLA_JSON_OBJECT_GET(root, STR_PTR("type"), STR_LEN("type"));
+    if JSON_KIND(type_node) == PKG_JSON_KIND_STRING {
+        let type_sptr = SLA_JSON_STRING_PTR(type_node);
+        let type_slen = SLA_JSON_STRING_LEN(type_node);
+        package_type = package_json_type_from_parts(type_sptr, type_slen);
+    };
+
+    let exports_node = SLA_JSON_OBJECT_GET(root, STR_PTR("exports"), STR_LEN("exports"));
+    let exports_kind = JSON_KIND(exports_node);
+    let has_exports = false;
+    if exports_kind == PKG_JSON_KIND_OBJECT { has_exports = true; };
+    if exports_kind == PKG_JSON_KIND_STRING { has_exports = true; };
+
+    let imports_node = SLA_JSON_OBJECT_GET(root, STR_PTR("imports"), STR_LEN("imports"));
+    let has_imports = JSON_KIND(imports_node) == PKG_JSON_KIND_OBJECT;
+
+    let types_node = SLA_JSON_OBJECT_GET(root, STR_PTR("types"), STR_LEN("types"));
+    let typings_node = SLA_JSON_OBJECT_GET(root, STR_PTR("typings"), STR_LEN("typings"));
+    let has_types = false;
+    if JSON_KIND(types_node) == PKG_JSON_KIND_STRING { has_types = true; };
+    if JSON_KIND(typings_node) == PKG_JSON_KIND_STRING { has_types = true; };
+
+    return PackageJsonInfo { found: true, package_type: package_type, has_exports: has_exports, has_imports: has_imports, has_types: has_types };
+}
+
+fn package_json_info_from_path(path_ptr: ptr, path_len: int) -> PackageJsonInfo {
+    let exists = SLA_FS_EXISTS(path_ptr, path_len);
+    if exists != 1 {
+        return package_json_empty();
+    };
+
+    let buf = SLA_FS_READ_TO_STRING(path_ptr, path_len, 1048576);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let data_len = SLA_FS_BUFFER_LEN(buf);
+    if data_len == 0 {
+        return package_json_empty();
+    };
+
+    return package_json_info_from_text(data, data_len);
 }
 
 // === Real field parsing (ported from tsgo/internal/packagejson) ===
@@ -101,12 +173,10 @@ fn package_json_fields_empty() -> PackageJsonFields {
 
 // Map a "type" string slice to a package-type ordinal.
 fn package_json_type_from_slice(s: ptr) -> int {
-    if str_eq(s, "module") {
-        return PACKAGE_JSON_MODULE;
-    };
-    if str_eq(s, "commonjs") {
-        return PACKAGE_JSON_COMMONJS;
-    };
+    let module_match = package_json_type_from_parts(s, STR_LEN("module"));
+    if module_match == PACKAGE_JSON_MODULE { return PACKAGE_JSON_MODULE; };
+    let commonjs_match = package_json_type_from_parts(s, STR_LEN("commonjs"));
+    if commonjs_match == PACKAGE_JSON_COMMONJS { return PACKAGE_JSON_COMMONJS; };
     return PACKAGE_JSON_NONE;
 }
 
@@ -180,8 +250,7 @@ fn parse_package_json_from_text(data: ptr, data_len: int) -> PackageJsonFields {
     if JSON_KIND(type_node) == PKG_JSON_KIND_STRING {
         let type_sptr = SLA_JSON_STRING_PTR(type_node);
         let type_slen = SLA_JSON_STRING_LEN(type_node);
-        let type_slice = STRING_FROM_PARTS(type_sptr, type_slen);
-        package_type = package_json_type_from_slice(type_slice);
+        package_type = package_json_type_from_parts(type_sptr, type_slen);
     };
 
     return PackageJsonFields {
@@ -375,6 +444,17 @@ fn pkg_ends_with(hay: ptr, hay_len: int, suf: ptr, suf_len: int) -> bool {
     return true;
 }
 
+fn pkg_copy_entry(src: ptr, src_len: int) -> PackageJsonTypesEntry {
+    let out = SLA_BUF_ALLOC(src_len + 1);
+    let i = 0;
+    while i < src_len {
+        SLA_BYTE_PUT(out, i, SLA_BYTE_AT(src, i));
+        i = i + 1;
+    }
+    SLA_BYTE_PUT(out, src_len, 0);
+    return PackageJsonTypesEntry { present: true, entry_ptr: out, entry_len: src_len };
+}
+
 // Given an exports value node (string target or condition object) plus the
 // wildcard-matched segment [star, star+star_len), build "<target-with-* replaced>".
 // Returns a PackageJsonTypesEntry aliasing a freshly allocated buffer.
@@ -431,23 +511,25 @@ fn package_json_exports_subpath_from_text(data: ptr, data_len: int, subpath: ptr
     let count = SLA_JSON_VALUE_COUNT(exp);
     let ki = 0;
     while ki < count {
-        let key_ptr = SLA_JSON_OBJECT_KEY_PTR(exp, ki);
         let key_len = SLA_JSON_OBJECT_KEY_LEN(exp, ki);
-        let star = pkg_find_star(key_ptr, key_len);
+        let key_for_star = SLA_JSON_OBJECT_KEY_PTR(exp, ki);
+        let star = pkg_find_star(key_for_star, key_len);
         if star >= 0 {
             let pre_len = star;
             let suf_off = star + 1;
             let suf_len = key_len - suf_off;
-            let suf_ptr = SLA_PTR_ADD(key_ptr, suf_off);
+            let key_for_suffix = SLA_JSON_OBJECT_KEY_PTR(exp, ki);
+            let suf_ptr = SLA_PTR_ADD(key_for_suffix, suf_off);
             // request must start with the pattern prefix and end with the suffix,
             // and be long enough to contain a non-empty wildcard segment.
-            if pkg_starts_with(subpath, subpath_len, key_ptr, pre_len) {
+            let key_for_prefix = SLA_JSON_OBJECT_KEY_PTR(exp, ki);
+            if pkg_starts_with(subpath, subpath_len, key_for_prefix, pre_len) {
                 if pkg_ends_with(subpath, subpath_len, suf_ptr, suf_len) {
                     let mid_len = subpath_len - pre_len - suf_len;
                     if mid_len >= 0 {
                         let mid_ptr = SLA_PTR_ADD(subpath, pre_len);
                         // fetch this key's value (by key) and resolve target
-                        let val = SLA_JSON_OBJECT_GET(exp, key_ptr, key_len);
+                        let val = SLA_JSON_OBJECT_GET(exp, SLA_JSON_OBJECT_KEY_PTR(exp, ki), key_len);
                         let vk = JSON_KIND(val);
                         if vk == PKG_JSON_KIND_STRING {
                             return pkg_substitute_star(SLA_JSON_STRING_PTR(val), SLA_JSON_STRING_LEN(val), mid_ptr, mid_len);
@@ -498,12 +580,14 @@ fn package_json_imports_entry_from_text(data: ptr, data_len: int, spec: ptr, spe
     // First pass: exact key match (takes priority over wildcard patterns).
     let ei = 0;
     while ei < count {
-        let key_ptr = SLA_JSON_OBJECT_KEY_PTR(imp, ei);
         let key_len = SLA_JSON_OBJECT_KEY_LEN(imp, ei);
-        if pkg_find_star(key_ptr, key_len) < 0 {
+        let key_for_star = SLA_JSON_OBJECT_KEY_PTR(imp, ei);
+        if pkg_find_star(key_for_star, key_len) < 0 {
             if key_len == spec_len {
-                if pkg_starts_with(spec, spec_len, key_ptr, key_len) {
-                    let val = SLA_JSON_OBJECT_GET(imp, key_ptr, key_len);
+                let key_for_prefix = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(imp, ei), key_len);
+                if pkg_starts_with(spec, spec_len, key_for_prefix.entry_ptr, key_for_prefix.entry_len) {
+                    let key_for_value = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(imp, ei), key_len);
+                    let val = SLA_JSON_OBJECT_GET(imp, key_for_value.entry_ptr, key_for_value.entry_len);
                     let vk = JSON_KIND(val);
                     if vk == PKG_JSON_KIND_STRING {
                         return PackageJsonTypesEntry { present: true, entry_ptr: SLA_JSON_STRING_PTR(val), entry_len: SLA_JSON_STRING_LEN(val) };
@@ -522,20 +606,23 @@ fn package_json_imports_entry_from_text(data: ptr, data_len: int, spec: ptr, spe
     // Second pass: wildcard key match.
     let wi = 0;
     while wi < count {
-        let key_ptr = SLA_JSON_OBJECT_KEY_PTR(imp, wi);
         let key_len = SLA_JSON_OBJECT_KEY_LEN(imp, wi);
-        let star = pkg_find_star(key_ptr, key_len);
+        let key_for_star = SLA_JSON_OBJECT_KEY_PTR(imp, wi);
+        let star = pkg_find_star(key_for_star, key_len);
         if star >= 0 {
             let pre_len = star;
             let suf_off = star + 1;
             let suf_len = key_len - suf_off;
-            let suf_ptr = SLA_PTR_ADD(key_ptr, suf_off);
-            if pkg_starts_with(spec, spec_len, key_ptr, pre_len) {
+            let key_for_suffix = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(imp, wi), key_len);
+            let suf_ptr = SLA_PTR_ADD(key_for_suffix.entry_ptr, suf_off);
+            let key_for_prefix = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(imp, wi), key_len);
+            if pkg_starts_with(spec, spec_len, key_for_prefix.entry_ptr, pre_len) {
                 if pkg_ends_with(spec, spec_len, suf_ptr, suf_len) {
                     let mid_len = spec_len - pre_len - suf_len;
                     if mid_len >= 0 {
                         let mid_ptr = SLA_PTR_ADD(spec, pre_len);
-                        let val = SLA_JSON_OBJECT_GET(imp, key_ptr, key_len);
+                        let key_for_value = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(imp, wi), key_len);
+                        let val = SLA_JSON_OBJECT_GET(imp, key_for_value.entry_ptr, key_for_value.entry_len);
                         let vk = JSON_KIND(val);
                         if vk == PKG_JSON_KIND_STRING {
                             return pkg_substitute_star(SLA_JSON_STRING_PTR(val), SLA_JSON_STRING_LEN(val), mid_ptr, mid_len);
@@ -553,4 +640,18 @@ fn package_json_imports_entry_from_text(data: ptr, data_len: int, spec: ptr, spe
         wi = wi + 1;
     }
     return PackageJsonTypesEntry { present: false, entry_ptr: "", entry_len: 0 };
+}
+
+fn package_json_imports_entry_from_path(path_ptr: ptr, path_len: int, spec: ptr, spec_len: int) -> PackageJsonTypesEntry {
+    let exists = SLA_FS_EXISTS(path_ptr, path_len);
+    if exists != 1 {
+        return PackageJsonTypesEntry { present: false, entry_ptr: "", entry_len: 0 };
+    };
+    let buf = SLA_FS_READ_TO_STRING(path_ptr, path_len, 1048576);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let data_len = SLA_FS_BUFFER_LEN(buf);
+    if data_len == 0 {
+        return PackageJsonTypesEntry { present: false, entry_ptr: "", entry_len: 0 };
+    };
+    return package_json_imports_entry_from_text(data, data_len, spec, spec_len);
 }

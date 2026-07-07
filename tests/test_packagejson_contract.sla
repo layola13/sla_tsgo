@@ -210,3 +210,19 @@
     let e = package_json_exports_subpath_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(sp), STR_LEN(sp));
     if e.present != false { panic(305); };
 }
+
+@test "imports exact entry"() {
+    let json = "{\"imports\":{\"#dep\":\"./src/dep.d.ts\"}}";
+    let spec = "#dep";
+    let e = package_json_imports_entry_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(spec), STR_LEN(spec));
+    if e.present != true { panic(306); };
+    if e.entry_len != STR_LEN("./src/dep.d.ts") { panic(307); };
+}
+
+@test "imports wildcard entry"() {
+    let json = "{\"imports\":{\"#internal/*\":\"./src/internal/*.d.ts\"}}";
+    let spec = "#internal/helper";
+    let e = package_json_imports_entry_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(spec), STR_LEN(spec));
+    if e.present != true { panic(308); };
+    if e.entry_len != STR_LEN("./src/internal/helper.d.ts") { panic(309); };
+}
