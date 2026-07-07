@@ -3,6 +3,44 @@
 @import "session.sla"
 @import "../../compiler/src/compiler.sla"
 @import "../../ls/src/ls.sla"
+@import "sa_std/string.sa"
+
+const PROJECT_KIND_INFERRED: int = 0;
+const PROJECT_KIND_CONFIGURED: int = 1;
+
+struct Project {
+    kind: int,
+    config_file_path: ptr,
+    config_file_path_len: int,
+    current_directory: ptr,
+    current_directory_len: int,
+    dirty: bool,
+    has_program: bool,
+    program: Program,
+    program_last_update: int,
+}
+
+struct ProjectLookup {
+    found: bool,
+    project: Project,
+}
+
+struct ProjectList {
+    count: int,
+    has_primary: bool,
+    primary: Project,
+    has_secondary: bool,
+    secondary: Project,
+}
+
+struct ProjectCollection {
+    configured_project_count: int,
+    has_primary_configured_project: bool,
+    primary_configured_project: Project,
+    has_inferred_project: bool,
+    inferred_project: Project,
+    open_file_count: int,
+}
 
 struct ProjectSnapshot {
     snapshot_id: int,
@@ -13,6 +51,142 @@ struct ProjectSnapshot {
     active_file_len: int,
     has_program: bool,
     program: Program,
+    collection: ProjectCollection,
+}
+
+fn project_empty_program() -> Program {
+    return program_new(program_options_default(), program_state_from_counts(0, 0, default_compiler_options()));
+}
+
+fn project_empty_project() -> Project {
+    return Project {
+        kind: PROJECT_KIND_INFERRED,
+        config_file_path: "",
+        config_file_path_len: 0,
+        current_directory: "",
+        current_directory_len: 0,
+        dirty: false,
+        has_program: false,
+        program: project_empty_program(),
+        program_last_update: 0,
+    };
+}
+
+fn project_lookup_missing() -> ProjectLookup {
+    return ProjectLookup { found: false, project: project_empty_project() };
+}
+
+fn project_lookup_found(project: Project) -> ProjectLookup {
+    return ProjectLookup { found: true, project: project };
+}
+
+fn project_list_empty() -> ProjectList {
+    return ProjectList { count: 0, has_primary: false, primary: project_empty_project(), has_secondary: false, secondary: project_empty_project() };
+}
+
+fn configured_project_new(config_file_path: ptr, config_file_path_len: int, current_directory: ptr, current_directory_len: int, program: Program, snapshot_id: int) -> Project {
+    return Project {
+        kind: PROJECT_KIND_CONFIGURED,
+        config_file_path: config_file_path,
+        config_file_path_len: config_file_path_len,
+        current_directory: current_directory,
+        current_directory_len: current_directory_len,
+        dirty: false,
+        has_program: true,
+        program: program,
+        program_last_update: snapshot_id,
+    };
+}
+
+fn inferred_project_new(current_directory: ptr, current_directory_len: int, program: Program, snapshot_id: int) -> Project {
+    return Project {
+        kind: PROJECT_KIND_INFERRED,
+        config_file_path: "/dev/null/inferred",
+        config_file_path_len: STR_LEN("/dev/null/inferred"),
+        current_directory: current_directory,
+        current_directory_len: current_directory_len,
+        dirty: false,
+        has_program: true,
+        program: program,
+        program_last_update: snapshot_id,
+    };
+}
+
+fn project_contains_file(project: Project, file_name: ptr, file_name_len: int) -> bool {
+    if project.has_program != true { return false; };
+    let lookup = program_get_source_file_by_path(project.program, file_name, file_name_len);
+    return lookup.found;
+}
+
+fn project_collection_empty() -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: 0,
+        has_primary_configured_project: false,
+        primary_configured_project: project_empty_project(),
+        has_inferred_project: false,
+        inferred_project: project_empty_project(),
+        open_file_count: 0,
+    };
+}
+
+fn project_collection_from_configured(project: Project, open_file_count: int) -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: 1,
+        has_primary_configured_project: true,
+        primary_configured_project: project,
+        has_inferred_project: false,
+        inferred_project: project_empty_project(),
+        open_file_count: open_file_count,
+    };
+}
+
+fn project_collection_with_inferred(configured: ProjectCollection, inferred: Project) -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: configured.configured_project_count,
+        has_primary_configured_project: configured.has_primary_configured_project,
+        primary_configured_project: configured.primary_configured_project,
+        has_inferred_project: true,
+        inferred_project: inferred,
+        open_file_count: configured.open_file_count,
+    };
+}
+
+fn project_collection_project_count(collection: ProjectCollection) -> int {
+    let count = collection.configured_project_count;
+    if collection.has_inferred_project { return count + 1; };
+    return count;
+}
+
+fn project_collection_get_default_project(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectLookup {
+    if collection.has_primary_configured_project {
+        if project_contains_file(collection.primary_configured_project, file_name, file_name_len) {
+            return project_lookup_found(collection.primary_configured_project);
+        };
+    };
+    if collection.has_inferred_project {
+        if project_contains_file(collection.inferred_project, file_name, file_name_len) {
+            return project_lookup_found(collection.inferred_project);
+        };
+    };
+    return project_lookup_missing();
+}
+
+fn project_collection_get_projects_containing_file(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectList {
+    let list = project_list_empty();
+    if collection.has_primary_configured_project {
+        if project_contains_file(collection.primary_configured_project, file_name, file_name_len) {
+            list = ProjectList { count: 1, has_primary: true, primary: collection.primary_configured_project, has_secondary: false, secondary: project_empty_project() };
+        };
+    };
+    if collection.has_inferred_project {
+        if project_contains_file(collection.inferred_project, file_name, file_name_len) {
+            if list.count == 0 {
+                return ProjectList { count: 1, has_primary: true, primary: collection.inferred_project, has_secondary: false, secondary: project_empty_project() };
+            };
+            return ProjectList { count: 2, has_primary: true, primary: list.primary, has_secondary: true, secondary: collection.inferred_project };
+        };
+    };
+    return list;
 }
 
 fn project_program_state_from_session(session: SessionState, options: CompilerOptions) -> ProgramState {
@@ -25,15 +199,34 @@ fn project_program_new_from_session(session: SessionState, opts: ProgramOptions)
 }
 
 fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, config_file_path_len: int, active_file: ptr, active_file_len: int, program: Program) -> ProjectSnapshot {
+    let project = configured_project_new(config_file_path, config_file_path_len, program.opts.current_directory, program.opts.current_directory_len, program, session.snapshot_id);
+    let collection = project_collection_from_configured(project, session.open_file_count);
     return ProjectSnapshot {
         snapshot_id: session.snapshot_id,
-        project_count: session.project_count,
+        project_count: project_collection_project_count(collection),
         config_file_path: config_file_path,
         config_file_path_len: config_file_path_len,
         active_file: active_file,
         active_file_len: active_file_len,
         has_program: true,
         program: program,
+        collection: collection,
+    };
+}
+
+fn project_snapshot_with_inferred(snapshot: ProjectSnapshot, inferred_program: Program) -> ProjectSnapshot {
+    let inferred = inferred_project_new(inferred_program.opts.current_directory, inferred_program.opts.current_directory_len, inferred_program, snapshot.snapshot_id);
+    let collection = project_collection_with_inferred(snapshot.collection, inferred);
+    return ProjectSnapshot {
+        snapshot_id: snapshot.snapshot_id,
+        project_count: project_collection_project_count(collection),
+        config_file_path: snapshot.config_file_path,
+        config_file_path_len: snapshot.config_file_path_len,
+        active_file: snapshot.active_file,
+        active_file_len: snapshot.active_file_len,
+        has_program: snapshot.has_program,
+        program: snapshot.program,
+        collection: collection,
     };
 }
 
@@ -46,7 +239,18 @@ fn project_snapshot_get_program(snapshot: ProjectSnapshot) -> Program {
     return snapshot.program;
 }
 
-fn project_snapshot_get_language_service(snapshot: ProjectSnapshot) -> LanguageService {
-    return language_service_new(snapshot.config_file_path, snapshot.config_file_path_len, snapshot.program, snapshot.active_file, snapshot.active_file_len);
+fn project_snapshot_get_default_project(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> ProjectLookup {
+    return project_collection_get_default_project(snapshot.collection, file_name, file_name_len);
 }
 
+fn project_snapshot_get_projects_containing_file(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> ProjectList {
+    return project_collection_get_projects_containing_file(snapshot.collection, file_name, file_name_len);
+}
+
+fn project_snapshot_get_language_service(snapshot: ProjectSnapshot) -> LanguageService {
+    let project = project_snapshot_get_default_project(snapshot, snapshot.active_file, snapshot.active_file_len);
+    if project.found {
+        return language_service_new(project.project.config_file_path, project.project.config_file_path_len, project.project.program, snapshot.active_file, snapshot.active_file_len);
+    };
+    return language_service_new(snapshot.config_file_path, snapshot.config_file_path_len, snapshot.program, snapshot.active_file, snapshot.active_file_len);
+}

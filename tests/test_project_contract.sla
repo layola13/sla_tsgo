@@ -41,6 +41,47 @@
     if lookup.file.declaration_count != 1 { panic(33); };
 }
 
+@test "project collection default project selects configured project"() {
+    let text = "let configured = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    if snapshot.collection.configured_project_count != 1 { panic(50); };
+    let found = project_snapshot_get_default_project(snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if found.found != true { panic(51); };
+    if found.project.kind != PROJECT_KIND_CONFIGURED { panic(52); };
+    if found.project.config_file_path_len != STR_LEN("/repo/tsconfig.json") { panic(53); };
+}
+
+@test "project collection falls back to inferred project"() {
+    let configured_text = "let configured = 1;";
+    let loose_text = "let loose = 2;";
+    let session = session_parse_file(empty_session(), STR_PTR(configured_text), STR_LEN(configured_text));
+    let configured_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), configured_opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(configured_text), STR_LEN(configured_text));
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR(loose_text), STR_LEN(loose_text));
+    let with_inferred = project_snapshot_with_inferred(snapshot, inferred_program);
+    if with_inferred.project_count != 2 { panic(60); };
+    let found = project_snapshot_get_default_project(with_inferred, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    if found.found != true { panic(61); };
+    if found.project.kind != PROJECT_KIND_INFERRED { panic(62); };
+}
+
+@test "project collection lists projects containing file"() {
+    let text = "let shared = 1;";
+    let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let configured_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), configured_opts, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR(text), STR_LEN(text));
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR(text), STR_LEN(text));
+    let with_inferred = project_snapshot_with_inferred(snapshot, inferred_program);
+    let containing = project_snapshot_get_projects_containing_file(with_inferred, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"));
+    if containing.count != 2 { panic(70); };
+    if containing.primary.kind != PROJECT_KIND_CONFIGURED { panic(71); };
+    if containing.secondary.kind != PROJECT_KIND_INFERRED { panic(72); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
@@ -51,4 +92,3 @@
     let cached = program_get_resolved_module(program, STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/a.ts"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/a.ts"), STR_PTR("foo"), STR_LEN("foo"), RESOLVE_MODE_NODE);
     if cached.found != true { panic(41); };
 }
-
