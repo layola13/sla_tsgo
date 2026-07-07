@@ -336,6 +336,50 @@
     if result.status != SESSION_LANGUAGE_SERVICE_OK { panic(231); };
 }
 
+@test "project session prepare language service updates missing project request"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let prepared = project_session_prepare_language_service(session, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    if prepared.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(240); };
+    if prepared.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(241); };
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED { panic(242); };
+    let result = project_session_get_language_service(prepared, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    if result.status != SESSION_LANGUAGE_SERVICE_NO_PROJECT { panic(243); };
+}
+
+@test "project session prepare language service updates dirty default project"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let dirty_snapshot = project_snapshot_mark_default_project_dirty(snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let dirty_lookup = project_snapshot_get_default_project(dirty_snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if dirty_lookup.found != true { panic(250); };
+    if dirty_lookup.project.dirty != true { panic(251); };
+    let session = project_session_from_snapshot(state, dirty_snapshot);
+    let prepared = project_session_prepare_language_service(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if prepared.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(252); };
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY { panic(253); };
+    let clean_lookup = project_snapshot_get_default_project(prepared.current_snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if clean_lookup.found != true { panic(254); };
+    if clean_lookup.project.dirty != false { panic(255); };
+    if clean_lookup.project.program_last_update != prepared.current_snapshot.snapshot_id { panic(256); };
+}
+
+@test "project snapshot dirty mark ignores missing files"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let marked = project_snapshot_mark_default_project_dirty(snapshot, STR_PTR("/repo/missing.ts"), STR_LEN("/repo/missing.ts"));
+    let lookup = project_snapshot_get_default_project(marked, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if lookup.found != true { panic(260); };
+    if lookup.project.dirty != false { panic(261); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));

@@ -153,6 +153,20 @@ fn project_list_empty() -> ProjectList {
     return ProjectList { count: 0, has_primary: false, primary: project_empty_project(), has_secondary: false, secondary: project_empty_project() };
 }
 
+fn project_with_dirty(project: Project, dirty: bool, snapshot_id: int) -> Project {
+    return Project {
+        kind: project.kind,
+        config_file_path: project.config_file_path,
+        config_file_path_len: project.config_file_path_len,
+        current_directory: project.current_directory,
+        current_directory_len: project.current_directory_len,
+        dirty: dirty,
+        has_program: project.has_program,
+        program: project.program,
+        program_last_update: snapshot_id,
+    };
+}
+
 fn project_file_change_summary_empty() -> ProjectFileChangeSummary {
     return ProjectFileChangeSummary {
         opened: "",
@@ -274,6 +288,28 @@ fn project_collection_project_count(collection: ProjectCollection) -> int {
     return count;
 }
 
+fn project_collection_with_primary_configured_project(collection: ProjectCollection, project: Project) -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: collection.configured_project_count,
+        has_primary_configured_project: true,
+        primary_configured_project: project,
+        has_inferred_project: collection.has_inferred_project,
+        inferred_project: collection.inferred_project,
+        open_file_count: collection.open_file_count,
+    };
+}
+
+fn project_collection_with_inferred_project(collection: ProjectCollection, project: Project) -> ProjectCollection {
+    return ProjectCollection {
+        configured_project_count: collection.configured_project_count,
+        has_primary_configured_project: collection.has_primary_configured_project,
+        primary_configured_project: collection.primary_configured_project,
+        has_inferred_project: true,
+        inferred_project: project,
+        open_file_count: collection.open_file_count,
+    };
+}
+
 fn project_path_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
     if a_len != b_len { return false; };
     let i = 0;
@@ -342,6 +378,38 @@ fn project_collection_get_projects_containing_file(collection: ProjectCollection
         };
     };
     return list;
+}
+
+fn project_collection_mark_default_project_dirty(collection: ProjectCollection, file_name: ptr, file_name_len: int) -> ProjectCollection {
+    if collection.has_primary_configured_project {
+        if project_contains_file(collection.primary_configured_project, file_name, file_name_len) {
+            let project = project_with_dirty(collection.primary_configured_project, true, collection.primary_configured_project.program_last_update);
+            return project_collection_with_primary_configured_project(collection, project);
+        };
+    };
+    if collection.has_inferred_project {
+        if project_contains_file(collection.inferred_project, file_name, file_name_len) {
+            let project = project_with_dirty(collection.inferred_project, true, collection.inferred_project.program_last_update);
+            return project_collection_with_inferred_project(collection, project);
+        };
+    };
+    return collection;
+}
+
+fn project_collection_clear_default_project_dirty(collection: ProjectCollection, file_name: ptr, file_name_len: int, snapshot_id: int) -> ProjectCollection {
+    if collection.has_primary_configured_project {
+        if project_contains_file(collection.primary_configured_project, file_name, file_name_len) {
+            let project = project_with_dirty(collection.primary_configured_project, false, snapshot_id);
+            return project_collection_with_primary_configured_project(collection, project);
+        };
+    };
+    if collection.has_inferred_project {
+        if project_contains_file(collection.inferred_project, file_name, file_name_len) {
+            let project = project_with_dirty(collection.inferred_project, false, snapshot_id);
+            return project_collection_with_inferred_project(collection, project);
+        };
+    };
+    return collection;
 }
 
 fn session_language_service_missing(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> SessionLanguageServiceResult {
@@ -420,34 +488,58 @@ fn project_snapshot_with_inferred(snapshot: ProjectSnapshot, inferred_program: P
     };
 }
 
-fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChange) -> ProjectSnapshot {
-    if change.has_active_file {
-        return ProjectSnapshot {
-            snapshot_id: snapshot.snapshot_id + 1,
-            parent_snapshot_id: snapshot.snapshot_id,
-            update_reason: change.reason,
-            project_count: snapshot.project_count,
-            config_file_path: snapshot.config_file_path,
-            config_file_path_len: snapshot.config_file_path_len,
-            active_file: change.active_file,
-            active_file_len: change.active_file_len,
-            has_program: snapshot.has_program,
-            program: snapshot.program,
-            collection: snapshot.collection,
-        };
-    };
+fn project_snapshot_mark_default_project_dirty(snapshot: ProjectSnapshot, file_name: ptr, file_name_len: int) -> ProjectSnapshot {
+    let collection = project_collection_mark_default_project_dirty(snapshot.collection, file_name, file_name_len);
     return ProjectSnapshot {
-        snapshot_id: snapshot.snapshot_id + 1,
-        parent_snapshot_id: snapshot.snapshot_id,
-        update_reason: change.reason,
-        project_count: snapshot.project_count,
+        snapshot_id: snapshot.snapshot_id,
+        parent_snapshot_id: snapshot.parent_snapshot_id,
+        update_reason: snapshot.update_reason,
+        project_count: project_collection_project_count(collection),
         config_file_path: snapshot.config_file_path,
         config_file_path_len: snapshot.config_file_path_len,
         active_file: snapshot.active_file,
         active_file_len: snapshot.active_file_len,
         has_program: snapshot.has_program,
         program: snapshot.program,
-        collection: snapshot.collection,
+        collection: collection,
+    };
+}
+
+fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChange) -> ProjectSnapshot {
+    let next_id = snapshot.snapshot_id + 1;
+    let collection = snapshot.collection;
+    if change.reason == PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY {
+        if change.has_active_file {
+            collection = project_collection_clear_default_project_dirty(collection, change.active_file, change.active_file_len, next_id);
+        };
+    };
+    if change.has_active_file {
+        return ProjectSnapshot {
+            snapshot_id: next_id,
+            parent_snapshot_id: snapshot.snapshot_id,
+            update_reason: change.reason,
+            project_count: project_collection_project_count(collection),
+            config_file_path: snapshot.config_file_path,
+            config_file_path_len: snapshot.config_file_path_len,
+            active_file: change.active_file,
+            active_file_len: change.active_file_len,
+            has_program: snapshot.has_program,
+            program: snapshot.program,
+            collection: collection,
+        };
+    };
+    return ProjectSnapshot {
+        snapshot_id: next_id,
+        parent_snapshot_id: snapshot.snapshot_id,
+        update_reason: change.reason,
+        project_count: project_collection_project_count(collection),
+        config_file_path: snapshot.config_file_path,
+        config_file_path_len: snapshot.config_file_path_len,
+        active_file: snapshot.active_file,
+        active_file_len: snapshot.active_file_len,
+        has_program: snapshot.has_program,
+        program: snapshot.program,
+        collection: collection,
     };
 }
 
@@ -592,6 +684,13 @@ fn project_session_flush_changes(session: ProjectSession) -> ProjectSessionFlush
 fn project_session_prepare_language_service(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
     if session.pending_file_change_count != 0 {
         return project_session_update_snapshot_from_pending_for_file(session, PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES, file_name, file_name_len);
+    };
+    let project = project_snapshot_get_default_project(session.current_snapshot, file_name, file_name_len);
+    if project.found != true {
+        return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_NOT_LOADED, file_name, file_name_len));
+    };
+    if project.project.dirty {
+        return project_session_update_snapshot(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY, file_name, file_name_len));
     };
     return session;
 }
