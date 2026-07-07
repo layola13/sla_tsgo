@@ -212,6 +212,17 @@ struct CompileEmitTextResult {
     text: ptr,
 }
 
+struct ProgramEmitCaptureResult {
+    phase: int,
+    status: int,
+    write_count: int,
+    diagnostics_count: int,
+    file_name_len: int,
+    file_name: ptr,
+    text_len: int,
+    text: ptr,
+}
+
 // Go-aligned shell for internal/compiler.ProgramOptions. Pointer fields retain
 // the source strings so later slices can replace the current count-only state
 // with real host/config/module-resolution plumbing.
@@ -1429,25 +1440,38 @@ fn compile_file_full_with_options(text: ptr, text_len: int, options: CompilerOpt
     return fs4;
 }
 
-fn program_emit_to_text(program: Program, emit_only: int) -> CompileEmitTextResult {
+fn program_emit_to_capture(program: Program, emit_only: int) -> ProgramEmitCaptureResult {
     let has_primary = program.has_primary_source_file;
     let program_diagnostics = program.state.total_errors;
     if has_primary != true {
-        return CompileEmitTextResult { phase: PHASE_DONE, status: STATUS_EMIT_ERROR, emit_files: 0, diagnostics_count: 1, text_len: 0, text: "" };
+        return ProgramEmitCaptureResult { phase: PHASE_DONE, status: STATUS_EMIT_ERROR, write_count: 0, diagnostics_count: 1, file_name_len: 0, file_name: "", text_len: 0, text: "" };
     };
     let source = program.primary_source_file;
     let source_text_len = source.text_len;
     let source_text = source.text;
     let emitted_name = "input.ts";
-    let emitted = emit_source_text(STR_PTR(emitted_name), STR_LEN(emitted_name), source_text, source_text_len, emit_only);
+    let emitted = emit_source_text_capture(STR_PTR(emitted_name), STR_LEN(emitted_name), source_text, source_text_len, emit_only);
     let status = STATUS_OK;
     if emitted.success != true { status = STATUS_EMIT_ERROR; };
-    let files_written = emitted.files_written;
+    let write_count = emitted.write_count;
     let emitted_diagnostics = emitted.diagnostics_count;
     let diag_count = program_diagnostics + emitted_diagnostics;
+    let out_file_name_len = emitted.file_name_len;
+    let out_file_name = emitted.file_name;
     let out_text_len = emitted.text_len;
     let out_text = emitted.text;
-    return CompileEmitTextResult { phase: PHASE_DONE, status: status, emit_files: files_written, diagnostics_count: diag_count, text_len: out_text_len, text: out_text };
+    return ProgramEmitCaptureResult { phase: PHASE_DONE, status: status, write_count: write_count, diagnostics_count: diag_count, file_name_len: out_file_name_len, file_name: out_file_name, text_len: out_text_len, text: out_text };
+}
+
+fn program_emit_to_text(program: Program, emit_only: int) -> CompileEmitTextResult {
+    let captured = program_emit_to_capture(program, emit_only);
+    let phase = captured.phase;
+    let status = captured.status;
+    let write_count = captured.write_count;
+    let diagnostics_count = captured.diagnostics_count;
+    let text_len = captured.text_len;
+    let text = captured.text;
+    return CompileEmitTextResult { phase: phase, status: status, emit_files: write_count, diagnostics_count: diagnostics_count, text_len: text_len, text: text };
 }
 
 fn compile_ts_to_js_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileEmitTextResult {

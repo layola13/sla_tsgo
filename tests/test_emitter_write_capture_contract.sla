@@ -1,0 +1,27 @@
+@import "../members/emitter/src/emitter.sla"
+
+fn capture_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+    if actual_len != want_len { panic(code); };
+    let i = 0;
+    while i < actual_len {
+        let a = SLA_BYTE_AT(actual, i);
+        let b = SLA_BYTE_AT(want, i);
+        if a != b { panic(code); };
+        i = i + 1;
+    }
+}
+
+@test "emit write capture records file name and js text"() {
+    let file = "capture.ts";
+    let src = "let z: boolean = ok;";
+    let want = "let z = ok;";
+    let c = emit_source_text_capture(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), EMIT_JS);
+    let writes = c.write_count;
+    let file_name_len = c.file_name_len;
+    let file_name = c.file_name;
+    let text_len = c.text_len;
+    let text = c.text;
+    if writes != 1 { panic(10); };
+    capture_text_check(file_name, file_name_len, STR_PTR(file), STR_LEN(file), 11);
+    capture_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 12);
+}

@@ -48,6 +48,22 @@ struct EmitTextFile {
     success: bool,
 }
 
+struct EmitWriteCapture {
+    write_count: int,
+    file_name_len: int,
+    file_name: ptr,
+    text_len: int,
+    text: ptr,
+    source_map_url_pos: int,
+    skipped_dts_write: bool,
+    diagnostics_count: int,
+    transformed_nodes: int,
+    printed_nodes: int,
+    source_map_mappings: int,
+    output_path_count: int,
+    success: bool,
+}
+
 struct EmitContext {
     emit_target: int,
     indent_level: int,
@@ -289,6 +305,24 @@ fn emit_source_text(file_name: ptr, file_name_len: int, source: ptr, source_len:
     let js_len = text.len;
     let js_ptr = text.ptr;
     return EmitTextFile { text_len: js_len, text: js_ptr, files_written: files_written, diagnostics_count: diagnostics_count, transformed_nodes: transformed_nodes, printed_nodes: printed_nodes, source_map_mappings: source_map_mappings, output_path_count: output_path_count, success: success };
+}
+
+fn emit_capture_from_text_file(file_name: ptr, file_name_len: int, text_file: EmitTextFile) -> EmitWriteCapture {
+    let text_len = text_file.text_len;
+    let text_ptr = text_file.text;
+    let files_written = text_file.files_written;
+    let diagnostics_count = text_file.diagnostics_count;
+    let transformed_nodes = text_file.transformed_nodes;
+    let printed_nodes = text_file.printed_nodes;
+    let source_map_mappings = text_file.source_map_mappings;
+    let output_path_count = text_file.output_path_count;
+    let success = text_file.success;
+    return EmitWriteCapture { write_count: files_written, file_name_len: file_name_len, file_name: file_name, text_len: text_len, text: text_ptr, source_map_url_pos: -1, skipped_dts_write: false, diagnostics_count: diagnostics_count, transformed_nodes: transformed_nodes, printed_nodes: printed_nodes, source_map_mappings: source_map_mappings, output_path_count: output_path_count, success: success };
+}
+
+fn emit_source_text_capture(file_name: ptr, file_name_len: int, source: ptr, source_len: int, target: int) -> EmitWriteCapture {
+    let text_file = emit_source_text(file_name, file_name_len, source, source_len, target);
+    return emit_capture_from_text_file(file_name, file_name_len, text_file);
 }
 
 // ---------------------------------------------------------------------------
