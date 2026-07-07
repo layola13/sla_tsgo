@@ -324,6 +324,36 @@
     if updated.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CLOSE_FILE { panic(222); };
 }
 
+@test "project session did close schedules snapshot update"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if closed.has_scheduled_snapshot_update != true { panic(225); };
+    if closed.scheduled_snapshot_update_reason != PROJECT_UPDATE_REASON_DID_CLOSE_FILE { panic(226); };
+    if closed.scheduled_snapshot_update_generation != 1 { panic(227); };
+    let updated = project_session_run_scheduled_snapshot_update(closed);
+    if updated.has_scheduled_snapshot_update != false { panic(228); };
+    if updated.pending_file_change_count != 0 { panic(229); };
+    if updated.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CLOSE_FILE { panic(230); };
+}
+
+@test "project session did open cancels scheduled snapshot update"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let reopened = project_session_did_open_file(closed, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if reopened.has_scheduled_snapshot_update != false { panic(231); };
+    if reopened.scheduled_snapshot_update_generation != 2 { panic(232); };
+    if reopened.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_OPEN_FILE { panic(233); };
+    if reopened.pending_file_change_count != 0 { panic(234); };
+}
+
 @test "project session language service without pending changes reuses snapshot"() {
     let text = "let configured = 1;";
     let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
@@ -730,6 +760,20 @@
     if deleted.pending_file_changes.changed_count != 1 { panic(522); };
     if deleted.pending_file_changes.deleted_count != 1 { panic(523); };
     if deleted.pending_file_changes.includes_watch_change_outside_node_modules != true { panic(524); };
+}
+
+@test "project session watched files schedule diagnostics refresh"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let watched = project_session_did_change_watched_file(session, STR_PTR("/repo/new.ts"), STR_LEN("/repo/new.ts"), PROJECT_FILE_CHANGE_KIND_WATCH_CREATE);
+    if watched.diagnostics_refresh_scheduled != true { panic(525); };
+    if watched.diagnostics_refresh_generation != 1 { panic(526); };
+    let changed = project_session_did_change_file(watched, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if changed.diagnostics_refresh_scheduled != false { panic(527); };
+    if changed.diagnostics_refresh_generation != 2 { panic(528); };
 }
 
 @test "project session compiler options for inferred projects updates snapshot"() {

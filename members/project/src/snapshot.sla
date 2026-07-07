@@ -162,6 +162,11 @@ struct ProjectSession {
     current_snapshot: ProjectSnapshot,
     pending_file_change_count: int,
     pending_file_changes: ProjectFileChangeSummary,
+    has_scheduled_snapshot_update: bool,
+    scheduled_snapshot_update_reason: int,
+    scheduled_snapshot_update_generation: int,
+    diagnostics_refresh_scheduled: bool,
+    diagnostics_refresh_generation: int,
 }
 
 fn project_empty_program() -> Program {
@@ -775,6 +780,11 @@ fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot)
         current_snapshot: snapshot,
         pending_file_change_count: 0,
         pending_file_changes: project_file_change_summary_empty(),
+        has_scheduled_snapshot_update: false,
+        scheduled_snapshot_update_reason: PROJECT_UPDATE_REASON_UNKNOWN,
+        scheduled_snapshot_update_generation: 0,
+        diagnostics_refresh_scheduled: false,
+        diagnostics_refresh_generation: 0,
     };
 }
 
@@ -810,6 +820,11 @@ fn project_session_with_current_snapshot(session: ProjectSession, snapshot: Proj
         current_snapshot: snapshot,
         pending_file_change_count: session.pending_file_change_count,
         pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
     };
 }
 
@@ -861,23 +876,77 @@ fn project_session_with_pending(session: ProjectSession, summary: ProjectFileCha
         current_snapshot: session.current_snapshot,
         pending_file_change_count: pending_count,
         pending_file_changes: summary,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
     };
 }
 
+fn project_session_with_scheduler_state(session: ProjectSession, has_snapshot_update: bool, snapshot_reason: int, snapshot_generation: int, diagnostics_scheduled: bool, diagnostics_generation: int) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: session.pending_file_change_count,
+        pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: has_snapshot_update,
+        scheduled_snapshot_update_reason: snapshot_reason,
+        scheduled_snapshot_update_generation: snapshot_generation,
+        diagnostics_refresh_scheduled: diagnostics_scheduled,
+        diagnostics_refresh_generation: diagnostics_generation,
+    };
+}
+
+fn project_session_schedule_snapshot_update(session: ProjectSession, reason: int) -> ProjectSession {
+    return project_session_with_scheduler_state(session, true, reason, session.scheduled_snapshot_update_generation + 1, session.diagnostics_refresh_scheduled, session.diagnostics_refresh_generation);
+}
+
+fn project_session_cancel_scheduled_snapshot_update(session: ProjectSession) -> ProjectSession {
+    if session.has_scheduled_snapshot_update {
+        return project_session_with_scheduler_state(session, false, session.scheduled_snapshot_update_reason, session.scheduled_snapshot_update_generation + 1, session.diagnostics_refresh_scheduled, session.diagnostics_refresh_generation);
+    };
+    return session;
+}
+
+fn project_session_schedule_diagnostics_refresh(session: ProjectSession) -> ProjectSession {
+    return project_session_with_scheduler_state(session, session.has_scheduled_snapshot_update, session.scheduled_snapshot_update_reason, session.scheduled_snapshot_update_generation, true, session.diagnostics_refresh_generation + 1);
+}
+
+fn project_session_cancel_diagnostics_refresh(session: ProjectSession) -> ProjectSession {
+    if session.diagnostics_refresh_scheduled {
+        return project_session_with_scheduler_state(session, session.has_scheduled_snapshot_update, session.scheduled_snapshot_update_reason, session.scheduled_snapshot_update_generation, false, session.diagnostics_refresh_generation + 1);
+    };
+    return session;
+}
+
+fn project_session_run_scheduled_snapshot_update(session: ProjectSession) -> ProjectSession {
+    if session.has_scheduled_snapshot_update != true {
+        return session;
+    };
+    let reason = session.scheduled_snapshot_update_reason;
+    let cleared = project_session_with_scheduler_state(session, false, reason, session.scheduled_snapshot_update_generation, session.diagnostics_refresh_scheduled, session.diagnostics_refresh_generation);
+    return project_session_update_snapshot_from_pending(cleared, reason);
+}
+
 fn project_session_did_open_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
-    let summary = project_file_change_summary_open(session.pending_file_changes, uri, uri_len);
-    let pending = project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    let unscheduled = project_session_cancel_scheduled_snapshot_update(session);
+    let summary = project_file_change_summary_open(unscheduled.pending_file_changes, uri, uri_len);
+    let pending = project_session_with_pending(unscheduled, summary, unscheduled.pending_file_change_count + 1);
     return project_session_update_snapshot_from_pending_for_file(pending, PROJECT_UPDATE_REASON_DID_OPEN_FILE, uri, uri_len);
 }
 
 fn project_session_did_close_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
     let summary = project_file_change_summary_close(session.pending_file_changes);
-    return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    let pending = project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    return project_session_schedule_snapshot_update(pending, PROJECT_UPDATE_REASON_DID_CLOSE_FILE);
 }
 
 fn project_session_did_change_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
-    let summary = project_file_change_summary_change(session.pending_file_changes);
-    return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    let canceled = project_session_cancel_diagnostics_refresh(session);
+    let summary = project_file_change_summary_change(canceled.pending_file_changes);
+    return project_session_with_pending(canceled, summary, canceled.pending_file_change_count + 1);
 }
 
 fn project_session_did_save_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
@@ -887,13 +956,13 @@ fn project_session_did_save_file(session: ProjectSession, uri: ptr, uri_len: int
 fn project_session_did_change_watched_file(session: ProjectSession, uri: ptr, uri_len: int, kind: int) -> ProjectSession {
     let summary = project_file_change_summary_watch(session.pending_file_changes, uri, uri_len, kind);
     if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CREATE {
-        return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+        return project_session_schedule_diagnostics_refresh(project_session_with_pending(session, summary, session.pending_file_change_count + 1));
     };
     if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE {
-        return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+        return project_session_schedule_diagnostics_refresh(project_session_with_pending(session, summary, session.pending_file_change_count + 1));
     };
     if kind == PROJECT_FILE_CHANGE_KIND_WATCH_DELETE {
-        return project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+        return project_session_schedule_diagnostics_refresh(project_session_with_pending(session, summary, session.pending_file_change_count + 1));
     };
     return session;
 }
