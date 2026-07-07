@@ -136,6 +136,12 @@ struct ProjectSessionFlushResult {
     summary: ProjectFileChangeSummary,
 }
 
+struct ProjectSessionUpdateSnapshotResult {
+    session: ProjectSession,
+    snapshot: ProjectSnapshot,
+    caller_ref: bool,
+}
+
 struct ProjectSnapshot {
     snapshot_id: int,
     parent_snapshot_id: int,
@@ -770,9 +776,19 @@ fn project_session_with_current_snapshot(session: ProjectSession, snapshot: Proj
     };
 }
 
-fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
+fn project_session_update_snapshot_result(session: ProjectSession, change: ProjectSnapshotChange, caller_ref: bool) -> ProjectSessionUpdateSnapshotResult {
     let next = project_snapshot_clone(session.current_snapshot, change);
-    return project_session_with_current_snapshot(session, next);
+    let updated = project_session_with_current_snapshot(session, next);
+    return ProjectSessionUpdateSnapshotResult { session: updated, snapshot: next, caller_ref: caller_ref };
+}
+
+fn project_session_update_snapshot(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSession {
+    let result = project_session_update_snapshot_result(session, change, false);
+    return result.session;
+}
+
+fn project_session_update_snapshot_ref(session: ProjectSession, change: ProjectSnapshotChange) -> ProjectSessionUpdateSnapshotResult {
+    return project_session_update_snapshot_result(session, change, true);
 }
 
 fn project_session_adopt_snapshot_change(session: ProjectSession, base_snapshot: ProjectSnapshot, new_snapshot: ProjectSnapshot) -> ProjectSession {

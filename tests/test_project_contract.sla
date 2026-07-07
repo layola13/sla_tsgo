@@ -675,6 +675,33 @@
     if adopted.state.snapshot_id != moved.current_snapshot.snapshot_id { panic(482); };
 }
 
+@test "project session update snapshot keeps caller ref false"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let result = project_session_update_snapshot_result(session, project_snapshot_change(PROJECT_UPDATE_REASON_DID_CLOSE_FILE), false);
+    if result.caller_ref != false { panic(490); };
+    if result.session.current_snapshot.snapshot_id != result.snapshot.snapshot_id { panic(491); };
+    if result.session.state.snapshot_id != result.snapshot.snapshot_id { panic(492); };
+    if result.snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(493); };
+}
+
+@test "project session update snapshot ref returns current snapshot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let result = project_session_update_snapshot_ref(session, project_snapshot_change_active_file(PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts")));
+    if result.caller_ref != true { panic(500); };
+    if result.snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(501); };
+    if result.session.current_snapshot.snapshot_id != result.snapshot.snapshot_id { panic(502); };
+    if result.session.current_snapshot.active_file_len != STR_LEN("/repo/a.ts") { panic(503); };
+    if result.snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY { panic(504); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
