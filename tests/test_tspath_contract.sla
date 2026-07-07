@@ -89,3 +89,21 @@
     if path_to_path_eq(STR_PTR("file://server/b.ts"), STR_LEN("file://server/b.ts"), STR_PTR("file://server/a/../b.ts"), STR_LEN("file://server/a/../b.ts"), STR_PTR(base), STR_LEN(base), true) != true { panic(79); };
     if path_to_path_eq(STR_PTR("^/untitled/b.ts"), STR_LEN("^/untitled/b.ts"), STR_PTR("^/untitled/a/../b.ts"), STR_LEN("^/untitled/a/../b.ts"), STR_PTR(base), STR_LEN(base), true) != true { panic(80); };
 }
+
+@test "root length covers local file url volume roots"() {
+    if path_get_root_length(STR_PTR("file:///c:"), STR_LEN("file:///c:")) != STR_LEN("file:///c:") { panic(81); };
+    if path_get_root_length(STR_PTR("file:///c:d"), STR_LEN("file:///c:d")) != STR_LEN("file:///") { panic(82); };
+    if path_get_root_length(STR_PTR("file:///c:/path"), STR_LEN("file:///c:/path")) != STR_LEN("file:///c:/") { panic(83); };
+    if path_get_root_length(STR_PTR("file:///c%3a"), STR_LEN("file:///c%3a")) != STR_LEN("file:///c%3a") { panic(84); };
+    if path_get_root_length(STR_PTR("file:///c%3ad"), STR_LEN("file:///c%3ad")) != STR_LEN("file:///") { panic(85); };
+    if path_get_root_length(STR_PTR("file:///c%3A/path"), STR_LEN("file:///c%3A/path")) != STR_LEN("file:///c%3A/") { panic(86); };
+    if path_get_root_length(STR_PTR("file://localhost/c:/path"), STR_LEN("file://localhost/c:/path")) != STR_LEN("file://localhost/c:/") { panic(87); };
+    if path_get_root_length(STR_PTR("file://localhost/c%3a/path"), STR_LEN("file://localhost/c%3a/path")) != STR_LEN("file://localhost/c%3a/") { panic(88); };
+    if path_get_root_length(STR_PTR("file://server/c%3a/path"), STR_LEN("file://server/c%3a/path")) != STR_LEN("file://server/") { panic(89); };
+}
+
+@test "to path adds slash for local file url volume roots"() {
+    let base = "/repo/project";
+    if path_to_path_eq(STR_PTR("file:///c:/"), STR_LEN("file:///c:/"), STR_PTR("file:///c:"), STR_LEN("file:///c:"), STR_PTR(base), STR_LEN(base), true) != true { panic(90); };
+    if path_to_path_eq(STR_PTR("file://localhost/c%3a/"), STR_LEN("file://localhost/c%3a/"), STR_PTR("file://localhost/c%3a"), STR_LEN("file://localhost/c%3a"), STR_PTR(base), STR_LEN(base), true) != true { panic(91); };
+}

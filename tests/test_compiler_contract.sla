@@ -129,6 +129,14 @@
     if lookup.found != true { panic(175); };
 }
 
+@test "program get source file keeps local file url volume root out of current directory"() {
+    let text = "let retained = 1;";
+    let opts = program_options_with_project(STR_PTR("/repo/project"), STR_LEN("/repo/project"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("file:///c:/repo/a.ts"), STR_LEN("file:///c:/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let lookup = program_get_source_file(program, STR_PTR("file:///c:/repo/dir/../a.ts"), STR_LEN("file:///c:/repo/dir/../a.ts"));
+    if lookup.found != true { panic(176); };
+}
+
 @test "file state defaults"() {
     let fs = file_state_new(3);
     if fs.status != STATUS_OK { panic(13); };

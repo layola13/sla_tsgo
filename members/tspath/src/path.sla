@@ -79,6 +79,47 @@ fn path_find_byte_from(path: ptr, len: int, start: int, ch: int) -> int {
     return -1;
 }
 
+fn path_scheme_is_file(path: ptr, scheme_end: int) -> bool {
+    if scheme_end != 4 { return false; };
+    if SLA_BYTE_AT(path, 0) != 102 { return false; };
+    if SLA_BYTE_AT(path, 1) != 105 { return false; };
+    if SLA_BYTE_AT(path, 2) != 108 { return false; };
+    if SLA_BYTE_AT(path, 3) != 101 { return false; };
+    return true;
+}
+
+fn path_authority_is_localhost_or_empty(path: ptr, authority_start: int, authority_end: int) -> bool {
+    let len = authority_end - authority_start;
+    if len == 0 { return true; };
+    if len != 9 { return false; };
+    if SLA_BYTE_AT(path, authority_start) != 108 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 1) != 111 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 2) != 99 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 3) != 97 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 4) != 108 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 5) != 104 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 6) != 111 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 7) != 115 { return false; };
+    if SLA_BYTE_AT(path, authority_start + 8) != 116 { return false; };
+    return true;
+}
+
+fn path_file_url_volume_separator_end(path: ptr, len: int, start: int) -> int {
+    if len <= start { return -1; };
+    let ch0 = SLA_BYTE_AT(path, start);
+    if ch0 == 58 { return start + 1; };
+    if ch0 == 37 {
+        if len > start + 2 {
+            if SLA_BYTE_AT(path, start + 1) == 51 {
+                let ch2 = SLA_BYTE_AT(path, start + 2);
+                if ch2 == 97 { return start + 3; };
+                if ch2 == 65 { return start + 3; };
+            };
+        };
+    };
+    return -1;
+}
+
 fn path_ascii_lower_byte(ch: int) -> int {
     if ch >= 65 { if ch <= 90 { return ch + 32; }; };
     return ch;
@@ -122,6 +163,19 @@ fn path_get_root_length(path: ptr, len: int) -> int {
         let authority_start = scheme_end + 3;
         let authority_end = path_find_byte_from(path, len, authority_start, DIRECTORY_SEPARATOR);
         if authority_end < 0 { return len; };
+        if path_scheme_is_file(path, scheme_end) {
+            if path_authority_is_localhost_or_empty(path, authority_start, authority_end) {
+                if len > authority_end + 2 {
+                    if path_is_volume_character(SLA_BYTE_AT(path, authority_end + 1)) {
+                        let volume_separator_end = path_file_url_volume_separator_end(path, len, authority_end + 2);
+                        if volume_separator_end >= 0 {
+                            if volume_separator_end == len { return volume_separator_end; };
+                            if SLA_BYTE_AT(path, volume_separator_end) == DIRECTORY_SEPARATOR { return volume_separator_end + 1; };
+                        };
+                    };
+                };
+            };
+        };
         return authority_end + 1;
     };
     return 0;
@@ -197,9 +251,13 @@ fn path_normalize_slice(input: PathSlice, use_case_sensitive_file_names: bool) -
         w = path_append_byte(out, w, SLA_BYTE_AT(input.ptr, ri), use_case_sensitive_file_names);
         ri = ri + 1;
     }
-    if root_len == 2 {
-        if input.len == 2 {
-            w = path_append_byte(out, w, DIRECTORY_SEPARATOR, use_case_sensitive_file_names);
+    if root_len != 0 {
+        if input.len == root_len {
+            if w > 0 {
+                if SLA_BYTE_AT(out, w - 1) != DIRECTORY_SEPARATOR {
+                    w = path_append_byte(out, w, DIRECTORY_SEPARATOR, use_case_sensitive_file_names);
+                };
+            };
         };
     };
     let i = root_len;
