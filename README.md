@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 54 contract test files, 1256 tests
+tests/                                # 56 contract test files, 1258 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1256 tests)
+## Test Summary (1258 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -100,6 +100,8 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_project_collection_open_contract: 1 (ProjectCollection open configured projects cache)
 - test_project_config_registry_contract: 1 (ConfigFileRegistry config file name and custom config cache)
 - test_project_snapshot_config_registry_contract: 1 (Snapshot/ProjectCollection retained ConfigFileRegistry)
+- test_project_api_open_contract: 1 (Session APIOpenProject request, pending flush, and retained apiOpenedProjects state)
+- test_project_api_update_contract: 1 (Session APIUpdateWithFileChanges refresh of retained API-opened projects)
 - test_emitter_contract: 20 (emit context, result, and output-path helpers)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)

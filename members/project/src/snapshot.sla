@@ -22,6 +22,7 @@ const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PROJECT_DIRTY: int = 7;
 const PROJECT_UPDATE_REASON_REQUESTED_LOAD_PROJECT_TREE: int = 8;
 const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_WITH_AUTO_IMPORTS: int = 9;
 const PROJECT_UPDATE_REASON_IDLE_CLEAN_DISK_CACHE: int = 10;
+const PROJECT_UPDATE_REASON_API_REQUEST: int = 11;
 const PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE: int = 4;
 const PROJECT_UPDATE_REASON_PROJECT_DIRTY: int = 7;
 
@@ -130,6 +131,9 @@ struct ProjectCollection {
     file_default_file_len: int,
     file_default_project_path: ptr,
     file_default_project_path_len: int,
+    has_api_opened_project: bool,
+    api_opened_project_path: ptr,
+    api_opened_project_path_len: int,
     config_file_registry: ProjectConfigFileRegistry,
 }
 
@@ -147,6 +151,12 @@ struct ProjectSnapshotChange {
     active_file: ptr,
     active_file_len: int,
     clean_disk_cache: bool,
+    has_api_request: bool,
+    api_open_project: bool,
+    api_close_project: bool,
+    api_project_path: ptr,
+    api_project_path_len: int,
+    api_file_change_count: int,
 }
 
 struct ProjectResourceRequest {
@@ -186,6 +196,14 @@ struct ProjectSessionFlushResult {
 struct ProjectSessionUpdateSnapshotResult {
     session: ProjectSession,
     snapshot: ProjectSnapshot,
+    caller_ref: bool,
+}
+
+struct ProjectSessionAPIOpenProjectResult {
+    found: bool,
+    session: ProjectSession,
+    snapshot: ProjectSnapshot,
+    project: Project,
     caller_ref: bool,
 }
 
@@ -583,6 +601,16 @@ fn project_file_change_summary_has_excessive_watch_events(summary: ProjectFileCh
     return summary.created_count + summary.deleted_count + summary.changed_count > PROJECT_EXCESSIVE_CHANGE_THRESHOLD;
 }
 
+fn project_file_change_summary_total_count(summary: ProjectFileChangeSummary) -> int {
+    let count = summary.closed_count + summary.changed_count + summary.created_count + summary.deleted_count;
+    if summary.opened_len != 0 { return count + 1; };
+    return count;
+}
+
+fn project_file_change_summary_merge_count(a: ProjectFileChangeSummary, b: ProjectFileChangeSummary) -> int {
+    return project_file_change_summary_total_count(a) + project_file_change_summary_total_count(b);
+}
+
 fn project_file_change_summary_open(summary: ProjectFileChangeSummary, uri: ptr, uri_len: int) -> ProjectFileChangeSummary {
     let reopened = false;
     if summary.closed_count > 0 { reopened = true; };
@@ -687,6 +715,9 @@ fn project_collection_empty() -> ProjectCollection {
         file_default_file_len: 0,
         file_default_project_path: "",
         file_default_project_path_len: 0,
+        has_api_opened_project: false,
+        api_opened_project_path: "",
+        api_opened_project_path_len: 0,
         config_file_registry: project_config_file_registry_empty(),
     };
 }
@@ -713,6 +744,9 @@ fn project_collection_from_configured(project: Project, open_file_count: int, op
         file_default_file_len: 0,
         file_default_project_path: "",
         file_default_project_path_len: 0,
+        has_api_opened_project: false,
+        api_opened_project_path: "",
+        api_opened_project_path_len: 0,
         config_file_registry: project_config_file_registry_from_config(project.config_file_path, project.config_file_path_len),
     };
 }
@@ -733,6 +767,9 @@ fn project_collection_with_inferred(configured: ProjectCollection, inferred: Pro
         file_default_file_len: configured.file_default_file_len,
         file_default_project_path: configured.file_default_project_path,
         file_default_project_path_len: configured.file_default_project_path_len,
+        has_api_opened_project: configured.has_api_opened_project,
+        api_opened_project_path: configured.api_opened_project_path,
+        api_opened_project_path_len: configured.api_opened_project_path_len,
         config_file_registry: configured.config_file_registry,
     };
 }
@@ -759,6 +796,9 @@ fn project_collection_with_primary_configured_project(collection: ProjectCollect
         file_default_file_len: collection.file_default_file_len,
         file_default_project_path: collection.file_default_project_path,
         file_default_project_path_len: collection.file_default_project_path_len,
+        has_api_opened_project: collection.has_api_opened_project,
+        api_opened_project_path: collection.api_opened_project_path,
+        api_opened_project_path_len: collection.api_opened_project_path_len,
         config_file_registry: collection.config_file_registry,
     };
 }
@@ -779,6 +819,9 @@ fn project_collection_with_inferred_project(collection: ProjectCollection, proje
         file_default_file_len: collection.file_default_file_len,
         file_default_project_path: collection.file_default_project_path,
         file_default_project_path_len: collection.file_default_project_path_len,
+        has_api_opened_project: collection.has_api_opened_project,
+        api_opened_project_path: collection.api_opened_project_path,
+        api_opened_project_path_len: collection.api_opened_project_path_len,
         config_file_registry: collection.config_file_registry,
     };
 }
@@ -799,6 +842,9 @@ fn project_collection_with_file_default_project(collection: ProjectCollection, f
         file_default_file_len: file_name_len,
         file_default_project_path: project_path,
         file_default_project_path_len: project_path_len,
+        has_api_opened_project: collection.has_api_opened_project,
+        api_opened_project_path: collection.api_opened_project_path,
+        api_opened_project_path_len: collection.api_opened_project_path_len,
         config_file_registry: collection.config_file_registry,
     };
 }
@@ -819,8 +865,85 @@ fn project_collection_with_config_file_registry(collection: ProjectCollection, r
         file_default_file_len: collection.file_default_file_len,
         file_default_project_path: collection.file_default_project_path,
         file_default_project_path_len: collection.file_default_project_path_len,
+        has_api_opened_project: collection.has_api_opened_project,
+        api_opened_project_path: collection.api_opened_project_path,
+        api_opened_project_path_len: collection.api_opened_project_path_len,
         config_file_registry: registry,
     };
+}
+
+fn project_collection_with_api_opened_project(collection: ProjectCollection, project_path: ptr, project_path_len: int) -> ProjectCollection {
+    if collection.has_primary_configured_project != true { return collection; };
+    if project_path_eq(collection.primary_configured_project.config_file_path, collection.primary_configured_project.config_file_path_len, project_path, project_path_len) != true {
+        return collection;
+    };
+    return ProjectCollection {
+        configured_project_count: collection.configured_project_count,
+        has_primary_configured_project: collection.has_primary_configured_project,
+        primary_configured_project: collection.primary_configured_project,
+        has_inferred_project: collection.has_inferred_project,
+        inferred_project: collection.inferred_project,
+        open_file_count: collection.open_file_count,
+        has_open_file: collection.has_open_file,
+        open_file: collection.open_file,
+        open_file_len: collection.open_file_len,
+        has_file_default_project: collection.has_file_default_project,
+        file_default_file: collection.file_default_file,
+        file_default_file_len: collection.file_default_file_len,
+        file_default_project_path: collection.file_default_project_path,
+        file_default_project_path_len: collection.file_default_project_path_len,
+        has_api_opened_project: true,
+        api_opened_project_path: project_path,
+        api_opened_project_path_len: project_path_len,
+        config_file_registry: collection.config_file_registry,
+    };
+}
+
+fn project_collection_close_api_opened_project(collection: ProjectCollection, project_path: ptr, project_path_len: int) -> ProjectCollection {
+    let keep_open = collection.has_api_opened_project;
+    if collection.has_api_opened_project {
+        if project_path_eq(collection.api_opened_project_path, collection.api_opened_project_path_len, project_path, project_path_len) {
+            keep_open = false;
+        };
+    };
+    if keep_open {
+        return collection;
+    };
+    return ProjectCollection {
+        configured_project_count: collection.configured_project_count,
+        has_primary_configured_project: collection.has_primary_configured_project,
+        primary_configured_project: collection.primary_configured_project,
+        has_inferred_project: collection.has_inferred_project,
+        inferred_project: collection.inferred_project,
+        open_file_count: collection.open_file_count,
+        has_open_file: collection.has_open_file,
+        open_file: collection.open_file,
+        open_file_len: collection.open_file_len,
+        has_file_default_project: collection.has_file_default_project,
+        file_default_file: collection.file_default_file,
+        file_default_file_len: collection.file_default_file_len,
+        file_default_project_path: collection.file_default_project_path,
+        file_default_project_path_len: collection.file_default_project_path_len,
+        has_api_opened_project: false,
+        api_opened_project_path: "",
+        api_opened_project_path_len: 0,
+        config_file_registry: collection.config_file_registry,
+    };
+}
+
+fn project_collection_has_api_opened_project(collection: ProjectCollection, project_path: ptr, project_path_len: int) -> bool {
+    if collection.has_api_opened_project != true { return false; };
+    return project_path_eq(collection.api_opened_project_path, collection.api_opened_project_path_len, project_path, project_path_len);
+}
+
+fn project_collection_update_api_opened_projects(collection: ProjectCollection, snapshot_id: int) -> ProjectCollection {
+    if collection.has_api_opened_project != true { return collection; };
+    if collection.has_primary_configured_project != true { return collection; };
+    if project_path_eq(collection.primary_configured_project.config_file_path, collection.primary_configured_project.config_file_path_len, collection.api_opened_project_path, collection.api_opened_project_path_len) != true {
+        return collection;
+    };
+    let project = project_with_dirty(collection.primary_configured_project, false, snapshot_id);
+    return project_collection_with_primary_configured_project(collection, project);
 }
 
 fn project_path_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
@@ -994,19 +1117,31 @@ fn session_language_service_found(snapshot: ProjectSnapshot, project: Project, f
 }
 
 fn project_snapshot_change(reason: int) -> ProjectSnapshotChange {
-    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: false };
+    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: false, has_api_request: false, api_open_project: false, api_close_project: false, api_project_path: "", api_project_path_len: 0, api_file_change_count: 0 };
 }
 
 fn project_snapshot_change_active_file(reason: int, active_file: ptr, active_file_len: int) -> ProjectSnapshotChange {
-    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len, clean_disk_cache: false };
+    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len, clean_disk_cache: false, has_api_request: false, api_open_project: false, api_close_project: false, api_project_path: "", api_project_path_len: 0, api_file_change_count: 0 };
 }
 
 fn project_snapshot_change_clean_disk_cache(reason: int) -> ProjectSnapshotChange {
-    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: true };
+    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: true, has_api_request: false, api_open_project: false, api_close_project: false, api_project_path: "", api_project_path_len: 0, api_file_change_count: 0 };
 }
 
 fn project_snapshot_change_active_file_clean_disk_cache(reason: int, active_file: ptr, active_file_len: int) -> ProjectSnapshotChange {
-    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len, clean_disk_cache: true };
+    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len, clean_disk_cache: true, has_api_request: false, api_open_project: false, api_close_project: false, api_project_path: "", api_project_path_len: 0, api_file_change_count: 0 };
+}
+
+fn project_snapshot_change_api_request(api_file_change_count: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: PROJECT_UPDATE_REASON_API_REQUEST, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: false, has_api_request: true, api_open_project: false, api_close_project: false, api_project_path: "", api_project_path_len: 0, api_file_change_count: api_file_change_count };
+}
+
+fn project_snapshot_change_api_open_project(project_path: ptr, project_path_len: int, api_file_change_count: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: PROJECT_UPDATE_REASON_API_REQUEST, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: false, has_api_request: true, api_open_project: true, api_close_project: false, api_project_path: project_path, api_project_path_len: project_path_len, api_file_change_count: api_file_change_count };
+}
+
+fn project_snapshot_change_api_close_project(project_path: ptr, project_path_len: int, api_file_change_count: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: PROJECT_UPDATE_REASON_API_REQUEST, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: false, has_api_request: true, api_open_project: false, api_close_project: true, api_project_path: project_path, api_project_path_len: project_path_len, api_file_change_count: api_file_change_count };
 }
 
 fn project_resource_request_empty() -> ProjectResourceRequest {
@@ -1204,6 +1339,15 @@ fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChan
         if change.has_active_file {
             collection = project_collection_clear_default_project_dirty(collection, change.active_file, change.active_file_len, next_id);
         };
+    };
+    if change.has_api_request {
+        if change.api_open_project {
+            collection = project_collection_with_api_opened_project(collection, change.api_project_path, change.api_project_path_len);
+        };
+        if change.api_close_project {
+            collection = project_collection_close_api_opened_project(collection, change.api_project_path, change.api_project_path_len);
+        };
+        collection = project_collection_update_api_opened_projects(collection, next_id);
     };
     if change.has_active_file {
         return ProjectSnapshot {
@@ -1854,6 +1998,36 @@ fn project_session_flush_changes(session: ProjectSession) -> ProjectSessionFlush
     let flushed = session.pending_file_changes;
     let cleared = project_session_with_pending(session, project_file_change_summary_empty(), 0);
     return ProjectSessionFlushResult { session: cleared, summary: flushed };
+}
+
+fn project_session_api_open_project(session: ProjectSession, config_path: ptr, config_path_len: int, api_file_changes: ProjectFileChangeSummary) -> ProjectSessionAPIOpenProjectResult {
+    let canceled = project_session_cancel_scheduled_snapshot_update(session);
+    let flushed = project_session_flush_changes(canceled);
+    let api_file_change_count = project_file_change_summary_merge_count(flushed.summary, api_file_changes);
+    let change = project_snapshot_change_api_open_project(config_path, config_path_len, api_file_change_count);
+    let updated_session = project_session_update_snapshot_session(flushed.session, change);
+    let snapshot = updated_session.current_snapshot;
+    let project = project_snapshot_get_project_by_path(snapshot, config_path, config_path_len);
+    if project.found {
+        return ProjectSessionAPIOpenProjectResult { found: true, session: updated_session, snapshot: snapshot, project: project.project, caller_ref: true };
+    };
+    return ProjectSessionAPIOpenProjectResult { found: false, session: updated_session, snapshot: snapshot, project: project_empty_project(), caller_ref: true };
+}
+
+fn project_session_api_close_project(session: ProjectSession, config_path: ptr, config_path_len: int, api_file_changes: ProjectFileChangeSummary) -> ProjectSessionUpdateSnapshotResult {
+    let canceled = project_session_cancel_scheduled_snapshot_update(session);
+    let flushed = project_session_flush_changes(canceled);
+    let api_file_change_count = project_file_change_summary_merge_count(flushed.summary, api_file_changes);
+    let change = project_snapshot_change_api_close_project(config_path, config_path_len, api_file_change_count);
+    return project_session_update_snapshot_result(flushed.session, change, true);
+}
+
+fn project_session_api_update_with_file_changes(session: ProjectSession, api_file_changes: ProjectFileChangeSummary) -> ProjectSessionUpdateSnapshotResult {
+    let canceled = project_session_cancel_scheduled_snapshot_update(session);
+    let flushed = project_session_flush_changes(canceled);
+    let api_file_change_count = project_file_change_summary_merge_count(flushed.summary, api_file_changes);
+    let change = project_snapshot_change_api_request(api_file_change_count);
+    return project_session_update_snapshot_result(flushed.session, change, true);
 }
 
 fn project_session_prepare_resource_request(session: ProjectSession, request: ProjectResourceRequest) -> ProjectSession {

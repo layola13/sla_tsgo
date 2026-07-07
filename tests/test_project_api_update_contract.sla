@@ -1,0 +1,19 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project session api update refreshes retained api-opened project"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_api_open_project(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), project_file_change_summary_empty());
+    let api_changes = project_file_change_summary_change(project_file_change_summary_empty());
+    let updated = project_session_api_update_with_file_changes(opened.session, api_changes);
+    let project = project_snapshot_get_project_by_path(updated.snapshot, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    if updated.caller_ref != true { panic(540); };
+    if updated.snapshot.update_reason != PROJECT_UPDATE_REASON_API_REQUEST { panic(541); };
+    if project_collection_has_api_opened_project(updated.snapshot.collection, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json")) != true { panic(542); };
+    if project.found != true { panic(543); };
+    if project.project.program_last_update != updated.snapshot.snapshot_id { panic(544); };
+}
