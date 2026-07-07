@@ -791,3 +791,15 @@ fn project_session_prepare_resource_request(session: ProjectSession, request: Pr
 fn project_session_prepare_language_service(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
     return project_session_prepare_resource_request(session, project_resource_request_document(file_name, file_name_len));
 }
+
+fn project_session_prepare_projects_for_file(session: ProjectSession, file_name: ptr, file_name_len: int, is_open: bool) -> ProjectSession {
+    return project_session_prepare_resource_request(session, project_resource_request_configured_document(file_name, file_name_len, is_open));
+}
+
+fn project_session_get_projects_for_file(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectList {
+    return project_snapshot_get_projects_containing_file(session.current_snapshot, file_name, file_name_len);
+}
+
+fn project_session_prepare_language_service_and_projects_for_file(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
+    return project_session_prepare_resource_request(session, project_resource_request_document(file_name, file_name_len));
+}
