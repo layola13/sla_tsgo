@@ -33,6 +33,11 @@ const PROJECT_FILE_CHANGE_KIND_WATCH_CREATE: int = 4;
 const PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE: int = 5;
 const PROJECT_FILE_CHANGE_KIND_WATCH_DELETE: int = 6;
 const PROJECT_EXCESSIVE_CHANGE_THRESHOLD: int = 1000;
+const PROJECT_INFO_PROJECT_TYPE_INFERRED: int = 0;
+const PROJECT_INFO_PROJECT_TYPE_CONFIGURED: int = 1;
+const PROJECT_INFO_CONFIG_FILE_OTHER: int = 0;
+const PROJECT_INFO_CONFIG_FILE_TSCONFIG: int = 1;
+const PROJECT_INFO_CONFIG_FILE_JSCONFIG: int = 2;
 
 struct Project {
     kind: int,
@@ -151,6 +156,22 @@ struct ProjectPerformanceTelemetrySummary {
     cached_disk_file_count: int,
 }
 
+struct ProjectInfoTelemetrySummary {
+    sent: bool,
+    project_type: int,
+    config_file_name: int,
+    ts_file_count: int,
+    ts_file_size: int,
+    tsx_file_count: int,
+    tsx_file_size: int,
+    js_file_count: int,
+    js_file_size: int,
+    jsx_file_count: int,
+    jsx_file_size: int,
+    dts_file_count: int,
+    dts_file_size: int,
+}
+
 struct ProjectSnapshot {
     snapshot_id: int,
     parent_snapshot_id: int,
@@ -183,6 +204,10 @@ struct ProjectSession {
     performance_telemetry_running: bool,
     performance_telemetry_sent_count: int,
     last_performance_telemetry: ProjectPerformanceTelemetrySummary,
+    project_info_telemetry_sent_count: int,
+    seen_configured_project_info: bool,
+    seen_inferred_project_info: bool,
+    last_project_info_telemetry: ProjectInfoTelemetrySummary,
 }
 
 fn project_empty_program() -> Program {
@@ -255,6 +280,60 @@ fn project_performance_telemetry_from_snapshot(snapshot: ProjectSnapshot) -> Pro
         config_count: snapshot.collection.configured_project_count,
         cached_disk_file_count: 0,
     };
+}
+
+fn project_info_telemetry_empty() -> ProjectInfoTelemetrySummary {
+    return ProjectInfoTelemetrySummary { sent: false, project_type: PROJECT_INFO_PROJECT_TYPE_INFERRED, config_file_name: PROJECT_INFO_CONFIG_FILE_OTHER, ts_file_count: 0, ts_file_size: 0, tsx_file_count: 0, tsx_file_size: 0, js_file_count: 0, js_file_size: 0, jsx_file_count: 0, jsx_file_size: 0, dts_file_count: 0, dts_file_size: 0 };
+}
+
+fn project_path_ends_with(path: ptr, path_len: int, suffix: ptr, suffix_len: int) -> bool {
+    if path_len < suffix_len { return false; };
+    let offset = path_len - suffix_len;
+    let i = 0;
+    while i < suffix_len {
+        if SLA_BYTE_AT(path, offset + i) != SLA_BYTE_AT(suffix, i) {
+            return false;
+        };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn project_info_config_file_name(project: Project) -> int {
+    if project.kind != PROJECT_KIND_CONFIGURED { return PROJECT_INFO_CONFIG_FILE_OTHER; };
+    if project_path_ends_with(project.config_file_path, project.config_file_path_len, STR_PTR("tsconfig.json"), STR_LEN("tsconfig.json")) { return PROJECT_INFO_CONFIG_FILE_TSCONFIG; };
+    if project_path_ends_with(project.config_file_path, project.config_file_path_len, STR_PTR("jsconfig.json"), STR_LEN("jsconfig.json")) { return PROJECT_INFO_CONFIG_FILE_JSCONFIG; };
+    return PROJECT_INFO_CONFIG_FILE_OTHER;
+}
+
+fn project_info_file_stats_add(summary: ProjectInfoTelemetrySummary, file: ProgramSourceFile) -> ProjectInfoTelemetrySummary {
+    if project_path_ends_with(file.file_name, file.file_name_len, STR_PTR(".d.ts"), STR_LEN(".d.ts")) {
+        return ProjectInfoTelemetrySummary { sent: summary.sent, project_type: summary.project_type, config_file_name: summary.config_file_name, ts_file_count: summary.ts_file_count, ts_file_size: summary.ts_file_size, tsx_file_count: summary.tsx_file_count, tsx_file_size: summary.tsx_file_size, js_file_count: summary.js_file_count, js_file_size: summary.js_file_size, jsx_file_count: summary.jsx_file_count, jsx_file_size: summary.jsx_file_size, dts_file_count: summary.dts_file_count + 1, dts_file_size: summary.dts_file_size + file.text_len };
+    };
+    if project_path_ends_with(file.file_name, file.file_name_len, STR_PTR(".tsx"), STR_LEN(".tsx")) {
+        return ProjectInfoTelemetrySummary { sent: summary.sent, project_type: summary.project_type, config_file_name: summary.config_file_name, ts_file_count: summary.ts_file_count, ts_file_size: summary.ts_file_size, tsx_file_count: summary.tsx_file_count + 1, tsx_file_size: summary.tsx_file_size + file.text_len, js_file_count: summary.js_file_count, js_file_size: summary.js_file_size, jsx_file_count: summary.jsx_file_count, jsx_file_size: summary.jsx_file_size, dts_file_count: summary.dts_file_count, dts_file_size: summary.dts_file_size };
+    };
+    if project_path_ends_with(file.file_name, file.file_name_len, STR_PTR(".jsx"), STR_LEN(".jsx")) {
+        return ProjectInfoTelemetrySummary { sent: summary.sent, project_type: summary.project_type, config_file_name: summary.config_file_name, ts_file_count: summary.ts_file_count, ts_file_size: summary.ts_file_size, tsx_file_count: summary.tsx_file_count, tsx_file_size: summary.tsx_file_size, js_file_count: summary.js_file_count, js_file_size: summary.js_file_size, jsx_file_count: summary.jsx_file_count + 1, jsx_file_size: summary.jsx_file_size + file.text_len, dts_file_count: summary.dts_file_count, dts_file_size: summary.dts_file_size };
+    };
+    if project_path_ends_with(file.file_name, file.file_name_len, STR_PTR(".js"), STR_LEN(".js")) {
+        return ProjectInfoTelemetrySummary { sent: summary.sent, project_type: summary.project_type, config_file_name: summary.config_file_name, ts_file_count: summary.ts_file_count, ts_file_size: summary.ts_file_size, tsx_file_count: summary.tsx_file_count, tsx_file_size: summary.tsx_file_size, js_file_count: summary.js_file_count + 1, js_file_size: summary.js_file_size + file.text_len, jsx_file_count: summary.jsx_file_count, jsx_file_size: summary.jsx_file_size, dts_file_count: summary.dts_file_count, dts_file_size: summary.dts_file_size };
+    };
+    if project_path_ends_with(file.file_name, file.file_name_len, STR_PTR(".ts"), STR_LEN(".ts")) {
+        return ProjectInfoTelemetrySummary { sent: summary.sent, project_type: summary.project_type, config_file_name: summary.config_file_name, ts_file_count: summary.ts_file_count + 1, ts_file_size: summary.ts_file_size + file.text_len, tsx_file_count: summary.tsx_file_count, tsx_file_size: summary.tsx_file_size, js_file_count: summary.js_file_count, js_file_size: summary.js_file_size, jsx_file_count: summary.jsx_file_count, jsx_file_size: summary.jsx_file_size, dts_file_count: summary.dts_file_count, dts_file_size: summary.dts_file_size };
+    };
+    return summary;
+}
+
+fn project_collect_project_info_telemetry(project: Project) -> ProjectInfoTelemetrySummary {
+    let project_type = PROJECT_INFO_PROJECT_TYPE_INFERRED;
+    if project.kind == PROJECT_KIND_CONFIGURED { project_type = PROJECT_INFO_PROJECT_TYPE_CONFIGURED; };
+    let summary = ProjectInfoTelemetrySummary { sent: true, project_type: project_type, config_file_name: project_info_config_file_name(project), ts_file_count: 0, ts_file_size: 0, tsx_file_count: 0, tsx_file_size: 0, js_file_count: 0, js_file_size: 0, jsx_file_count: 0, jsx_file_size: 0, dts_file_count: 0, dts_file_size: 0 };
+    let first = program_get_source_file_at(project.program, 0);
+    if first.found { summary = project_info_file_stats_add(summary, first.file); };
+    let second = program_get_source_file_at(project.program, 1);
+    if second.found { summary = project_info_file_stats_add(summary, second.file); };
+    return summary;
 }
 
 fn project_language_service_list_from_projects(projects: ProjectList, active_file: ptr, active_file_len: int) -> ProjectLanguageServiceList {
@@ -834,6 +913,10 @@ fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot)
         performance_telemetry_running: false,
         performance_telemetry_sent_count: 0,
         last_performance_telemetry: project_performance_telemetry_empty(),
+        project_info_telemetry_sent_count: 0,
+        seen_configured_project_info: false,
+        seen_inferred_project_info: false,
+        last_project_info_telemetry: project_info_telemetry_empty(),
     };
 }
 
@@ -880,6 +963,10 @@ fn project_session_with_current_snapshot(session: ProjectSession, snapshot: Proj
         performance_telemetry_running: session.performance_telemetry_running,
         performance_telemetry_sent_count: session.performance_telemetry_sent_count,
         last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
     };
 }
 
@@ -942,6 +1029,10 @@ fn project_session_with_pending(session: ProjectSession, summary: ProjectFileCha
         performance_telemetry_running: session.performance_telemetry_running,
         performance_telemetry_sent_count: session.performance_telemetry_sent_count,
         last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
     };
 }
 
@@ -963,6 +1054,10 @@ fn project_session_with_scheduler_state(session: ProjectSession, has_snapshot_up
         performance_telemetry_running: session.performance_telemetry_running,
         performance_telemetry_sent_count: session.performance_telemetry_sent_count,
         last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
     };
 }
 
@@ -984,6 +1079,10 @@ fn project_session_with_idle_cache_clean_state(session: ProjectSession, schedule
         performance_telemetry_running: session.performance_telemetry_running,
         performance_telemetry_sent_count: session.performance_telemetry_sent_count,
         last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
     };
 }
 
@@ -1005,6 +1104,35 @@ fn project_session_with_performance_telemetry_state(session: ProjectSession, ena
         performance_telemetry_running: running,
         performance_telemetry_sent_count: sent_count,
         last_performance_telemetry: summary,
+        project_info_telemetry_sent_count: session.project_info_telemetry_sent_count,
+        seen_configured_project_info: session.seen_configured_project_info,
+        seen_inferred_project_info: session.seen_inferred_project_info,
+        last_project_info_telemetry: session.last_project_info_telemetry,
+    };
+}
+
+fn project_session_with_project_info_telemetry_state(session: ProjectSession, sent_count: int, seen_configured: bool, seen_inferred: bool, summary: ProjectInfoTelemetrySummary) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: session.pending_file_change_count,
+        pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
+        telemetry_enabled: session.telemetry_enabled,
+        performance_telemetry_running: session.performance_telemetry_running,
+        performance_telemetry_sent_count: session.performance_telemetry_sent_count,
+        last_performance_telemetry: session.last_performance_telemetry,
+        project_info_telemetry_sent_count: sent_count,
+        seen_configured_project_info: seen_configured,
+        seen_inferred_project_info: seen_inferred,
+        last_project_info_telemetry: summary,
     };
 }
 
@@ -1032,6 +1160,39 @@ fn project_session_send_performance_telemetry(session: ProjectSession) -> Projec
     };
     let summary = project_performance_telemetry_from_snapshot(session.current_snapshot);
     return project_session_with_performance_telemetry_state(session, session.telemetry_enabled, session.performance_telemetry_running, session.performance_telemetry_sent_count + 1, summary);
+}
+
+fn project_session_send_project_info_telemetry(session: ProjectSession, project: Project) -> ProjectSession {
+    if session.telemetry_enabled != true { return session; };
+    if project.has_program != true { return session; };
+    if project.kind == PROJECT_KIND_CONFIGURED {
+        if session.seen_configured_project_info { return session; };
+        let summary = project_collect_project_info_telemetry(project);
+        return project_session_with_project_info_telemetry_state(session, session.project_info_telemetry_sent_count + 1, true, session.seen_inferred_project_info, summary);
+    };
+    if session.seen_inferred_project_info { return session; };
+    let summary = project_collect_project_info_telemetry(project);
+    return project_session_with_project_info_telemetry_state(session, session.project_info_telemetry_sent_count + 1, session.seen_configured_project_info, true, summary);
+}
+
+fn project_session_send_project_info_telemetry_for_new_projects(session: ProjectSession, old_snapshot: ProjectSnapshot, new_snapshot: ProjectSnapshot) -> ProjectSession {
+    if old_snapshot.collection.has_primary_configured_project != true {
+        if new_snapshot.collection.has_primary_configured_project {
+            let with_configured = project_session_send_project_info_telemetry(session, new_snapshot.collection.primary_configured_project);
+            if old_snapshot.collection.has_inferred_project != true {
+                if new_snapshot.collection.has_inferred_project {
+                    return project_session_send_project_info_telemetry(with_configured, new_snapshot.collection.inferred_project);
+                };
+            };
+            return with_configured;
+        };
+    };
+    if old_snapshot.collection.has_inferred_project != true {
+        if new_snapshot.collection.has_inferred_project {
+            return project_session_send_project_info_telemetry(session, new_snapshot.collection.inferred_project);
+        };
+    };
+    return session;
 }
 
 fn project_session_schedule_snapshot_update(session: ProjectSession, reason: int) -> ProjectSession {

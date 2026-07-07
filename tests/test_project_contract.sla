@@ -859,6 +859,54 @@
     if sent.performance_telemetry_sent_count != 0 { panic(561); };
 }
 
+@test "project session project info telemetry disabled does not send"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let sent = project_session_send_project_info_telemetry(session, snapshot.collection.primary_configured_project);
+    if sent.project_info_telemetry_sent_count != 0 { panic(570); };
+    if sent.last_project_info_telemetry.sent != false { panic(571); };
+}
+
+@test "project session project info telemetry sends configured project once"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_configure_telemetry(project_session_from_snapshot(state, snapshot), true);
+    let sent = project_session_send_project_info_telemetry(session, snapshot.collection.primary_configured_project);
+    if sent.project_info_telemetry_sent_count != 1 { panic(580); };
+    if sent.seen_configured_project_info != true { panic(581); };
+    if sent.last_project_info_telemetry.sent != true { panic(582); };
+    if sent.last_project_info_telemetry.project_type != PROJECT_INFO_PROJECT_TYPE_CONFIGURED { panic(583); };
+    if sent.last_project_info_telemetry.config_file_name != PROJECT_INFO_CONFIG_FILE_TSCONFIG { panic(584); };
+    if sent.last_project_info_telemetry.ts_file_count != 1 { panic(585); };
+    if sent.last_project_info_telemetry.ts_file_size != STR_LEN(text) { panic(586); };
+    let again = project_session_send_project_info_telemetry(sent, snapshot.collection.primary_configured_project);
+    if again.project_info_telemetry_sent_count != 1 { panic(587); };
+}
+
+@test "project session project info telemetry sends new inferred project"() {
+    let configured_text = "let configured = 1;";
+    let loose_text = "let loose = 2;";
+    let state = session_parse_file(empty_session(), STR_PTR(configured_text), STR_LEN(configured_text));
+    let configured_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), configured_opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(configured_text), STR_LEN(configured_text));
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR(loose_text), STR_LEN(loose_text));
+    let with_inferred = project_snapshot_with_inferred(snapshot, inferred_program);
+    let session = project_session_configure_telemetry(project_session_from_snapshot(state, with_inferred), true);
+    let sent = project_session_send_project_info_telemetry_for_new_projects(session, snapshot, with_inferred);
+    if sent.project_info_telemetry_sent_count != 1 { panic(590); };
+    if sent.seen_inferred_project_info != true { panic(591); };
+    if sent.last_project_info_telemetry.project_type != PROJECT_INFO_PROJECT_TYPE_INFERRED { panic(592); };
+    if sent.last_project_info_telemetry.config_file_name != PROJECT_INFO_CONFIG_FILE_OTHER { panic(593); };
+    if sent.last_project_info_telemetry.ts_file_count != 1 { panic(594); };
+    if sent.last_project_info_telemetry.ts_file_size != STR_LEN(loose_text) { panic(595); };
+}
+
 @test "project snapshot preserves constructor import resolution"() {
     let text = "import { foo } from 'foo';\nlet retained = foo;";
     let session = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
