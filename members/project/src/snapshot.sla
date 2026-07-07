@@ -552,6 +552,11 @@ fn project_resource_request_auto_imports(file_name: ptr, file_name_len: int) -> 
     return ProjectResourceRequest { documents_count: request.documents_count, document: request.document, document_len: request.document_len, configured_project_documents_count: request.configured_project_documents_count, configured_project_document: request.configured_project_document, configured_project_document_len: request.configured_project_document_len, configured_project_document_is_open: request.configured_project_document_is_open, projects_count: request.projects_count, project_path: request.project_path, project_path_len: request.project_path_len, has_project_tree: request.has_project_tree, auto_imports: file_name, auto_imports_len: file_name_len };
 }
 
+fn project_resource_request_document_with_auto_imports(file_name: ptr, file_name_len: int) -> ProjectResourceRequest {
+    let request = project_resource_request_empty();
+    return ProjectResourceRequest { documents_count: 1, document: file_name, document_len: file_name_len, configured_project_documents_count: request.configured_project_documents_count, configured_project_document: request.configured_project_document, configured_project_document_len: request.configured_project_document_len, configured_project_document_is_open: request.configured_project_document_is_open, projects_count: request.projects_count, project_path: request.project_path, project_path_len: request.project_path_len, has_project_tree: request.has_project_tree, auto_imports: file_name, auto_imports_len: file_name_len };
+}
+
 fn project_program_state_from_session(session: SessionState, options: CompilerOptions) -> ProgramState {
     return program_state_from_counts(session.open_file_count, session.total_errors, options);
 }
@@ -876,6 +881,18 @@ fn project_session_get_language_service_for_project_with_file(session: ProjectSe
         return project_language_service_lookup_missing();
     };
     if project_contains_file(project.project, file_name, file_name_len) != true {
+        return project_language_service_lookup_missing();
+    };
+    return project_language_service_lookup_found(project_language_service_from_project(project.project, file_name, file_name_len));
+}
+
+fn project_session_prepare_current_language_service_with_auto_imports(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectSession {
+    return project_session_prepare_resource_request(session, project_resource_request_document_with_auto_imports(file_name, file_name_len));
+}
+
+fn project_session_get_current_language_service_with_auto_imports(session: ProjectSession, file_name: ptr, file_name_len: int) -> ProjectLanguageServiceLookup {
+    let project = project_snapshot_get_default_project(session.current_snapshot, file_name, file_name_len);
+    if project.found != true {
         return project_language_service_lookup_missing();
     };
     return project_language_service_lookup_found(project_language_service_from_project(project.project, file_name, file_name_len));
