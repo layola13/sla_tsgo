@@ -477,9 +477,10 @@ fn program_new(opts: ProgramOptions, state: ProgramState) -> Program {
 
 fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> Program {
     let parse = parse_tokens(text, text_len);
+    let imports = parse_import_specifiers(text, text_len);
     let source = program_source_file_from_parse(file_name, file_name_len, file_name, file_name_len, text_len, parse);
     let state = ProgramState { file_count: 1, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: parse.error_count, total_warnings: 0, options: opts.options, has_errors: parse.error_count > 0 };
-    return Program {
+    let program = Program {
         opts: opts,
         state: state,
         processed_file_count: 1,
@@ -494,16 +495,19 @@ fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: 
         secondary_source_file: program_empty_source_file(),
         processed_files: program_processed_files_empty(),
     };
+    return program_resolve_import_scan_for_file(program, file_name, file_name_len, imports);
 }
 
 fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_name_len: int, first_text: ptr, first_text_len: int, second_file_name: ptr, second_file_name_len: int, second_text: ptr, second_text_len: int) -> Program {
     let first_parse = parse_tokens(first_text, first_text_len);
     let second_parse = parse_tokens(second_text, second_text_len);
+    let first_imports = parse_import_specifiers(first_text, first_text_len);
+    let second_imports = parse_import_specifiers(second_text, second_text_len);
     let first_source = program_source_file_from_parse(first_file_name, first_file_name_len, first_file_name, first_file_name_len, first_text_len, first_parse);
     let second_source = program_source_file_from_parse(second_file_name, second_file_name_len, second_file_name, second_file_name_len, second_text_len, second_parse);
     let total_errors = first_parse.error_count + second_parse.error_count;
     let state = ProgramState { file_count: 2, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: total_errors, total_warnings: 0, options: opts.options, has_errors: total_errors > 0 };
-    return Program {
+    let program = Program {
         opts: opts,
         state: state,
         processed_file_count: 2,
@@ -518,6 +522,8 @@ fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_
         secondary_source_file: second_source,
         processed_files: program_processed_files_empty(),
     };
+    let first_resolved = program_resolve_import_scan_for_file(program, first_file_name, first_file_name_len, first_imports);
+    return program_resolve_import_scan_for_file(first_resolved, second_file_name, second_file_name_len, second_imports);
 }
 
 fn program_new_from_session(session: SessionState, opts: ProgramOptions) -> Program {
@@ -653,6 +659,19 @@ fn program_resolve_module(program: Program, containing_file_path: ptr, containin
     };
     let next = program_with_resolved_module(program, containing_file_path, containing_file_path_len, module_name, module_name_len, resolution_mode, resolution.module.path_ptr, resolution.module.path_len, resolution.module.extension, resolution.module.is_external);
     return program_module_resolution_result(next, resolution);
+}
+
+fn program_resolve_import_scan_for_file(program: Program, containing_file_path: ptr, containing_file_path_len: int, imports: ImportSpecifierScanResult) -> Program {
+    if imports.import_count >= 2 {
+        let primary = program_resolve_module(program, containing_file_path, containing_file_path_len, imports.primary_specifier, imports.primary_specifier_len, RESOLVE_MODE_NODE);
+        let secondary = program_resolve_module(primary.program, containing_file_path, containing_file_path_len, imports.secondary_specifier, imports.secondary_specifier_len, RESOLVE_MODE_NODE);
+        return secondary.program;
+    };
+    if imports.import_count >= 1 {
+        let primary_only = program_resolve_module(program, containing_file_path, containing_file_path_len, imports.primary_specifier, imports.primary_specifier_len, RESOLVE_MODE_NODE);
+        return primary_only.program;
+    };
+    return program;
 }
 
 fn program_cache_package_json_from_path(program: Program, package_json_path: ptr, package_json_path_len: int) -> ProgramPackageJsonCacheResult {

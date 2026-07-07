@@ -138,7 +138,7 @@
 }
 
 @test "program retains mode aware resolved modules"() {
-    let text = "import x from 'pkg';";
+    let text = "let x = 1;";
     let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
     let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR(text), STR_LEN(text));
     let program = program_with_resolved_module(base, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("pkg"), STR_LEN("pkg"), 4, STR_PTR("/repo/node_modules/pkg/index.d.ts"), STR_LEN("/repo/node_modules/pkg/index.d.ts"), 5, true);
@@ -166,7 +166,7 @@
 }
 
 @test "program retains package json cache entries"() {
-    let text = "import x from 'pkg';";
+    let text = "let x = 1;";
     let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
     let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR(text), STR_LEN(text));
     let program = program_with_package_json_cache(base, STR_PTR("/repo/node_modules/pkg/package.json"), STR_LEN("/repo/node_modules/pkg/package.json"), STR_PTR("/repo/node_modules/pkg"), STR_LEN("/repo/node_modules/pkg"), 2, true, false, true);
@@ -181,7 +181,7 @@
 }
 
 @test "program resolves module through retained resolver"() {
-    let text = "import foo from 'foo';";
+    let text = "let fooValue = 1;";
     let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
     let containing = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/sub/deep/a.ts";
     let opts = program_options_with_project(STR_PTR(root), STR_LEN(root), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
@@ -195,7 +195,7 @@
 }
 
 @test "program resolves relative module from containing directory"() {
-    let text = "import local from './index.d.ts';";
+    let text = "let localValue = 1;";
     let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
     let containing = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/node_modules/foo/source.ts";
     let opts = program_options_with_project(STR_PTR(root), STR_LEN(root), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
@@ -208,7 +208,7 @@
 }
 
 @test "program caches package json from disk"() {
-    let text = "import z from 'zexports';";
+    let text = "let z = 1;";
     let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
     let pkg = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/node_modules/zexports/package.json";
     let opts = program_options_with_project(STR_PTR(root), STR_LEN(root), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
@@ -221,6 +221,30 @@
     if lookup.found != true { panic(204); };
     if lookup.entry.package_directory_len <= 0 { panic(205); };
     if lookup.entry.has_exports != true { panic(206); };
+}
+
+@test "program constructor resolves imports into retained cache"() {
+    let text = "import foo from 'foo';";
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let containing = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/sub/deep/a.ts";
+    let opts = program_options_with_project(STR_PTR(root), STR_LEN(root), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR(containing), STR_LEN(containing), STR_PTR(text), STR_LEN(text));
+    if program_resolved_module_count(program) != 1 { panic(207); };
+    let cached = program_get_resolved_module(program, STR_PTR(containing), STR_LEN(containing), STR_PTR("foo"), STR_LEN("foo"), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(208); };
+    if cached.entry.extension != EXT_DTS { panic(209); };
+}
+
+@test "program constructor resolves relative imports from containing directory"() {
+    let text = "import local from './index.d.ts';";
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let containing = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/node_modules/foo/source.ts";
+    let opts = program_options_with_project(STR_PTR(root), STR_LEN(root), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR(containing), STR_LEN(containing), STR_PTR(text), STR_LEN(text));
+    if program_resolved_module_count(program) != 1 { panic(210); };
+    let cached = program_get_resolved_module(program, STR_PTR(containing), STR_LEN(containing), STR_PTR("./index.d.ts"), STR_LEN("./index.d.ts"), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(211); };
+    if cached.entry.extension != EXT_DTS { panic(212); };
 }
 
 @test "file state defaults"() {

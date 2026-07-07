@@ -1510,3 +1510,19 @@
     let r = parse_tokens(STR_PTR(t), STR_LEN(t));
     if r.error_count != 0 { panic(458); };
 }
+
+@test "parser scans import specifiers"() {
+    let t = "import foo from 'foo'; import { bar } from \"bar\";";
+    let scan = parse_import_specifiers(STR_PTR(t), STR_LEN(t));
+    if scan.import_count != 2 { panic(459); };
+    if scan.primary_specifier_len != STR_LEN("foo") { panic(460); };
+    if scan.secondary_specifier_len != STR_LEN("bar") { panic(461); };
+}
+
+@test "parser scans side effect import but ignores attributes"() {
+    let t = "import 'foo'; import data from 'pkg' with { type: 'json' };";
+    let scan = parse_import_specifiers(STR_PTR(t), STR_LEN(t));
+    if scan.import_count != 2 { panic(462); };
+    if scan.primary_specifier_len != STR_LEN("foo") { panic(463); };
+    if scan.secondary_specifier_len != STR_LEN("pkg") { panic(464); };
+}

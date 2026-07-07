@@ -13,6 +13,14 @@ struct ParseResult {
     eof: bool,
 }
 
+struct ImportSpecifierScanResult {
+    import_count: int,
+    primary_specifier: ptr,
+    primary_specifier_len: int,
+    secondary_specifier: ptr,
+    secondary_specifier_len: int,
+}
+
 struct Parser {
     scanner: ScannerState,
     current_kind: int,
@@ -1583,6 +1591,79 @@ fn parse_tokens_tsx(text: ptr, text_len: int) -> ParseResult {
         error_count: p2.errors,
         eof: p2.current_kind == KindEndOfFile,
     };
+}
+
+fn import_scan_empty() -> ImportSpecifierScanResult {
+    return ImportSpecifierScanResult { import_count: 0, primary_specifier: "", primary_specifier_len: 0, secondary_specifier: "", secondary_specifier_len: 0 };
+}
+
+fn import_scan_add(scan: ImportSpecifierScanResult, specifier: ptr, specifier_len: int) -> ImportSpecifierScanResult {
+    if specifier_len <= 0 { return scan; };
+    if scan.import_count == 0 {
+        return ImportSpecifierScanResult { import_count: 1, primary_specifier: specifier, primary_specifier_len: specifier_len, secondary_specifier: scan.secondary_specifier, secondary_specifier_len: scan.secondary_specifier_len };
+    };
+    if scan.import_count == 1 {
+        return ImportSpecifierScanResult { import_count: 2, primary_specifier: scan.primary_specifier, primary_specifier_len: scan.primary_specifier_len, secondary_specifier: specifier, secondary_specifier_len: specifier_len };
+    };
+    return scan;
+}
+
+fn import_scan_string_token_start(s: ScannerState) -> int {
+    let start = scanner_token_start(s);
+    if start + 1 >= scanner_pos(s) { return start; };
+    return start + 1;
+}
+
+fn import_scan_string_token_len(s: ScannerState) -> int {
+    let start = scanner_token_start(s);
+    let pos = scanner_pos(s);
+    let raw_len = pos - start;
+    if raw_len <= 1 { return 0; };
+    return raw_len - 2;
+}
+
+fn import_scan_consume_import(scan: ImportSpecifierScanResult, s: ScannerState) -> ImportSpecifierScanResult {
+    let cur = scanner_next_token(s);
+    if scanner_token_kind(cur) == KindStringLiteral {
+        return import_scan_add(scan, SLA_PTR_ADD(cur.text, import_scan_string_token_start(cur)), import_scan_string_token_len(cur));
+    };
+
+    let prev_kind = KindUnknown;
+    let max_iter = 256;
+    let iter = 0;
+    while iter < max_iter {
+        let kind = scanner_token_kind(cur);
+        if kind == KindEndOfFile { return scan; };
+        if kind == KindSemicolonToken { return scan; };
+        if kind == KindStringLiteral {
+            if prev_kind == KindFromKeyword {
+                return import_scan_add(scan, SLA_PTR_ADD(cur.text, import_scan_string_token_start(cur)), import_scan_string_token_len(cur));
+            };
+        };
+        prev_kind = kind;
+        cur = scanner_next_token(cur);
+        iter = iter + 1;
+    }
+    return scan;
+}
+
+fn parse_import_specifiers(text: ptr, text_len: int) -> ImportSpecifierScanResult {
+    let scan = import_scan_empty();
+    let s = scanner_new(text, text_len);
+    let cur = scanner_next_token(s);
+    let max_iter = 10000;
+    let iter = 0;
+    while iter < max_iter {
+        let kind = scanner_token_kind(cur);
+        if kind == KindEndOfFile { return scan; };
+        if kind == KindImportKeyword {
+            scan = import_scan_consume_import(scan, cur);
+            if scan.import_count >= 2 { return scan; };
+        };
+        cur = scanner_next_token(cur);
+        iter = iter + 1;
+    }
+    return scan;
 }
 
 fn parse_count_statements(text: ptr, text_len: int) -> int {
