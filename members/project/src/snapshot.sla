@@ -65,6 +65,12 @@ struct ProjectSnapshot {
     collection: ProjectCollection,
 }
 
+struct ProjectSession {
+    state: SessionState,
+    has_current_snapshot: bool,
+    current_snapshot: ProjectSnapshot,
+}
+
 fn project_empty_program() -> Program {
     return program_new(program_options_default(), program_state_from_counts(0, 0, default_compiler_options()));
 }
@@ -295,4 +301,23 @@ fn session_get_language_service_from_snapshot(snapshot: ProjectSnapshot, file_na
         return session_language_service_found(snapshot, project.project, file_name, file_name_len);
     };
     return session_language_service_missing(snapshot, file_name, file_name_len);
+}
+
+fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot) -> ProjectSession {
+    return ProjectSession {
+        state: state,
+        has_current_snapshot: true,
+        current_snapshot: snapshot,
+    };
+}
+
+fn project_session_current_snapshot(session: ProjectSession) -> ProjectSnapshot {
+    return session.current_snapshot;
+}
+
+fn project_session_get_language_service(session: ProjectSession, file_name: ptr, file_name_len: int) -> SessionLanguageServiceResult {
+    if session.has_current_snapshot != true {
+        return session_language_service_missing(session.current_snapshot, file_name, file_name_len);
+    };
+    return session_get_language_service_from_snapshot(session.current_snapshot, file_name, file_name_len);
 }
