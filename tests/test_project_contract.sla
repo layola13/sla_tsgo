@@ -741,9 +741,38 @@
     let saved = project_session_did_save_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
     if saved.pending_file_change_count != 1 { panic(510); };
     if saved.current_snapshot.snapshot_id != snapshot.snapshot_id { panic(511); };
+    if saved.idle_cache_clean_scheduled != true { panic(512); };
     let prepared = project_session_prepare_language_service(saved, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
-    if prepared.pending_file_change_count != 0 { panic(512); };
-    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(513); };
+    if prepared.pending_file_change_count != 0 { panic(513); };
+    if prepared.current_snapshot.update_reason != PROJECT_UPDATE_REASON_REQUESTED_LANGUAGE_SERVICE_PENDING_CHANGES { panic(514); };
+}
+
+@test "project session idle cache clean updates snapshot without pending changes"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let scheduled = project_session_schedule_idle_cache_clean(session);
+    let cleaned = project_session_run_idle_cache_clean(scheduled);
+    if cleaned.idle_cache_clean_scheduled != false { panic(515); };
+    if cleaned.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(516); };
+    if cleaned.current_snapshot.update_reason != PROJECT_UPDATE_REASON_IDLE_CLEAN_DISK_CACHE { panic(517); };
+    if cleaned.current_snapshot.clean_disk_cache != true { panic(518); };
+}
+
+@test "project session idle cache clean cancels scheduled snapshot update"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let cleaned = project_session_run_idle_cache_clean(closed);
+    if cleaned.has_scheduled_snapshot_update != false { panic(519); };
+    if cleaned.pending_file_change_count != 0 { panic(529); };
+    if cleaned.current_snapshot.update_reason != PROJECT_UPDATE_REASON_IDLE_CLEAN_DISK_CACHE { panic(539); };
+    if cleaned.current_snapshot.clean_disk_cache != true { panic(549); };
 }
 
 @test "project session watched files update pending summary"() {

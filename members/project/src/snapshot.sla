@@ -100,6 +100,7 @@ struct ProjectSnapshotChange {
     has_active_file: bool,
     active_file: ptr,
     active_file_len: int,
+    clean_disk_cache: bool,
 }
 
 struct ProjectResourceRequest {
@@ -154,6 +155,7 @@ struct ProjectSnapshot {
     has_program: bool,
     program: Program,
     collection: ProjectCollection,
+    clean_disk_cache: bool,
 }
 
 struct ProjectSession {
@@ -167,6 +169,8 @@ struct ProjectSession {
     scheduled_snapshot_update_generation: int,
     diagnostics_refresh_scheduled: bool,
     diagnostics_refresh_generation: int,
+    idle_cache_clean_scheduled: bool,
+    idle_cache_clean_generation: int,
 }
 
 fn project_empty_program() -> Program {
@@ -565,11 +569,19 @@ fn session_language_service_found(snapshot: ProjectSnapshot, project: Project, f
 }
 
 fn project_snapshot_change(reason: int) -> ProjectSnapshotChange {
-    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0 };
+    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: false };
 }
 
 fn project_snapshot_change_active_file(reason: int, active_file: ptr, active_file_len: int) -> ProjectSnapshotChange {
-    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len };
+    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len, clean_disk_cache: false };
+}
+
+fn project_snapshot_change_clean_disk_cache(reason: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: reason, has_active_file: false, active_file: "", active_file_len: 0, clean_disk_cache: true };
+}
+
+fn project_snapshot_change_active_file_clean_disk_cache(reason: int, active_file: ptr, active_file_len: int) -> ProjectSnapshotChange {
+    return ProjectSnapshotChange { reason: reason, has_active_file: true, active_file: active_file, active_file_len: active_file_len, clean_disk_cache: true };
 }
 
 fn project_resource_request_empty() -> ProjectResourceRequest {
@@ -644,6 +656,7 @@ fn project_snapshot_from_program(session: SessionState, config_file_path: ptr, c
         has_program: true,
         program: program,
         collection: collection,
+        clean_disk_cache: false,
     };
 }
 
@@ -662,6 +675,7 @@ fn project_snapshot_with_inferred(snapshot: ProjectSnapshot, inferred_program: P
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+        clean_disk_cache: snapshot.clean_disk_cache,
     };
 }
 
@@ -679,6 +693,7 @@ fn project_snapshot_mark_default_project_dirty(snapshot: ProjectSnapshot, file_n
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+        clean_disk_cache: snapshot.clean_disk_cache,
     };
 }
 
@@ -703,6 +718,7 @@ fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChan
             has_program: snapshot.has_program,
             program: snapshot.program,
             collection: collection,
+            clean_disk_cache: change.clean_disk_cache,
         };
     };
     return ProjectSnapshot {
@@ -717,6 +733,7 @@ fn project_snapshot_clone(snapshot: ProjectSnapshot, change: ProjectSnapshotChan
         has_program: snapshot.has_program,
         program: snapshot.program,
         collection: collection,
+        clean_disk_cache: change.clean_disk_cache,
     };
 }
 
@@ -785,6 +802,8 @@ fn project_session_from_snapshot(state: SessionState, snapshot: ProjectSnapshot)
         scheduled_snapshot_update_generation: 0,
         diagnostics_refresh_scheduled: false,
         diagnostics_refresh_generation: 0,
+        idle_cache_clean_scheduled: false,
+        idle_cache_clean_generation: 0,
     };
 }
 
@@ -825,6 +844,8 @@ fn project_session_with_current_snapshot(session: ProjectSession, snapshot: Proj
         scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
         diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
         diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
     };
 }
 
@@ -881,6 +902,8 @@ fn project_session_with_pending(session: ProjectSession, summary: ProjectFileCha
         scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
         diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
         diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
     };
 }
 
@@ -896,6 +919,25 @@ fn project_session_with_scheduler_state(session: ProjectSession, has_snapshot_up
         scheduled_snapshot_update_generation: snapshot_generation,
         diagnostics_refresh_scheduled: diagnostics_scheduled,
         diagnostics_refresh_generation: diagnostics_generation,
+        idle_cache_clean_scheduled: session.idle_cache_clean_scheduled,
+        idle_cache_clean_generation: session.idle_cache_clean_generation,
+    };
+}
+
+fn project_session_with_idle_cache_clean_state(session: ProjectSession, scheduled: bool, generation: int) -> ProjectSession {
+    return ProjectSession {
+        state: session.state,
+        has_current_snapshot: session.has_current_snapshot,
+        current_snapshot: session.current_snapshot,
+        pending_file_change_count: session.pending_file_change_count,
+        pending_file_changes: session.pending_file_changes,
+        has_scheduled_snapshot_update: session.has_scheduled_snapshot_update,
+        scheduled_snapshot_update_reason: session.scheduled_snapshot_update_reason,
+        scheduled_snapshot_update_generation: session.scheduled_snapshot_update_generation,
+        diagnostics_refresh_scheduled: session.diagnostics_refresh_scheduled,
+        diagnostics_refresh_generation: session.diagnostics_refresh_generation,
+        idle_cache_clean_scheduled: scheduled,
+        idle_cache_clean_generation: generation,
     };
 }
 
@@ -930,39 +972,72 @@ fn project_session_run_scheduled_snapshot_update(session: ProjectSession) -> Pro
     return project_session_update_snapshot_from_pending(cleared, reason);
 }
 
+fn project_session_schedule_idle_cache_clean(session: ProjectSession) -> ProjectSession {
+    return project_session_with_idle_cache_clean_state(session, true, session.idle_cache_clean_generation + 1);
+}
+
+fn project_session_cancel_idle_cache_clean(session: ProjectSession) -> ProjectSession {
+    if session.idle_cache_clean_scheduled {
+        return project_session_with_idle_cache_clean_state(session, false, session.idle_cache_clean_generation + 1);
+    };
+    return session;
+}
+
+fn project_session_update_snapshot_from_pending_clean_disk_cache(session: ProjectSession, reason: int) -> ProjectSession {
+    if session.pending_file_change_count == 0 {
+        return project_session_update_snapshot(session, project_snapshot_change_clean_disk_cache(reason));
+    };
+    let flushed = project_session_flush_changes(session);
+    if flushed.summary.opened_len != 0 {
+        return project_session_update_snapshot(flushed.session, project_snapshot_change_active_file_clean_disk_cache(reason, flushed.summary.opened, flushed.summary.opened_len));
+    };
+    return project_session_update_snapshot(flushed.session, project_snapshot_change_clean_disk_cache(reason));
+}
+
+fn project_session_run_idle_cache_clean(session: ProjectSession) -> ProjectSession {
+    if session.idle_cache_clean_scheduled != true {
+        return session;
+    };
+    let unscheduled = project_session_with_idle_cache_clean_state(session, false, session.idle_cache_clean_generation);
+    let canceled = project_session_cancel_scheduled_snapshot_update(unscheduled);
+    return project_session_update_snapshot_from_pending_clean_disk_cache(canceled, PROJECT_UPDATE_REASON_IDLE_CLEAN_DISK_CACHE);
+}
+
 fn project_session_did_open_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
-    let unscheduled = project_session_cancel_scheduled_snapshot_update(session);
+    let unscheduled = project_session_cancel_scheduled_snapshot_update(project_session_schedule_idle_cache_clean(session));
     let summary = project_file_change_summary_open(unscheduled.pending_file_changes, uri, uri_len);
     let pending = project_session_with_pending(unscheduled, summary, unscheduled.pending_file_change_count + 1);
     return project_session_update_snapshot_from_pending_for_file(pending, PROJECT_UPDATE_REASON_DID_OPEN_FILE, uri, uri_len);
 }
 
 fn project_session_did_close_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
-    let summary = project_file_change_summary_close(session.pending_file_changes);
-    let pending = project_session_with_pending(session, summary, session.pending_file_change_count + 1);
+    let scheduled_idle = project_session_schedule_idle_cache_clean(session);
+    let summary = project_file_change_summary_close(scheduled_idle.pending_file_changes);
+    let pending = project_session_with_pending(scheduled_idle, summary, scheduled_idle.pending_file_change_count + 1);
     return project_session_schedule_snapshot_update(pending, PROJECT_UPDATE_REASON_DID_CLOSE_FILE);
 }
 
 fn project_session_did_change_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
-    let canceled = project_session_cancel_diagnostics_refresh(session);
+    let canceled = project_session_cancel_diagnostics_refresh(project_session_schedule_idle_cache_clean(session));
     let summary = project_file_change_summary_change(canceled.pending_file_changes);
     return project_session_with_pending(canceled, summary, canceled.pending_file_change_count + 1);
 }
 
 fn project_session_did_save_file(session: ProjectSession, uri: ptr, uri_len: int) -> ProjectSession {
-    return project_session_with_pending(session, session.pending_file_changes, session.pending_file_change_count + 1);
+    let scheduled_idle = project_session_schedule_idle_cache_clean(session);
+    return project_session_with_pending(scheduled_idle, scheduled_idle.pending_file_changes, scheduled_idle.pending_file_change_count + 1);
 }
 
 fn project_session_did_change_watched_file(session: ProjectSession, uri: ptr, uri_len: int, kind: int) -> ProjectSession {
     let summary = project_file_change_summary_watch(session.pending_file_changes, uri, uri_len, kind);
     if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CREATE {
-        return project_session_schedule_diagnostics_refresh(project_session_with_pending(session, summary, session.pending_file_change_count + 1));
+        return project_session_schedule_diagnostics_refresh(project_session_schedule_idle_cache_clean(project_session_with_pending(session, summary, session.pending_file_change_count + 1)));
     };
     if kind == PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE {
-        return project_session_schedule_diagnostics_refresh(project_session_with_pending(session, summary, session.pending_file_change_count + 1));
+        return project_session_schedule_diagnostics_refresh(project_session_schedule_idle_cache_clean(project_session_with_pending(session, summary, session.pending_file_change_count + 1)));
     };
     if kind == PROJECT_FILE_CHANGE_KIND_WATCH_DELETE {
-        return project_session_schedule_diagnostics_refresh(project_session_with_pending(session, summary, session.pending_file_change_count + 1));
+        return project_session_schedule_diagnostics_refresh(project_session_schedule_idle_cache_clean(project_session_with_pending(session, summary, session.pending_file_change_count + 1)));
     };
     return session;
 }
