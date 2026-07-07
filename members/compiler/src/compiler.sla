@@ -70,6 +70,7 @@ struct ProgramSourceFile {
     file_name_len: int,
     path: ptr,
     path_len: int,
+    text: ptr,
     text_len: int,
     node_count: int,
     statement_count: int,
@@ -207,10 +208,8 @@ struct CompileEmitTextResult {
     status: int,
     emit_files: int,
     diagnostics_count: int,
-    file_name: ptr,
-    file_name_len: int,
-    text: ptr,
     text_len: int,
+    text: ptr,
 }
 
 // Go-aligned shell for internal/compiler.ProgramOptions. Pointer fields retain
@@ -262,11 +261,11 @@ struct ProgramPackageJsonCacheResult {
 }
 
 fn program_empty_source_file() -> ProgramSourceFile {
-    return ProgramSourceFile { file_name: "", file_name_len: 0, path: "", path_len: 0, text_len: 0, node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, parse_ok: false };
+    return ProgramSourceFile { file_name: "", file_name_len: 0, path: "", path_len: 0, text: "", text_len: 0, node_count: 0, statement_count: 0, declaration_count: 0, expression_count: 0, error_count: 0, parse_ok: false };
 }
 
-fn program_source_file_from_parse(file_name: ptr, file_name_len: int, path: ptr, path_len: int, text_len: int, parse: ParseResult) -> ProgramSourceFile {
-    return ProgramSourceFile { file_name: file_name, file_name_len: file_name_len, path: path, path_len: path_len, text_len: text_len, node_count: parse.node_count, statement_count: parse.statement_count, declaration_count: parse.declaration_count, expression_count: parse.expression_count, error_count: parse.error_count, parse_ok: parse.error_count == 0 };
+fn program_source_file_from_parse(file_name: ptr, file_name_len: int, path: ptr, path_len: int, text: ptr, text_len: int, parse: ParseResult) -> ProgramSourceFile {
+    return ProgramSourceFile { file_name: file_name, file_name_len: file_name_len, path: path, path_len: path_len, text: text, text_len: text_len, node_count: parse.node_count, statement_count: parse.statement_count, declaration_count: parse.declaration_count, expression_count: parse.expression_count, error_count: parse.error_count, parse_ok: parse.error_count == 0 };
 }
 
 fn program_source_file_lookup_missing() -> ProgramSourceFileLookup {
@@ -816,7 +815,7 @@ fn program_state_from_counts(file_count: int, total_errors: int, options: Compil
 fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> Program {
     let parse = parse_tokens(text, text_len);
     let imports = parse_import_specifiers(text, text_len);
-    let source = program_source_file_from_parse(file_name, file_name_len, file_name, file_name_len, text_len, parse);
+    let source = program_source_file_from_parse(file_name, file_name_len, file_name, file_name_len, text, text_len, parse);
     let state = ProgramState { file_count: 1, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: parse.error_count, total_warnings: 0, options: opts.options, has_errors: parse.error_count > 0 };
     let program = Program {
         opts: opts,
@@ -842,8 +841,8 @@ fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_
     let second_parse = parse_tokens(second_text, second_text_len);
     let first_imports = parse_import_specifiers(first_text, first_text_len);
     let second_imports = parse_import_specifiers(second_text, second_text_len);
-    let first_source = program_source_file_from_parse(first_file_name, first_file_name_len, first_file_name, first_file_name_len, first_text_len, first_parse);
-    let second_source = program_source_file_from_parse(second_file_name, second_file_name_len, second_file_name, second_file_name_len, second_text_len, second_parse);
+    let first_source = program_source_file_from_parse(first_file_name, first_file_name_len, first_file_name, first_file_name_len, first_text, first_text_len, first_parse);
+    let second_source = program_source_file_from_parse(second_file_name, second_file_name_len, second_file_name, second_file_name_len, second_text, second_text_len, second_parse);
     let total_errors = first_parse.error_count + second_parse.error_count;
     let state = ProgramState { file_count: 2, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: total_errors, total_warnings: 0, options: opts.options, has_errors: total_errors > 0 };
     let program = Program {
@@ -1430,24 +1429,31 @@ fn compile_file_full_with_options(text: ptr, text_len: int, options: CompilerOpt
     return fs4;
 }
 
-fn compile_ts_to_js_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileEmitTextResult {
-    let fs1 = compile_parse_file(text, text_len);
-    let parse = parse_tokens(text, text_len);
-    let bind = bind_source(parse, fs1.diag_errors == 0);
-    let fs2 = compile_bind_file(fs1, parse);
-    let fs3 = compile_check_file(fs2, parse, bind);
-    let emitted = emit_source_text(file_name, file_name_len, text, text_len, EMIT_JS);
+fn program_emit_to_text(program: Program, emit_only: int) -> CompileEmitTextResult {
+    let has_primary = program.has_primary_source_file;
+    let program_diagnostics = program.state.total_errors;
+    if has_primary != true {
+        return CompileEmitTextResult { phase: PHASE_DONE, status: STATUS_EMIT_ERROR, emit_files: 0, diagnostics_count: 1, text_len: 0, text: "" };
+    };
+    let source = program.primary_source_file;
+    let source_text_len = source.text_len;
+    let source_text = source.text;
+    let emitted_name = "input.ts";
+    let emitted = emit_source_text(STR_PTR(emitted_name), STR_LEN(emitted_name), source_text, source_text_len, emit_only);
     let status = STATUS_OK;
     if emitted.success != true { status = STATUS_EMIT_ERROR; };
     let files_written = emitted.files_written;
     let emitted_diagnostics = emitted.diagnostics_count;
-    let fs_diagnostics = fs3.diag_errors;
-    let diag_count = fs_diagnostics + emitted_diagnostics;
-    let out_file = emitted.file_name;
-    let out_file_len = emitted.file_name_len;
-    let out_text = emitted.text;
+    let diag_count = program_diagnostics + emitted_diagnostics;
     let out_text_len = emitted.text_len;
-    return CompileEmitTextResult { phase: PHASE_DONE, status: status, emit_files: files_written, diagnostics_count: diag_count, file_name: out_file, file_name_len: out_file_len, text: out_text, text_len: out_text_len };
+    let out_text = emitted.text;
+    return CompileEmitTextResult { phase: PHASE_DONE, status: status, emit_files: files_written, diagnostics_count: diag_count, text_len: out_text_len, text: out_text };
+}
+
+fn compile_ts_to_js_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileEmitTextResult {
+    let opts = program_options_with_project(STR_PTR("."), STR_LEN("."), STR_PTR("compile"), STR_LEN("compile"), 1, options);
+    let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
+    return program_emit_to_text(program, EMIT_JS);
 }
 
 // Run full compilation pipeline on a program

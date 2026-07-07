@@ -1,0 +1,30 @@
+@import "../members/compiler/src/compiler.sla"
+
+fn program_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+    if actual_len != want_len { panic(code); };
+    let i = 0;
+    while i < actual_len {
+        let a = SLA_BYTE_AT(actual, i);
+        let b = SLA_BYTE_AT(want, i);
+        if a != b { panic(code); };
+        i = i + 1;
+    }
+}
+
+@test "program emit simple ts emits js text"() {
+    let file = "program.ts";
+    let src = "let y: string = value;";
+    let want = "let y = value;";
+    let opts = program_options_with_project(STR_PTR("."), STR_LEN("."), STR_PTR("program"), STR_LEN("program"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src));
+    let r = program_emit_to_text(program, EMIT_JS);
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(20); };
+    if emit_files != 1 { panic(21); };
+    if diag_errors != 0 { panic(22); };
+    program_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 23);
+}

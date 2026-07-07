@@ -37,10 +37,8 @@ struct EmitText {
 }
 
 struct EmitTextFile {
-    file_name: ptr,
-    file_name_len: int,
-    text: ptr,
     text_len: int,
+    text: ptr,
     files_written: int,
     diagnostics_count: int,
     transformed_nodes: int,
@@ -277,7 +275,9 @@ fn emit_source_text(file_name: ptr, file_name_len: int, source: ptr, source_len:
         let printed_nodes = result.printed_nodes;
         let source_map_mappings = result.source_map_mappings;
         let success = result.success;
-        return EmitTextFile { file_name: paths.declaration_path, file_name_len: paths.declaration_len, text: dts.ptr, text_len: dts.len, files_written: files_written, diagnostics_count: diagnostics_count, transformed_nodes: transformed_nodes, printed_nodes: printed_nodes, source_map_mappings: source_map_mappings, output_path_count: output_path_count, success: success };
+        let dts_len = dts.len;
+        let dts_ptr = dts.ptr;
+        return EmitTextFile { text_len: dts_len, text: dts_ptr, files_written: files_written, diagnostics_count: diagnostics_count, transformed_nodes: transformed_nodes, printed_nodes: printed_nodes, source_map_mappings: source_map_mappings, output_path_count: output_path_count, success: success };
     };
     let result = emit_result_from_pipeline(1, 1, 1, 0, output_path_count, 0);
     let files_written = result.files_written;
@@ -286,7 +286,9 @@ fn emit_source_text(file_name: ptr, file_name_len: int, source: ptr, source_len:
     let printed_nodes = result.printed_nodes;
     let source_map_mappings = result.source_map_mappings;
     let success = result.success;
-    return EmitTextFile { file_name: paths.js_file_path, file_name_len: paths.js_file_len, text: text.ptr, text_len: text.len, files_written: files_written, diagnostics_count: diagnostics_count, transformed_nodes: transformed_nodes, printed_nodes: printed_nodes, source_map_mappings: source_map_mappings, output_path_count: output_path_count, success: success };
+    let js_len = text.len;
+    let js_ptr = text.ptr;
+    return EmitTextFile { text_len: js_len, text: js_ptr, files_written: files_written, diagnostics_count: diagnostics_count, transformed_nodes: transformed_nodes, printed_nodes: printed_nodes, source_map_mappings: source_map_mappings, output_path_count: output_path_count, success: success };
 }
 
 // ---------------------------------------------------------------------------

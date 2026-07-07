@@ -1,6 +1,6 @@
 @import "../members/compiler/src/compiler.sla"
 
-fn emit_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
     if actual_len != want_len { panic(code); };
     let i = 0;
     while i < actual_len {
@@ -11,7 +11,7 @@ fn emit_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code:
     }
 }
 
-@test "compile simple ts emits js text"() {
+@test "compile simple ts emits js text through program"() {
     let file = "simple.ts";
     let src = "let x: number = 42;";
     let want = "let x = 42;";
@@ -19,10 +19,10 @@ fn emit_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code:
     let phase = r.phase;
     let emit_files = r.emit_files;
     let diag_errors = r.diagnostics_count;
-    let output_text = r.text;
     let output_text_len = r.text_len;
+    let output_text = r.text;
     if phase != PHASE_DONE { panic(10); };
     if emit_files != 1 { panic(11); };
     if diag_errors != 0 { panic(12); };
-    emit_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 13);
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 13);
 }
