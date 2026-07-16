@@ -4906,6 +4906,66 @@ fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object
                             o = dts_buf_append(buf, o, STR_PTR(";"), 0, STR_LEN(";"));
                             wrote = true;
                         };
+                    } else {
+                        if SLA_BYTE_AT(src, after_name) == 40 {
+                            let params_close = dts_match_paren(src, member_end, after_name);
+                            if params_close != -1 {
+                                let after_params = dts_skip_ws(src, member_end, params_close + 1);
+                                let return_start = -1;
+                                let return_end = -1;
+                                let body_start = after_params;
+                                if after_params < member_end {
+                                    if SLA_BYTE_AT(src, after_params) == 58 {
+                                        return_start = dts_skip_ws(src, member_end, after_params + 1);
+                                        body_start = return_start;
+                                        while body_start < member_end {
+                                            let bc = SLA_BYTE_AT(src, body_start);
+                                            if bc == 123 { break; };
+                                            body_start = body_start + 1;
+                                        }
+                                        return_end = dts_trim_trailing(src, body_start);
+                                    };
+                                };
+                                if body_start < member_end {
+                                    if SLA_BYTE_AT(src, body_start) == 123 {
+                                        if wrote {
+                                            SLA_BYTE_PUT(buf, o, 32);
+                                            o = o + 1;
+                                        };
+                                        o = dts_buf_append(buf, o, STR_PTR("readonly "), 0, STR_LEN("readonly "));
+                                        o = dts_buf_append(buf, o, src, prop_start, prop_end - prop_start);
+                                        o = dts_buf_append(buf, o, STR_PTR(": ("), 0, STR_LEN(": ("));
+                                        let wrote_param = false;
+                                        let param_start = after_name + 1;
+                                        while param_start < params_close {
+                                            let param_end = dts_parameter_segment_end(src, src_len, param_start, params_close);
+                                            let clean_start = dts_param_skip_modifiers(src, src_len, param_start, param_end);
+                                            let name_end = dts_param_name_end(src, src_len, clean_start, param_end);
+                                            if name_end > clean_start {
+                                                if wrote_param {
+                                                    o = dts_buf_append(buf, o, STR_PTR(", "), 0, STR_LEN(", "));
+                                                };
+                                                o = dts_emit_clean_constructor_param(buf, o, src, src_len, param_start, param_end);
+                                                wrote_param = true;
+                                            };
+                                            param_start = param_end + 1;
+                                        }
+                                        o = dts_buf_append(buf, o, STR_PTR(") => "), 0, STR_LEN(") => "));
+                                        if return_start != -1 {
+                                            if return_end > return_start {
+                                                o = dts_buf_append(buf, o, src, return_start, return_end - return_start);
+                                            } else {
+                                                o = dts_buf_append(buf, o, STR_PTR("any"), 0, STR_LEN("any"));
+                                            };
+                                        } else {
+                                            o = dts_buf_append(buf, o, STR_PTR("any"), 0, STR_LEN("any"));
+                                        };
+                                        o = dts_buf_append(buf, o, STR_PTR(";"), 0, STR_LEN(";"));
+                                        wrote = true;
+                                    };
+                                };
+                            };
+                        };
                     };
                 };
             };

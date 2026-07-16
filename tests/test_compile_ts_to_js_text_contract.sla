@@ -391,8 +391,8 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
 
 @test "compile as const readonly object and tuple emits dts skeleton"() {
     let file = "as_const_declarations.ts";
-    let src = "export const obj1 = { $and: [{ $expr: true }] } as const; export const tuple = [1, \"two\", { ok: false }] as const;";
-    let want = "export declare const obj1: { readonly $and: readonly [{ readonly $expr: true; }]; }; export declare const tuple: readonly [1, \"two\", { readonly ok: false; }];";
+    let src = "export const obj1 = { method(): string { return \"a\"; }, compare(value: number, exact = true): boolean { return exact; }, $and: [{ $expr: true }] } as const; export const tuple = [1, \"two\", { ok: false }] as const;";
+    let want = "export declare const obj1: { readonly method: () => string; readonly compare: (value: number, exact?: boolean) => boolean; readonly $and: readonly [{ readonly $expr: true; }]; }; export declare const tuple: readonly [1, \"two\", { readonly ok: false; }];";
     let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
     if r.phase != PHASE_DONE { panic(308); };
     if r.emit_files != 1 { panic(309); };
