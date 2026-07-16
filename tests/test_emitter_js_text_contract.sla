@@ -19,3 +19,210 @@ fn js_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: i
     let text_len = r.len;
     js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 10);
 }
+
+@test "emit js text erases type declarations generics and assertions"() {
+    let src = "type Box<T> = { value: T }; interface Named { name: string; } export function id<const T>(value: T): T { return value as T; } class Holder<const T> { value!: T; get<const U>(input: U): U { return input; } } const pick = <const T,>(value: T): T => value;";
+    let want = "export function id(value) { return value; } class Holder { value; get(input) { return input; } } const pick = (value) => value;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 20);
+}
+
+@test "emit js text erases default type only exports"() {
+    let src = "export default interface Animal { size: string; } export interface Hidden { id: number; } const value: string = \"ok\";";
+    let want = "const value = \"ok\";";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 25);
+}
+
+@test "emit js text erases default exports of type only identifiers"() {
+    let src = "export default interface A {} interface B {} export default B; type Foo = number; export const Foo: Foo = 1; export default Foo;";
+    let want = "export const Foo = 1; export default Foo;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 26);
+}
+
+@test "emit js text erases function overload signatures"() {
+    let src = "function pick(value: number): number\nfunction pick(value: string): string\nfunction pick(value: string | number): string | number { return value; } export default function run(value: number): number\nexport default function run(value: string): string\nexport default function run(value: string | number): string | number { return value; }";
+    let want = "function pick(value) { return value; } export default function run(value) { return value; }";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 27);
+}
+
+@test "emit js text erases class implements and type modifiers"() {
+    let src = "export class User implements Named { public readonly name: string; constructor(name: string) { this.name = name; } }";
+    let want = "export class User { name; constructor(name) { this.name = name; } }";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 30);
+}
+
+@test "emit js text erases satisfies expressions"() {
+    let src = "const answer: number = 42 satisfies number;";
+    let want = "const answer = 42;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 40);
+}
+
+@test "emit js text lowers numeric enum and non null assertion"() {
+    let src = "export enum Status { Ready = -1, Done, Computed = 'foo'.length } let current: Status = maybe!;";
+    let want = "export var Status; (function (Status) { Status[Status[\"Ready\"] = -1] = \"Ready\"; Status[Status[\"Done\"] = 0] = \"Done\"; Status[Status[\"Computed\"] = 'foo'.length] = \"Computed\"; })(Status || (Status = {})); let current = maybe;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 50);
+}
+
+@test "emit js text lowers string enum"() {
+    let src = "enum Direction { Up = 'UP', Down = \"DOWN\" }";
+    let want = "var Direction; (function (Direction) { Direction[\"Up\"] = 'UP'; Direction[\"Down\"] = \"DOWN\"; })(Direction || (Direction = {}));";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 60);
+}
+
+@test "emit js text erases declare and lowers const enum"() {
+    let src = "declare const process: { env: { NODE_ENV: string } }; const enum Mode { Dev, Prod = 4 } const mode: Mode = Mode.Dev;";
+    let want = "var Mode; (function (Mode) { Mode[Mode[\"Dev\"] = 0] = \"Dev\"; Mode[Mode[\"Prod\"] = 4] = \"Prod\"; })(Mode || (Mode = {})); const mode = Mode.Dev;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 70);
+}
+
+@test "emit js text erases angle bracket type assertions"() {
+    let src = "const x = <Foo>value; const y = <const>[1, 2]; function f(value: unknown) { return <Foo>value; }";
+    let want = "const x = value; const y = [1, 2]; function f(value) { return value; }";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 80);
+}
+
+@test "emit js text preserves tsx jsx while erasing types"() {
+    let src = "type Props = { name: string }; export function View(props: Props): JSX.Element { const title: string = props.name; return <Button label={title} disabled={false}>Hello {props.name}</Button>; } export const plain: JSX.Element = <div>hello</div>; export const selfClosing: JSX.Element = <div />;";
+    let want = "export function View(props) { const title = props.name; return <Button label={title} disabled={false}>Hello {props.name}</Button>; } export const plain = <div>hello</div>; export const selfClosing = <div />;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 85);
+}
+
+@test "emit js text erases decorators"() {
+    let src = "@sealed export class Service { @log run(value: string): string { return value; } }";
+    let want = "export class Service { run(value) { return value; } }";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 90);
+}
+
+@test "emit js text lowers namespace and dotted module skeletons"() {
+    let src = "export namespace Tools { export const answer: number = 42; export function read(): number { return answer; } } module A.B { export const value: number = 1; }";
+    let want = "export var Tools = Tools || {}; (function (Tools) { const answer = 42; Tools.answer = answer; function read() { return Tools.answer; } Tools.read = read; })(Tools); var A = A || {}; A.B = A.B || {}; (function (B) { const value = 1; B.value = value; })(A.B);";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 100);
+}
+
+@test "emit js text qualifies merged namespace member references"() {
+    let src = "namespace N { export const x: number = 1; export function fn(): number { return x; } export class A { method(): number { return x; } } } namespace N { export const y: number = x; fn(); export class B extends A { method(): number { return y; } } const a = new A(); }";
+    let want = "var N = N || {}; (function (N) { const x = 1; N.x = x; function fn() { return N.x; } N.fn = fn; class A { method() { return N.x; } } N.A = A; })(N); var N = N || {}; (function (N) { const y = N.x; N.y = y; N.fn(); class B extends N.A { method() { return N.y; } } N.B = B; const a = new N.A(); })(N);";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 102);
+}
+
+@test "emit js text preserves namespace value exports"() {
+    let src = "namespace N { export class A { value(): number { return 1; } } export enum E { One = 1 } } namespace Outer { export namespace Inner { export const value: number = 1; } }";
+    let want = "var N = N || {}; (function (N) { class A { value() { return 1; } } N.A = A; var E; (function (E) { E[E[\"One\"] = 1] = \"One\"; })(E || (E = {})); N.E = E; })(N); var Outer = Outer || {}; (function (Outer) { var Outer = Outer || {}; Outer.Inner = Outer.Inner || {}; (function (Inner) { const value = 1; Inner.value = value; })(Outer.Inner); })(Outer);";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 105);
+}
+
+@test "emit js text erases type only import export specifiers"() {
+    let src = "import { type Foo, value as v } from \"pkg\"; import type { Hidden } from \"hidden\"; export { type Foo, v }; export { type Only } from \"types\"; export type * from \"type-star\"; export type * as TypeNS from \"type-ns\"; export as namespace Lib; const out: Foo = v;";
+    let want = "import { value as v } from \"pkg\"; export { v }; const out = v;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 110);
+}
+
+@test "emit js text lowers import equals and export equals"() {
+    let src = "import fs = require(\"fs\"); import alias = ns.value; export = fs;";
+    let want = "const fs = require(\"fs\"); const alias = ns.value; module.exports = fs;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 120);
+}
+
+@test "emit js text lowers constructor parameter properties"() {
+    let src = "class User { constructor(public name: string, private readonly age = 0) { this.ready = true; } override label(): string { return this.name; } }";
+    let want = "class User { constructor(name, age = 0) { this.name = name; this.age = age; this.ready = true; } label() { return this.name; } }";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 130);
+}
+
+@test "emit js text preserves star as namespace and as assertions"() {
+    let src = "import * as ns from \"./mod\"; export * as alias from \"./mod\"; const x = value as number;";
+    let want = "import * as ns from \"./mod\"; export * as alias from \"./mod\"; const x = value;";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 140);
+}
+
+@test "emit js text erases abstract classes and abstract members"() {
+    let src = "export abstract class Base { abstract getName(): string; abstract value: number; run(): void { } } abstract class Plain { abstract bar(): void; }";
+    let want = "export class Base { run() { } } class Plain {}";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 150);
+}
+
+@test "emit js text erases auto accessor type annotations"() {
+    let src = "class C { y: number = 2; optional?: string; flag?; accessor y: number = 3; static accessor current: string = \"ok\"; maybe = obj?.x ?? 0; value = cond ? 1 : 2; }";
+    let want = "class C { y = 2; optional; flag; accessor y = 3; static accessor current = \"ok\"; maybe = obj?.x ?? 0; value = cond ? 1 : 2; }";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 155);
+}
+
+@test "emit js text preserves ternary and erases function type annotations"() {
+    let src = "const pick = (fn: (value: number) => string, value: number): string => fn(value > 0 ? value : 0);";
+    let want = "const pick = (fn, value) => fn(value > 0 ? value : 0);";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 160);
+}
+
+@test "emit js text rewrites exported destructuring leaves"() {
+    let src = "const arr = [1, 2]; export const [a, b] = arr; export const { x, y: alias } = foo(); export const [c = 1, ...rest] = foo(); export const [[g, h], { i, j: k }] = foo();";
+    let want = "const arr = [1, 2]; [exports.a, exports.b] = arr; ({ x: exports.x, y: exports.alias } = foo()); [exports.c = 1, ...exports.rest] = foo(); [[exports.g, exports.h], { i: exports.i, j: exports.k }] = foo();";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 170);
+}

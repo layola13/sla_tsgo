@@ -25,4 +25,910 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     if emit_files != 1 { panic(11); };
     if diag_errors != 0 { panic(12); };
     compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 13);
+    !output_text;
+}
+
+@test "compile real ts flow emits js skeleton through program"() {
+    let file = "flow.ts";
+    let src = "type Box<T> = { value: T }; interface Named { name: string; } export function id<T>(value: T): T { return value as T; } const answer: number = 42 satisfies number;";
+    let want = "export function id(value) { return value; } const answer = 42;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(20); };
+    if emit_files != 1 { panic(21); };
+    if diag_errors != 0 { panic(22); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 23);
+    !output_text;
+}
+
+@test "compile default interface export emits no runtime js"() {
+    let file = "default_interface.ts";
+    let src = "export type Size = \"small\" | \"medium\"; export default interface Animal { size: Size; } export const value: Size = \"small\";";
+    let want = "export const value = \"small\";";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(25); };
+    if emit_files != 1 { panic(26); };
+    if diag_errors != 0 { panic(27); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 28);
+    !output_text;
+}
+
+@test "compile default type identifier export emits no runtime js"() {
+    let file = "default_type_identifier.ts";
+    let src = "export default interface A {}\ninterface B {}\nexport default B;\ntype Foo = number;\nexport const Foo: Foo = 1;\nexport default Foo;";
+    let want = "export const Foo = 1;\nexport default Foo;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(29); };
+    if emit_files != 1 { panic(34); };
+    if diag_errors != 0 { panic(39); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 44);
+    !output_text;
+}
+
+@test "compile default function overloads emit implementation only"() {
+    let file = "default_overload.ts";
+    let src = "export default interface Foo {}\nexport default function foo(value: number): number\nexport default function foo(value: string): string\nexport default function foo(value: string | number): string | number { return value; }";
+    let want = "export default function foo(value) { return value; }";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(35); };
+    if emit_files != 1 { panic(36); };
+    if diag_errors != 0 { panic(37); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 38);
+    !output_text;
+}
+
+@test "compile ts interface emits dts skeleton through program"() {
+    let file = "types.ts";
+    let src = "export interface Named { name: string; }";
+    let want = "export interface Named { name: string; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(30); };
+    if emit_files != 1 { panic(31); };
+    if diag_errors != 0 { panic(32); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 33);
+    !output_text;
+}
+
+@test "compile enum class flow emits executable js skeleton"() {
+    let file = "task.ts";
+    let src = "export enum Status { Queued = -1, Ready, Done = 'done'.length } export class Task { id!: number; constructor(public name: string) {} complete(value?: Status): Status { return value ?? Status.Done; } } const current: Status = Status.Ready;";
+    let want = "export var Status; (function (Status) { Status[Status[\"Queued\"] = -1] = \"Queued\"; Status[Status[\"Ready\"] = 0] = \"Ready\"; Status[Status[\"Done\"] = 'done'.length] = \"Done\"; })(Status || (Status = {})); export class Task { id; constructor(name) { this.name = name; } complete(value) { return value ?? Status.Done; } } const current = Status.Ready;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(40); };
+    if emit_files != 1 { panic(41); };
+    if diag_errors != 0 { panic(42); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 43);
+    !output_text;
+}
+
+@test "compile enum emits dts skeleton through program"() {
+    let file = "status.ts";
+    let src = "export enum Status { Ready = 1, Done = 2 }";
+    let want = "export declare enum Status { Ready = 1, Done = 2 }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(50); };
+    if emit_files != 1 { panic(51); };
+    if diag_errors != 0 { panic(52); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 53);
+    !output_text;
+}
+
+@test "compile complex declarations emits dts skeleton through program"() {
+    let file = "api.ts";
+    let src = "export type Box<T> = { value: T }; export interface Named { name: string; } export const version: string = \"1\"; export function make<T>(value: T): T { return value as T; } export class Store<T> { constructor(public value: T) {} map<U>(fn: (value: T) => U): Store<U> { return this as any; } }";
+    let want = "export type Box<T> = { value: T }; export interface Named { name: string; } export declare const version: string; export declare function make<T>(value: T): T; export declare class Store<T> { value: T; constructor(value: T); map<U>(fn: (value: T) => U): Store<U>; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(54); };
+    if emit_files != 1 { panic(55); };
+    if diag_errors != 0 { panic(56); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 57);
+    !output_text;
+}
+
+@test "compile constructor parameter properties emit dts skeleton"() {
+    let file = "param_props.ts";
+    let src = "export class WithParam { constructor(public readonly value: string, protected count: number, readonly timestamp = new Date(), public label = \"ok\") {} }";
+    let want = "export declare class WithParam { readonly value: string; protected count: number; readonly timestamp: Date; label: string; constructor(value: string, count: number, timestamp?: Date, label?: string); }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(192); };
+    if r.emit_files != 1 { panic(193); };
+    if r.diagnostics_count != 0 { panic(194); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 195);
+    let text = r.text;
+    !text;
+}
+
+@test "compile default exported declarations emit dts skeleton through program"() {
+    let file = "default_api.ts";
+    let fn_src = "export default function make(value: string): string { return value; }";
+    let fn_want = "export default function make(value: string): string;";
+    let fn_r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(fn_src), STR_LEN(fn_src), default_compiler_options());
+    if fn_r.phase != PHASE_DONE { panic(58); };
+    if fn_r.emit_files != 1 { panic(59); };
+    if fn_r.diagnostics_count != 0 { panic(64); };
+    compile_text_check(fn_r.text, fn_r.text_len, STR_PTR(fn_want), STR_LEN(fn_want), 65);
+    let fn_text = fn_r.text;
+    !fn_text;
+
+    let class_src = "export default class Widget { render(): string { return \"ok\"; } }";
+    let class_want = "export default class Widget { render(): string; }";
+    let class_r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(class_src), STR_LEN(class_src), default_compiler_options());
+    if class_r.phase != PHASE_DONE { panic(66); };
+    if class_r.emit_files != 1 { panic(67); };
+    if class_r.diagnostics_count != 0 { panic(68); };
+    compile_text_check(class_r.text, class_r.text_len, STR_PTR(class_want), STR_LEN(class_want), 69);
+    let class_text = class_r.text;
+    !class_text;
+
+    let interface_src = "export type Size = \"small\" | \"medium\"; export default interface Animal { size: Size; }";
+    let interface_want = "export type Size = \"small\" | \"medium\"; export default interface Animal { size: Size; }";
+    let interface_r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(interface_src), STR_LEN(interface_src), default_compiler_options());
+    if interface_r.phase != PHASE_DONE { panic(74); };
+    if interface_r.emit_files != 1 { panic(75); };
+    if interface_r.diagnostics_count != 0 { panic(76); };
+    compile_text_check(interface_r.text, interface_r.text_len, STR_PTR(interface_want), STR_LEN(interface_want), 77);
+    let interface_text = interface_r.text;
+    !interface_text;
+
+    let alias_src = "import Animal from \"./animal\"; export default Animal;";
+    let alias_want = "import Animal from \"./animal\"; export default Animal;";
+    let alias_r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(alias_src), STR_LEN(alias_src), default_compiler_options());
+    if alias_r.phase != PHASE_DONE { panic(78); };
+    if alias_r.emit_files != 1 { panic(79); };
+    if alias_r.diagnostics_count != 0 { panic(114); };
+    compile_text_check(alias_r.text, alias_r.text_len, STR_PTR(alias_want), STR_LEN(alias_want), 115);
+    let alias_text = alias_r.text;
+    !alias_text;
+}
+
+@test "compile export lists and reexports emit dts skeleton through program"() {
+    let file = "barrel.ts";
+    let src = "export {}; export { Foo, Bar as Baz } from \"./mod\"; export * from \"./all\"; export * as ns from \"./ns\"; export type { Shape as PublicShape } from \"./types\";";
+    let want = "export {}; export { Foo, Bar as Baz } from \"./mod\"; export * from \"./all\"; export * as ns from \"./ns\"; export type { Shape as PublicShape } from \"./types\";";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(116); };
+    if r.emit_files != 1 { panic(117); };
+    if r.diagnostics_count != 0 { panic(118); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 119);
+    let text = r.text;
+    !text;
+}
+
+@test "compile export equals and umd namespace emit dts skeleton through program"() {
+    let file = "react.d.ts";
+    let src = "import React = require(\"react\"); declare namespace React { type Key = string | number; } export = React; export as namespace React;";
+    let want = "import React = require(\"react\"); declare namespace React { type Key = string | number; } export = React; export as namespace React;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(180); };
+    if r.emit_files != 1 { panic(181); };
+    if r.diagnostics_count != 0 { panic(182); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 183);
+    let text = r.text;
+    !text;
+}
+
+@test "compile class field and accessor initializers emit dts skeleton"() {
+    let file = "accessor.ts";
+    let src = "class C { y: number = 2; accessor y: number = 3; static accessor current: string = \"ok\"; }";
+    let want = "declare class C { y: number; accessor y: number; static accessor current: string; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(188); };
+    if r.emit_files != 1 { panic(189); };
+    if r.diagnostics_count != 0 { panic(190); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 191);
+    let text = r.text;
+    !text;
+}
+
+@test "compile multi variable declaration emits dts skeleton"() {
+    let file = "vars.ts";
+    let src = "export const a: number = 1, b: string = call(\"x,y\", { nested: [1, 2] }), c: boolean = flag ? true : false;";
+    let want = "export declare const a: number, b: string, c: boolean;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(196); };
+    if r.emit_files != 1 { panic(197); };
+    if r.diagnostics_count != 0 { panic(198); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 199);
+    let text = r.text;
+    !text;
+}
+
+@test "compile function overloads emit public dts signatures"() {
+    let file = "overloads.ts";
+    let src = "export function parse(value: string): string; export function parse(value: number): number; export function parse(value: string | number): string | number { return value; }";
+    let want = "export declare function parse(value: string): string; export declare function parse(value: number): number;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(200); };
+    if r.emit_files != 1 { panic(201); };
+    if r.diagnostics_count != 0 { panic(202); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 203);
+    let text = r.text;
+    !text;
+}
+
+@test "compile default function overloads emit public dts signatures"() {
+    let file = "default_overloads.ts";
+    let src = "export default function parse(value: string): string; export default function parse(value: number): number; export default function parse(value: string | number): string | number { return value; }";
+    let want = "export default function parse(value: string): string; export default function parse(value: number): number;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(204); };
+    if r.emit_files != 1 { panic(205); };
+    if r.diagnostics_count != 0 { panic(206); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 207);
+    let text = r.text;
+    !text;
+}
+
+@test "compile no semicolon default overloads emit public dts signatures"() {
+    let file = "default_overloads_no_semicolon.ts";
+    let src = "export default function parse(value: string): string\nexport default function parse(value: number): number\nexport default function parse(value: string | number): string | number { return value; }";
+    let want = "export default function parse(value: string): string; export default function parse(value: number): number;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(208); };
+    if r.emit_files != 1 { panic(209); };
+    if r.diagnostics_count != 0 { panic(210); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 211);
+    let text = r.text;
+    !text;
+}
+
+@test "compile function expando emits dts namespace skeleton"() {
+    let file = "expando_overloads.ts";
+    let src = "export function A(a: number): void; export function A(a: string): void; export function A(a: number | string) {} A.a = 1;";
+    let want = "export declare function A(a: number): void; export declare function A(a: string): void; export declare namespace A { var a: number; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(212); };
+    if r.emit_files != 1 { panic(213); };
+    if r.diagnostics_count != 0 { panic(214); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 215);
+    let text = r.text;
+    !text;
+}
+
+@test "compile bracket string expando emits dts namespace skeleton"() {
+    let file = "expando_bracket_string.ts";
+    let src = "export function A(): void {} A[\"tag\"] = \"ok\"; A['count'] = 1;";
+    let want = "export declare function A(): void; export declare namespace A { var tag: string; var count: number; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(264); };
+    if r.emit_files != 1 { panic(265); };
+    if r.diagnostics_count != 0 { panic(266); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 267);
+    let text = r.text;
+    !text;
+}
+
+@test "compile keyword expando emits dts namespace alias skeleton"() {
+    let file = "expando_keyword_props.ts";
+    let src = "export function A(): void {} A['if'] = 1; A[\"default\"] = \"ok\"; A.class = true;";
+    let want = "export declare function A(): void; export declare namespace A { var _if: number; export { _if as if }; var _default: string; export { _default as default }; var _class: boolean; export { _class as class }; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(272); };
+    if r.emit_files != 1 { panic(273); };
+    if r.diagnostics_count != 0 { panic(274); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 275);
+    let text = r.text;
+    !text;
+}
+
+@test "compile js object expando element access emits dts object type"() {
+    let file = "repro.js";
+    let src = "var x = {}; x['if'] = 1; x['else'] = 1;";
+    let want = "declare var x: { if: number; else: number; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(280); };
+    if r.emit_files != 1 { panic(281); };
+    if r.diagnostics_count != 0 { panic(282); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 283);
+    let text = r.text;
+    !text;
+}
+
+@test "compile js object literal and expandos merge dts object type"() {
+    let file = "object_literal_expando.js";
+    let src = "var settings = { name: \"sla\", ready: true }; settings.count = 1; settings['default'] = \"ok\";";
+    let want = "declare var settings: { name: string; ready: boolean; count: number; default: string; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(284); };
+    if r.emit_files != 1 { panic(285); };
+    if r.diagnostics_count != 0 { panic(286); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 287);
+    let text = r.text;
+    !text;
+}
+
+@test "compile nested object and array variables emit inferred dts types"() {
+    let file = "nested_initializer_types.ts";
+    let src = "export var points = [{ x: 1, y: \"a\" }, { x: 2, y: \"b\" }]; export var matrix = [[1, 2], [3, 4]];";
+    let want = "export declare var points: { x: number; y: string; }[]; export declare var matrix: number[][];";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(288); };
+    if r.emit_files != 1 { panic(289); };
+    if r.diagnostics_count != 0 { panic(290); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 291);
+    let text = r.text;
+    !text;
+}
+
+@test "compile variable declaration list emits inferred dts types"() {
+    let file = "variable_list_types.ts";
+    let src = "export let count = 1, names = ['a', 'b'], config = { enabled: true, meta: { label: \"ok\" } }, task: Promise<string> = load();";
+    let want = "export declare let count: number, names: string[], config: { enabled: boolean; meta: { label: string; }; }, task: Promise<string>;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(292); };
+    if r.emit_files != 1 { panic(293); };
+    if r.diagnostics_count != 0 { panic(294); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 295);
+    let text = r.text;
+    !text;
+}
+
+@test "compile const declaration list preserves primitive dts literals"() {
+    let file = "const_list_literals.ts";
+    let src = "export const mode = \"prod\", retries = 3, enabled = true, options = { nested: { ready: false }, names: ['a', 'b'] };";
+    let want = "export declare const mode = \"prod\", retries = 3, enabled = true, options: { nested: { ready: boolean; }; names: string[]; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(296); };
+    if r.emit_files != 1 { panic(297); };
+    if r.diagnostics_count != 0 { panic(298); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 299);
+    let text = r.text;
+    !text;
+}
+
+@test "compile destructured variables emit dts leaf declarations"() {
+    let file = "destructured_variables.ts";
+    let src = "export const [first, second, ...rest] = [1, \"two\", true, false]; export const { meta: { label, ready }, count: total } = { meta: { label: \"ok\", ready: true }, count: 2 };";
+    let want = "export declare const first: number, second: string, rest: [boolean, boolean]; export declare const label: string, ready: boolean, total: number;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(300); };
+    if r.emit_files != 1 { panic(301); };
+    if r.diagnostics_count != 0 { panic(302); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 303);
+    let text = r.text;
+    !text;
+}
+
+@test "compile destructuring from prior literal variables emits dts leaf declarations"() {
+    let file = "destructured_prior_values.ts";
+    let src = "const pair = [1, 2]; export const [x, y] = pair; const state = { user: { name: \"Ada\", active: true }, score: 5 }; export const { user: { name, active }, score } = state;";
+    let want = "declare const pair: number[]; export declare const x: number, y: number; declare const state: { user: { name: string; active: boolean; }; score: number; }; export declare const name: string, active: boolean, score: number;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(304); };
+    if r.emit_files != 1 { panic(305); };
+    if r.diagnostics_count != 0 { panic(306); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 307);
+    let text = r.text;
+    !text;
+}
+
+@test "compile expando value identifier emits dts namespace alias"() {
+    let file = "expando_value_alias.ts";
+    let src = "export enum C { C } export function A(): string { return \"A\"; } A.a = C;";
+    let want = "export declare enum C { C } export declare function A(): string; export declare namespace A { export { C as a }; }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(216); };
+    if r.emit_files != 1 { panic(217); };
+    if r.diagnostics_count != 0 { panic(218); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 219);
+    let text = r.text;
+    !text;
+}
+
+@test "compile consecutive expando aliases emit one dts namespace"() {
+    let file = "expando_alias_group.ts";
+    let src = "export function A(): string { return \"A\"; } export enum C { C } A.a = C; A.b = C;";
+    let want = "export declare function A(): string; export declare namespace A { export { C as a }; export { C as b }; } export declare enum C { C }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(236); };
+    if r.emit_files != 1 { panic(237); };
+    if r.diagnostics_count != 0 { panic(238); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 239);
+    let text = r.text;
+    !text;
+}
+
+@test "compile nonconsecutive expando aliases emit one dts namespace"() {
+    let file = "expando_alias_nonconsecutive.ts";
+    let src = "export function A(): string { return \"A\"; } export enum C { C } A.a = C; export const marker: number = 1; A.b = C;";
+    let want = "export declare function A(): string; export declare namespace A { export { C as a }; export { C as b }; } export declare enum C { C } export declare const marker: number;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(244); };
+    if r.emit_files != 1 { panic(245); };
+    if r.diagnostics_count != 0 { panic(246); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 247);
+    let text = r.text;
+    !text;
+}
+
+@test "compile multiple function expandos emit upstream ordered dts namespaces"() {
+    let file = "expando_alias_multi_function_order.ts";
+    let src = "export function A(): string { return \"A\"; } export function B(): string { return \"B\"; } export enum C { C } A.a = C; A.b = C; B.c = C;";
+    let want = "export declare function A(): string; export declare namespace A { export { C as a }; export { C as b }; } export declare function B(): string; export declare namespace B { export { C as c }; } export declare enum C { C }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(252); };
+    if r.emit_files != 1 { panic(253); };
+    if r.diagnostics_count != 0 { panic(254); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 255);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace function expando emits dts skeleton"() {
+    let file = "namespace_expando.ts";
+    let src = "export namespace NS { export function f(): void {} f.a = \"\"; }";
+    let want = "export declare namespace NS {function f(): void; namespace f { var a: string; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(220); };
+    if r.emit_files != 1 { panic(221); };
+    if r.diagnostics_count != 0 { panic(222); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 223);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace bracket string expando emits dts skeleton"() {
+    let file = "namespace_bracket_expando.ts";
+    let src = "namespace N { export function f(): void {} f['tag'] = \"ok\"; f[\"count\"] = 1; }";
+    let want = "declare namespace N {function f(): void; namespace f { var tag: string; var count: number; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(268); };
+    if r.emit_files != 1 { panic(269); };
+    if r.diagnostics_count != 0 { panic(270); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 271);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace keyword expando emits dts alias skeleton"() {
+    let file = "namespace_keyword_expando.ts";
+    let src = "namespace N { export function f(): void {} f['else'] = 1; f.class = true; }";
+    let want = "declare namespace N {function f(): void; namespace f { var _else: number; export { _else as else }; var _class: boolean; export { _class as class }; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(276); };
+    if r.emit_files != 1 { panic(277); };
+    if r.diagnostics_count != 0 { panic(278); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 279);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace overload expando emits dts skeleton"() {
+    let file = "namespace_overload_expando.ts";
+    let src = "namespace N { export function f(value: string): string; export function f(value: number): number; export function f(value: string | number): string | number { return value; } f.tag = \"ok\"; }";
+    let want = "declare namespace N {function f(value: string): string; function f(value: number): number; namespace f { var tag: string; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(260); };
+    if r.emit_files != 1 { panic(261); };
+    if r.diagnostics_count != 0 { panic(262); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 263);
+    let text = r.text;
+    !text;
+}
+
+@test "compile nested namespace function expando emits dts skeleton"() {
+    let file = "nested_namespace_expando.ts";
+    let src = "namespace Outer { export namespace Inner { export function g(): void {} g.b = 0; } }";
+    let want = "declare namespace Outer {namespace Inner {function g(): void; namespace g { var b: number; }}}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(224); };
+    if r.emit_files != 1 { panic(225); };
+    if r.diagnostics_count != 0 { panic(226); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 227);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace declaration members emit dts skeleton"() {
+    let file = "namespace_members.ts";
+    let src = "namespace N { export interface I { x: string; } export type Box<T> = { value: T }; export const a: number = 1, b: string = call({ x: 1 }); export enum E { A = 1 } export class C { method(): string { return \"\"; } } }";
+    let want = "declare namespace N {interface I { x: string; } type Box<T> = { value: T }; const a: number, b: string; enum E { A = 1 } class C { method(): string; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(228); };
+    if r.emit_files != 1 { panic(229); };
+    if r.diagnostics_count != 0 { panic(230); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 231);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace expando value alias emits dts skeleton"() {
+    let file = "namespace_expando_alias.ts";
+    let src = "namespace N { export enum C { C } export function A(): string { return \"A\"; } A.a = C; }";
+    let want = "declare namespace N {enum C { C } function A(): string; namespace A { export { C as a }; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(232); };
+    if r.emit_files != 1 { panic(233); };
+    if r.diagnostics_count != 0 { panic(234); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 235);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace expando aliases emit one dts namespace"() {
+    let file = "namespace_expando_alias_group.ts";
+    let src = "namespace N { export enum C { C } export function A(): string { return \"A\"; } A.a = C; A.b = C; }";
+    let want = "declare namespace N {enum C { C } function A(): string; namespace A { export { C as a }; export { C as b }; }}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(240); };
+    if r.emit_files != 1 { panic(241); };
+    if r.diagnostics_count != 0 { panic(242); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 243);
+    let text = r.text;
+    !text;
+}
+
+@test "compile namespace function expando emits namespace next to function"() {
+    let file = "namespace_expando_alias_order.ts";
+    let src = "namespace N { export function A(): string { return \"A\"; } export enum C { C } A.a = C; export const marker: number = 1; A.b = C; }";
+    let want = "declare namespace N {function A(): string; namespace A { export { C as a }; export { C as b }; } enum C { C } const marker: number;}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(256); };
+    if r.emit_files != 1 { panic(257); };
+    if r.diagnostics_count != 0 { panic(258); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 259);
+    let text = r.text;
+    !text;
+}
+
+@test "compile nonconsecutive namespace expando aliases emit one dts namespace"() {
+    let file = "namespace_expando_alias_nonconsecutive.ts";
+    let src = "namespace N { export enum C { C } export function A(): string { return \"A\"; } A.a = C; export const marker: number = 1; A.b = C; }";
+    let want = "declare namespace N {enum C { C } function A(): string; namespace A { export { C as a }; export { C as b }; } const marker: number;}";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(248); };
+    if r.emit_files != 1 { panic(249); };
+    if r.diagnostics_count != 0 { panic(250); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 251);
+    let text = r.text;
+    !text;
+}
+
+@test "compile ambient declarations and const enum emits js skeleton"() {
+    let file = "ambient.ts";
+    let src = "declare const process: { env: { NODE_ENV: string } }; export const enum Mode { Dev, Prod = 4 } export const mode: Mode = Mode.Dev;";
+    let want = "export var Mode; (function (Mode) { Mode[Mode[\"Dev\"] = 0] = \"Dev\"; Mode[Mode[\"Prod\"] = 4] = \"Prod\"; })(Mode || (Mode = {})); export const mode = Mode.Dev;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(60); };
+    if emit_files != 1 { panic(61); };
+    if diag_errors != 0 { panic(62); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 63);
+    !output_text;
+}
+
+@test "compile decorators and angle assertions emit js skeleton"() {
+    let file = "decorated.ts";
+    let src = "@sealed export class Box { @log read(value: unknown): string { return <string>value; } } const tuple = <const>[1, 2];";
+    let want = "export class Box { read(value) { return value; } } const tuple = [1, 2];";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(70); };
+    if emit_files != 1 { panic(71); };
+    if diag_errors != 0 { panic(72); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 73);
+    !output_text;
+}
+
+@test "compile tsx preserve flow emits jsx with types erased"() {
+    let file = "view.tsx";
+    let src = "type Props = { name: string }; export function View(props: Props): JSX.Element { const title: string = props.name; return <Button label={title} disabled={false}>Hello {props.name}</Button>; } export const plain: JSX.Element = <div>hello</div>; export const selfClosing: JSX.Element = <div />;";
+    let want = "export function View(props) { const title = props.name; return <Button label={title} disabled={false}>Hello {props.name}</Button>; } export const plain = <div>hello</div>; export const selfClosing = <div />;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(116); };
+    if emit_files != 1 { panic(117); };
+    if diag_errors != 0 { panic(118); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 119);
+    !output_text;
+}
+
+@test "compile namespace and module emit js skeleton"() {
+    let file = "namespace.ts";
+    let src = "export namespace Tools { export const answer: number = 42; export function read(): number { return answer; } } module A.B { export const value: number = Tools.answer; }";
+    let want = "export var Tools = Tools || {}; (function (Tools) { const answer = 42; Tools.answer = answer; function read() { return Tools.answer; } Tools.read = read; })(Tools); var A = A || {}; A.B = A.B || {}; (function (B) { const value = Tools.answer; B.value = value; })(A.B);";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(80); };
+    if emit_files != 1 { panic(81); };
+    if diag_errors != 0 { panic(82); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 83);
+    !output_text;
+}
+
+@test "compile merged namespace exports runtime members"() {
+    let file = "merged_namespace.ts";
+    let src = "namespace N { export const x: number = 1; export function fn(): number { return x; } export class A { method(): number { return x; } } export enum E { One = 1 } } namespace N { export const y: number = x + E.One; fn(); export class B extends A { method(): number { return y; } } const a = new A(); } const out: number = N.y;";
+    let want = "var N = N || {}; (function (N) { const x = 1; N.x = x; function fn() { return N.x; } N.fn = fn; class A { method() { return N.x; } } N.A = A; var E; (function (E) { E[E[\"One\"] = 1] = \"One\"; })(E || (E = {})); N.E = E; })(N); var N = N || {}; (function (N) { const y = N.x + N.E.One; N.y = y; N.fn(); class B extends N.A { method() { return N.y; } } N.B = B; const a = new N.A(); })(N); const out = N.y;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(120); };
+    if emit_files != 1 { panic(121); };
+    if diag_errors != 0 { panic(122); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 123);
+    !output_text;
+}
+
+@test "compile mixed type import export specifiers emit js skeleton"() {
+    let file = "imports.ts";
+    let src = "import { type Shape, make } from \"./factory\"; import type { Hidden } from \"./hidden\"; export { type Shape, make }; export { type Hidden }; export type * from \"./types\"; export type * as TypeNS from \"./type-ns\"; const item: Shape = make();";
+    let want = "import { make } from \"./factory\"; export { make }; const item = make();";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(90); };
+    if emit_files != 1 { panic(91); };
+    if diag_errors != 0 { panic(92); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 93);
+    !output_text;
+}
+
+@test "compile import equals and export equals emit js skeleton"() {
+    let file = "cjs.ts";
+    let src = "import fs = require(\"fs\"); const name: string = fs.readFileSync(\"x\", \"utf8\"); export = fs;";
+    let want = "const fs = require(\"fs\"); const name = fs.readFileSync(\"x\", \"utf8\"); module.exports = fs;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(100); };
+    if emit_files != 1 { panic(101); };
+    if diag_errors != 0 { panic(102); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 103);
+    !output_text;
+}
+
+@test "compile parameter properties and override emit js skeleton"() {
+    let file = "params.ts";
+    let src = "class User { constructor(public name: string, private readonly age = 0) { this.ready = true; } override label(): string { return this.name; } }";
+    let want = "class User { constructor(name, age = 0) { this.name = name; this.age = age; this.ready = true; } label() { return this.name; } }";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(110); };
+    if emit_files != 1 { panic(111); };
+    if diag_errors != 0 { panic(112); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 113);
+    !output_text;
+}
+
+@test "compile abstract class members emit skeleton js"() {
+    let file = "abstract_class.ts";
+    let src = "export abstract class Base { abstract value: number; run(): void { return; } }\nabstract class Empty {}";
+    let want = "export class Base { run() { return; } }\nclass Empty {}";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(84); };
+    if emit_files != 1 { panic(85); };
+    if diag_errors != 0 { panic(86); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 88);
+    !output_text;
+}
+
+@test "compile auto accessors emit js skeleton"() {
+    let file = "accessor.ts";
+    let src = "class C { y: number = 2; optional?: string; flag?; accessor y: number = 3; static accessor current: string = \"ok\"; maybe = obj?.x ?? 0; value = cond ? 1 : 2; }";
+    let want = "class C { y = 2; optional; flag; accessor y = 3; static accessor current = \"ok\"; maybe = obj?.x ?? 0; value = cond ? 1 : 2; }";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(184); };
+    if emit_files != 1 { panic(185); };
+    if diag_errors != 0 { panic(186); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 187);
+    !output_text;
+}
+
+@test "compile star as namespace import export preserves runtime js"() {
+    let file = "star_as.ts";
+    let src = "import * as ns from \"./mod\";\nexport * as alias from \"./mod\";\nconst x = ns.value as number;";
+    let want = "import * as ns from \"./mod\";\nexport * as alias from \"./mod\";\nconst x = ns.value;";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(94); };
+    if emit_files != 1 { panic(95); };
+    if diag_errors != 0 { panic(96); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 99);
+    !output_text;
+}
+
+@test "compile exported destructuring rewrites runtime leaves"() {
+    let file = "export_destructuring.ts";
+    let src = "const arr = [1, 2]; export const [a, b] = arr; export const { x, y: alias } = foo(); export const [c = 1, ...rest] = foo();";
+    let want = "const arr = [1, 2]; [exports.a, exports.b] = arr; ({ x: exports.x, y: exports.alias } = foo()); [exports.c = 1, ...exports.rest] = foo();";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(200); };
+    if r.emit_files != 1 { panic(201); };
+    if r.diagnostics_count != 0 { panic(202); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 203);
+    let text = r.text;
+    !text;
+}
+
+@test "compile complex async generic service flow emits js skeleton"() {
+    let file = "service.ts";
+    let src = "import { type User, load } from \"./api\"; export type Result<T> = { data: T }; export async function fetchUser<const T extends string>(id: T): Promise<User | undefined> { const user: User | undefined = await load(id); return user?.active ? user : undefined; } export class Store<T> { constructor(public readonly value: T) {} map<U>(fn: (value: T) => U): Store<U> { return new Store(fn(this.value)); } }";
+    let want = "import { load } from \"./api\"; export async function fetchUser(id) { const user = await load(id); return user?.active ? user : undefined; } export class Store { constructor(value) { this.value = value; } map(fn) { return new Store(fn(this.value)); } }";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(130); };
+    if emit_files != 1 { panic(131); };
+    if diag_errors != 0 { panic(132); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 133);
+    !output_text;
+}
+
+@test "compile two file extensionless import resolves and emits primary js"() {
+    let main_file = "/repo/src/main.ts";
+    let dep_file = "/repo/src/dep.ts";
+    let main_src = "import { make } from \"./dep\"; export const value: number = make(41);";
+    let dep_src = "export function make(value: number): number { return value + 1; }";
+    let want = "import { make } from \"./dep\"; export const value = make(41);";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("compile"), STR_LEN("compile"), 1, default_compiler_options());
+    let program = program_new_two_files(opts, STR_PTR(main_file), STR_LEN(main_file), STR_PTR(main_src), STR_LEN(main_src), STR_PTR(dep_file), STR_LEN(dep_file), STR_PTR(dep_src), STR_LEN(dep_src));
+    if program_source_file_count(program) != 2 { panic(140); };
+    if program_resolved_module_count(program) != 1 { panic(141); };
+    let cached = program_get_resolved_module(program, STR_PTR(main_file), STR_LEN(main_file), STR_PTR("./dep"), STR_LEN("./dep"), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(142); };
+    if cached.entry.extension != EXT_TS { panic(143); };
+    compile_text_check(cached.entry.resolved_path, cached.entry.resolved_path_len, STR_PTR(dep_file), STR_LEN(dep_file), 144);
+    let r = program_emit_to_text(program, EMIT_JS);
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if r.phase != PHASE_DONE { panic(145); };
+    if r.emit_files != 1 { panic(146); };
+    if r.diagnostics_count != 0 { panic(147); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 148);
+    !output_text;
+}
+
+@test "compile package exports subpath import resolves and emits js skeleton"() {
+    let file = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler/sub/deep/use_subexport.ts";
+    let src = "import { feature } from \"zsubexports/feature\"; export const value: string = feature;";
+    let want = "import { feature } from \"zsubexports/feature\"; export const value = feature;";
+    let opts = program_options_with_project(STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler"), STR_PTR("compile"), STR_LEN("compile"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src));
+    if program_resolved_module_count(program) != 1 { panic(150); };
+    let cached = program_get_resolved_module(program, STR_PTR(file), STR_LEN(file), STR_PTR("zsubexports/feature"), STR_LEN("zsubexports/feature"), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(151); };
+    if cached.entry.extension != EXT_DTS { panic(152); };
+    let r = program_emit_to_text(program, EMIT_JS);
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if r.phase != PHASE_DONE { panic(153); };
+    if r.emit_files != 1 { panic(154); };
+    if r.diagnostics_count != 0 { panic(155); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 156);
+    !output_text;
+}
+
+@test "compile url import resolves and emits js skeleton"() {
+    let file = "/repo/src/url_import.ts";
+    let spec = "https://deno.land/std@0.208.0/path/mod.ts";
+    let src = "import { join } from \"https://deno.land/std@0.208.0/path/mod.ts\"; export const path: string = join(\"a\", \"b\");";
+    let want = "import { join } from \"https://deno.land/std@0.208.0/path/mod.ts\"; export const path = join(\"a\", \"b\");";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("compile"), STR_LEN("compile"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src));
+    if program_resolved_module_count(program) != 1 { panic(160); };
+    let cached = program_get_resolved_module(program, STR_PTR(file), STR_LEN(file), STR_PTR(spec), STR_LEN(spec), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(161); };
+    if cached.entry.extension != EXT_TS { panic(162); };
+    if cached.entry.resolved_path_len != STR_LEN(spec) { panic(163); };
+    let r = program_emit_to_text(program, EMIT_JS);
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if r.phase != PHASE_DONE { panic(164); };
+    if r.emit_files != 1 { panic(165); };
+    if r.diagnostics_count != 0 { panic(166); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 167);
+    !output_text;
+}
+
+@test "compile source map emits js comment and map text through program"() {
+    let file = "src/flow.ts";
+    let src = "import { type User, load } from \"./api\"; export async function fetchUser<const T extends string>(id: T): Promise<User | undefined> { const user: User | undefined = await load(id); return user?.active ? user : undefined; }";
+    let want_js = "import { load } from \"./api\"; export async function fetchUser(id) { const user = await load(id); return user?.active ? user : undefined; }\n//# sourceMappingURL=flow.js.map";
+    let want_map = "{\"version\":3,\"file\":\"flow.js\",\"sourceRoot\":\"\",\"sources\":[\"flow.ts\"],\"names\":[],\"mappings\":\"AAAA\"}";
+    let defaults = default_compiler_options();
+    let opts = CompilerOptions { target: defaults.target, module_system: defaults.module_system, strict: defaults.strict, out_dir: defaults.out_dir, out_dir_len: defaults.out_dir_len, declaration: defaults.declaration, source_map: true, skip_lib_check: defaults.skip_lib_check, no_emit: defaults.no_emit, no_implicit_any: defaults.no_implicit_any, strict_null_checks: defaults.strict_null_checks, allow_js: defaults.allow_js, composite: defaults.composite, incremental: defaults.incremental, remove_comments: defaults.remove_comments, preserve_const_enums: defaults.preserve_const_enums, isolated_modules: defaults.isolated_modules, error_count: defaults.error_count };
+    let r = compile_ts_to_js_source_map_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), opts);
+    if r.phase != PHASE_DONE { panic(170); };
+    if r.status != STATUS_OK { panic(171); };
+    if r.emit_files != 2 { panic(172); };
+    if r.diagnostics_count != 0 { panic(173); };
+    if r.source_map_mappings != 1 { panic(174); };
+    compile_text_check(r.js_file_name, r.js_file_name_len, STR_PTR("src/flow.js"), STR_LEN("src/flow.js"), 175);
+    compile_text_check(r.source_map_file_name, r.source_map_file_name_len, STR_PTR("src/flow.js.map"), STR_LEN("src/flow.js.map"), 176);
+    compile_text_check(r.js_text, r.js_text_len, STR_PTR(want_js), STR_LEN(want_js), 177);
+    compile_text_check(r.source_map_text, r.source_map_text_len, STR_PTR(want_map), STR_LEN(want_map), 178);
+    let js_name = r.js_file_name;
+    let map_name = r.source_map_file_name;
+    let js_text = r.js_text;
+    let map_text = r.source_map_text;
+    !js_name;
+    !map_name;
+    !js_text;
+    !map_text;
 }

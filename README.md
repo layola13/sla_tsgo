@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 64 contract test files, 1266 tests
+tests/                                # 68 contract test files, 1317 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1266 tests)
+## Test Summary (1317 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -110,7 +110,11 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_project_snapshot_config_registry_contract: 1 (Snapshot/ProjectCollection retained ConfigFileRegistry)
 - test_project_api_open_contract: 1 (Session APIOpenProject request, pending flush, and retained apiOpenedProjects state)
 - test_project_api_update_contract: 1 (Session APIUpdateWithFileChanges refresh of retained API-opened projects)
-- test_emitter_contract: 20 (emit context, result, and output-path helpers)
+- test_emitter_contract: 67 (emit context/result/output-path helpers plus declaration text skeletons covering interfaces, aliases, enums, ambient declarations, classes, overloads, namespaces, function/object expandos, recursive initializer inference, multi-declarator inference, primitive const literal declaration output, destructured variable leaf declaration emit, and prior literal destructuring)
+- test_emitter_js_text_contract: 24 (JS text skeleton output for type annotation and type-only erasure, overloads, classes, enums, assertions, decorators, namespaces/modules, imports/exports, parameter properties, abstract members, auto accessors, ternaries, TSX preservation, and exported destructuring runtime leaf rewrites)
+- test_compile_ts_to_js_text_contract: 59 (Program-backed JS and declaration text flows for real TS snippets, including declarations/classes/enums/overloads/namespaces, type-only and CommonJS import/export forms, decorators/assertions/TSX, expandos, recursive object/array inference, per-declarator inference, primitive const literal output, destructured variable leaf emit, prior literal destructuring, exported destructuring runtime leaf rewrites, module resolution, and source-map text)
+- test_program_emit_text_contract: 1 (Program-backed JS emit text)
+- test_emitter_write_capture_contract: 1 (emit write-capture text/file-name ownership)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)
 - test_callhierarchy_contract: 7 (call hierarchy prepare/incoming/outgoing summaries)
 - test_navigation_contract: 11 (definition/type-definition/source-definition/implementation/reference/VS-reference/workspace symbol summaries)
@@ -121,7 +125,7 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_tspath_contract: 15 (path separators, dynamic/absolute paths, UNC/URL/untitled/local-file-URL roots, extension suffix classification, and ToPath-style normalization/canonicalization helpers)
 - test_modulespecifiers_contract: 152 (specifier preference, relative preference summary, ending preference inference, allowed-ending ordering and TS-extension preference, rootDirs relative summaries, file-name enumeration with symlink/ignored-path ordering, non-JS declaration real-filename summaries, auto-import ranking and fix sorting, direct path/local-choice/node_modules helpers, package exports/imports entry/target/path matching, package-json imports entry routing, exports/imports value-type dispatch, resolution-order, array/object conditional traversal, package-json directory attempt and loop summaries, paths/baseUrl candidate generation summaries, local options and external boundary summaries, single-path and two-path candidate generation summaries, local bucket aggregation, node_modules path parts, entrypoint endings, @types package-name conversion, redirect/global-cache accessibility)
 - test_packagejson_contract: 22 (package.json metadata helpers, real field parsing, exports root/subpath patterns, imports exact/wildcard entries, and path parsing)
-- test_parser_contract: 203 (parser statements/expressions/declarations, real fixture regressions, JSX/TSX cases, and import specifier scanning)
+- test_parser_contract: 204 (parser statements/expressions/declarations, real fixture regressions including no-semicolon function overload signatures, JSX/TSX cases, and import specifier scanning)
 - test_json_contract: 10 (JSON parse, object/array traversal, iteration, nested access)
 - test_discovery_contract: 3 (file existence checks, candidate search)
 - test_scanner_contract: 15 (identifier, number, string, punctuation, operators, multi-token, EOF)
