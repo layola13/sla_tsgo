@@ -428,6 +428,19 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile const generic identity call emits contextual dts skeleton"() {
+    let file = "declarationEmitAsConstSatisfiesNonReadonlyResult.ts";
+    let src = "declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export const call = foo({ array: [{ n: 1 }, { n: 2 }] });";
+    let want = "declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export declare const call: { readonly array: [{ readonly n: 1; }, { readonly n: 2; }]; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(320); };
+    if r.emit_files != 1 { panic(321); };
+    if r.diagnostics_count != 0 { panic(322); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 323);
+    let text = r.text;
+    !text;
+}
+
 @test "compile variable declaration list emits inferred dts types"() {
     let file = "variable_list_types.ts";
     let src = "export let count = 1, names = ['a', 'b'], config = { enabled: true, meta: { label: \"ok\" } }, task: Promise<string> = load();";

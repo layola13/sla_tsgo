@@ -4258,6 +4258,9 @@ fn dts_starts_function_decl_like(src: ptr, src_len: int, start: int) -> bool {
     if dts_starts_with(src, src_len, i, STR_PTR("default"), STR_LEN("default")) {
         i = dts_skip_ws(src, src_len, i + STR_LEN("default"));
     };
+    if dts_starts_with(src, src_len, i, STR_PTR("declare"), STR_LEN("declare")) {
+        i = dts_skip_ws(src, src_len, i + STR_LEN("declare"));
+    };
     if dts_starts_with(src, src_len, i, STR_PTR("async"), STR_LEN("async")) {
         i = dts_skip_ws(src, src_len, i + STR_LEN("async"));
     };
@@ -5218,6 +5221,110 @@ fn dts_emit_const_assertion_type(buf: ptr, off: int, src: ptr, src_len: int, sta
     return dts_emit_const_assertion_type_mode(buf, off, src, src_len, start, end, false);
 }
 
+fn dts_const_generic_identity_statement_matches(src: ptr, src_len: int, statement_start: int, statement_end: int, expected_name_start: int, expected_name_end: int) -> bool {
+    let i = dts_skip_ws(src, statement_end, statement_start);
+    if dts_starts_with(src, src_len, i, STR_PTR("export"), STR_LEN("export")) {
+        i = dts_skip_ws(src, statement_end, i + STR_LEN("export"));
+    };
+    if dts_starts_with(src, src_len, i, STR_PTR("declare"), STR_LEN("declare")) {
+        i = dts_skip_ws(src, statement_end, i + STR_LEN("declare"));
+    };
+    if dts_starts_with(src, src_len, i, STR_PTR("function"), STR_LEN("function")) != true { return false; };
+    let function_name_start = dts_skip_ws(src, statement_end, i + STR_LEN("function"));
+    let function_name_end = dts_param_name_end(src, src_len, function_name_start, statement_end);
+    if function_name_end <= function_name_start { return false; };
+    if dts_name_span_matches(src, function_name_start, function_name_end, expected_name_start, expected_name_end - expected_name_start) != true {
+        return false;
+    };
+    let generic_open = dts_skip_ws(src, statement_end, function_name_end);
+    if generic_open >= statement_end { return false; };
+    if SLA_BYTE_AT(src, generic_open) != 60 { return false; };
+    let generic_close = dts_match_angle(src, statement_end, generic_open);
+    if generic_close == -1 { return false; };
+    let generic_cursor = dts_skip_ws(src, generic_close, generic_open + 1);
+    if dts_starts_with(src, src_len, generic_cursor, STR_PTR("const"), STR_LEN("const")) != true { return false; };
+    let type_name_start = dts_skip_ws(src, generic_close, generic_cursor + STR_LEN("const"));
+    let type_name_end = dts_param_name_end(src, src_len, type_name_start, generic_close);
+    if type_name_end <= type_name_start { return false; };
+    let after_type_name = dts_skip_ws(src, generic_close, type_name_end);
+    if dts_starts_with(src, src_len, after_type_name, STR_PTR("extends"), STR_LEN("extends")) != true { return false; };
+    let constraint_start = dts_skip_ws(src, generic_close, after_type_name + STR_LEN("extends"));
+    if constraint_start >= generic_close { return false; };
+    if SLA_BYTE_AT(src, constraint_start) != 123 { return false; };
+
+    let params_open = dts_skip_ws(src, statement_end, generic_close + 1);
+    if params_open >= statement_end { return false; };
+    if SLA_BYTE_AT(src, params_open) != 40 { return false; };
+    let params_close = dts_match_paren(src, statement_end, params_open);
+    if params_close == -1 { return false; };
+    let param_start = dts_skip_ws(src, params_close, params_open + 1);
+    if param_start >= params_close { return false; };
+    let param_end = dts_parameter_segment_end(src, src_len, param_start, params_close);
+    if param_end != params_close { return false; };
+    let param_name_end = dts_param_name_end(src, src_len, param_start, param_end);
+    if param_name_end <= param_start { return false; };
+    let after_param_name = dts_skip_ws(src, param_end, param_name_end);
+    if after_param_name >= param_end { return false; };
+    if SLA_BYTE_AT(src, after_param_name) != 58 { return false; };
+    let param_type_start = dts_skip_ws(src, param_end, after_param_name + 1);
+    let param_type_end = dts_trim_trailing(src, dts_param_type_end(src, src_len, param_type_start, param_end));
+    if dts_name_span_matches(src, param_type_start, param_type_end, type_name_start, type_name_end - type_name_start) != true {
+        return false;
+    };
+
+    let return_colon = dts_skip_ws(src, statement_end, params_close + 1);
+    if return_colon >= statement_end { return false; };
+    if SLA_BYTE_AT(src, return_colon) != 58 { return false; };
+    let return_type_start = dts_skip_ws(src, statement_end, return_colon + 1);
+    let return_type_end = dts_trim_trailing(src, statement_end);
+    if return_type_end > return_type_start {
+        if SLA_BYTE_AT(src, return_type_end - 1) == 59 {
+            return_type_end = dts_trim_trailing(src, return_type_end - 1);
+        };
+    };
+    return dts_name_span_matches(src, return_type_start, return_type_end, type_name_start, type_name_end - type_name_start);
+}
+
+fn dts_prior_const_generic_identity_function_exists(src: ptr, src_len: int, before: int, expected_name_start: int, expected_name_end: int) -> bool {
+    let i = dts_skip_ws(src, before, 0);
+    while i < before {
+        let statement_end = dts_find_statement_end(src, before, i);
+        if dts_starts_function_decl_like(src, src_len, i) {
+            statement_end = dts_find_function_statement_end(src, before, i);
+        };
+        if statement_end <= i { return false; };
+        if dts_const_generic_identity_statement_matches(src, src_len, i, statement_end, expected_name_start, expected_name_end) {
+            return true;
+        };
+        i = dts_skip_ws(src, before, statement_end);
+    }
+    return false;
+}
+
+fn dts_emit_const_generic_identity_call_type(buf: ptr, off: int, src: ptr, src_len: int, start: int, end: int) -> int {
+    let call_start = dts_skip_ws(src, end, start);
+    let call_end = dts_trim_trailing(src, end);
+    if call_start >= call_end { return off; };
+    let function_name_end = dts_param_name_end(src, src_len, call_start, call_end);
+    if function_name_end <= call_start { return off; };
+    let params_open = dts_skip_ws(src, call_end, function_name_end);
+    if params_open >= call_end { return off; };
+    if SLA_BYTE_AT(src, params_open) != 40 { return off; };
+    let params_close = dts_match_paren(src, call_end, params_open);
+    if params_close == -1 { return off; };
+    if dts_skip_ws(src, call_end, params_close + 1) != call_end { return off; };
+    let argument_start = dts_skip_ws(src, params_close, params_open + 1);
+    let argument_end = dts_trim_trailing(src, params_close);
+    if argument_start >= argument_end { return off; };
+    if dts_parameter_segment_end(src, src_len, argument_start, params_close) != params_close { return off; };
+    let argument_first = SLA_BYTE_AT(src, argument_start);
+    if argument_first != 123 {
+        if argument_first != 91 { return off; };
+    };
+    if dts_prior_const_generic_identity_function_exists(src, src_len, call_start, call_start, function_name_end) != true { return off; };
+    return dts_emit_const_assertion_type_mode(buf, off, src, src_len, argument_start, argument_end, true);
+}
+
 fn dts_emit_inferred_default_type(buf: ptr, off: int, src: ptr, src_len: int, default_start: int, end: int) -> int {
     let o = off;
     if default_start < 0 { return o; };
@@ -5230,6 +5337,8 @@ fn dts_emit_inferred_default_type(buf: ptr, off: int, src: ptr, src_len: int, de
         let mutable_tuples = dts_const_assertion_has_satisfies(src, src_len, const_expr_end, end);
         return dts_emit_const_assertion_type_mode(buf, o, src, src_len, default_start, const_expr_end, mutable_tuples);
     };
+    let call_type = dts_emit_const_generic_identity_call_type(buf, o, src, src_len, default_start, end);
+    if call_type != o { return call_type; };
     if dts_starts_with(src, src_len, default_start, STR_PTR("new"), STR_LEN("new")) {
         let after_new = dts_skip_ws(src, src_len, default_start + STR_LEN("new"));
         if dts_starts_with(src, src_len, after_new, STR_PTR("Date"), STR_LEN("Date")) {

@@ -1,3 +1,13 @@
+## 2026-07-16 Const-generic identity call declaration inference
+
+- Continued the second half of upstream `typescript-go` `declarationEmitAsConstSatisfiesNonReadonlyResult.ts`. A prior declaration shaped as `declare function foo<const T extends { ... }>(arg: T): T;` can now provide a declaration type for a later one-argument object/array literal call such as `export const call = foo({ array: [{ n: 1 }, { n: 2 }] });`.
+- Added a bounded identity-signature validator: the function must be declared earlier, have a single `const` type parameter constrained by an object type, accept exactly one parameter of that type, and return the same type. Calls must be a simple identifier call with exactly one complete object/array literal argument.
+- The inferred call result reuses contextual const-object emission, producing readonly properties and nested members with the constraint-compatible non-readonly tuple container expected by the upstream fixture.
+- Fixed declaration boundary classification so `declare function` uses the function-specific balanced scanner. Previously an object type inside a generic constraint could make the generic declaration look as though it ended at the constraint's `}`.
+- Added dedicated helper and Program tests; focused counts are now emitter 71 and Program compile 64. Exact upstream module pruning still differs because this skeleton preserves the non-exported ambient helper declaration.
+- Scope remains explicit: this is not overload resolution or general generic inference. Multiple parameters/type parameters, implementations, imported functions, type aliases, calls with spreads or non-literal arguments, non-identity returns, and checker-instantiated conditional/mapped types remain deferred.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 71/71, `tests/test_compile_ts_to_js_text_contract.sla` passed 64/64, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 Contextual `as const satisfies` tuple declaration output
 
 - Continued against upstream `typescript-go` `declarationEmitAsConstSatisfiesNonReadonlyResult.ts` / `.js`. For the fixture's direct `obj` declaration, an array literal under `as const satisfies { array?: Readonly<{ n: unknown }>[] }` now emits a non-readonly tuple property value, while the property and nested object members remain readonly: `readonly array: [{ readonly n: 1; }, { readonly n: 2; }];`.
