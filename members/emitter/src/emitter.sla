@@ -6884,6 +6884,7 @@ fn dts_object_literal_member_end(src: ptr, src_len: int, start: int, end: int) -
     let paren_depth = 0;
     let bracket_depth = 0;
     let brace_depth = 0;
+    let angle_depth = 0;
     while i < end {
         let c = SLA_BYTE_AT(src, i);
         if c == 34 {
@@ -6904,10 +6905,16 @@ fn dts_object_literal_member_end(src: ptr, src_len: int, start: int, end: int) -
                 if c == 125 {
                     if brace_depth > 0 { brace_depth = brace_depth - 1; };
                 };
+                if c == 60 { angle_depth = angle_depth + 1; };
+                if c == 62 {
+                    if angle_depth > 0 { angle_depth = angle_depth - 1; };
+                };
                 if c == 44 {
                     if paren_depth == 0 {
                         if bracket_depth == 0 {
-                            if brace_depth == 0 { return i; };
+                            if brace_depth == 0 {
+                                if angle_depth == 0 { return i; };
+                            };
                         };
                     };
                 };

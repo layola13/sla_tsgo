@@ -415,6 +415,19 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile object literal generic method baseline emits dts skeleton"() {
+    let file = "declarationEmitObjectLiteralMethodGenericNoSuffix.ts";
+    let src = "export const o = { foo<M extends string>(): void { }, bar<M extends string>(): void { }, }; export const o2 = { foo<T>(value: T): T { return value; }, bar<T>(value: T): T { return value; }, baz<T, U>(a: T, b: U): [T, U] { return [a, b]; }, };";
+    let want = "export declare const o: { foo<M extends string>(): void; bar<M extends string>(): void; }; export declare const o2: { foo<T>(value: T): T; bar<T>(value: T): T; baz<T, U>(a: T, b: U): [T, U]; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(328); };
+    if r.emit_files != 1 { panic(329); };
+    if r.diagnostics_count != 0 { panic(330); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 331);
+    let text = r.text;
+    !text;
+}
+
 @test "compile as const satisfies contextual tuple emits dts skeleton"() {
     let file = "declarationEmitAsConstSatisfiesNonReadonlyResult.ts";
     let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] };";

@@ -1,3 +1,11 @@
+## 2026-07-16 Object-literal multiple-generic method declaration baseline
+
+- Matched the compact declaration shape of upstream `typescript-go` `declarationEmitObjectLiteralMethodGenericNoSuffix.ts`, including constrained generic methods, explicit return types, multiple type parameters, and tuple return annotations.
+- Fixed object-literal member boundary scanning to track angle-bracket depth. Previously the comma in `baz<T, U>(...)` was mistaken for an object-member separator, so the method was dropped from the inferred declaration type.
+- Added full-fixture helper and Program-backed tests. Focused counts are now emitter 73 and Program compile 66.
+- Scope remains explicit: angle matching is a bounded source scanner, not a parser/checker replacement. Nested conditional types, JSX ambiguity, comparison expressions in unusual member syntax, overload resolution, and inferred heterogeneous tuple returns still require AST/checker ownership.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 73/73 and `tests/test_compile_ts_to_js_text_contract.sla` passed 66/66 with `timeout 90s`.
+
 ## 2026-07-16 Full `as const satisfies` identity declaration baseline
 
 - Completed the compact declaration shape for upstream `typescript-go` `declarationEmitAsConstSatisfiesNonReadonlyResult.ts`: both the direct `obj` and const-generic `call` values emit readonly object members with constraint-compatible tuple containers, and the non-exported ambient identity helper is omitted from the final module declaration.
