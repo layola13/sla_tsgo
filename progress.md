@@ -1,3 +1,12 @@
+## 2026-07-16 Generic `as const` object method declaration skeleton
+
+- Matched the upstream `typescript-go` fixture and baseline `declarationEmitConstObjectLiteralGenericMethod1.ts` / `.js`. `export const obj1 = { id<T>(value: T) { return value; }, pair<T>(left: T, right: T) { return [left, right]; } } as const` now emits `readonly id: <T>(value: T) => T;` and `readonly pair: <T>(left: T, right: T) => T[];`.
+- Extended the shared object-method parser to retain a bounded generic type-parameter list before the parameter list. Added narrow return inference for a body consisting of a direct return of one typed parameter, or an array literal containing parameters with the same source type.
+- Added dedicated helper-level and Program-backed tests using the upstream fixture name and expected compact declaration shape. Test counts are now emitter 69 and Program compile 62.
+- The first strict SAB attempt exposed a local ownership-state mismatch from conditionally moving a `DtsTextSpan`; the implementation was rewritten to retain primitive span fields on all branches. No SLA compiler issue or compiler-directory issue file was required.
+- Scope remains explicit: this is not general checker return inference. Generic constraints with complex `>` syntax, multiple statements, conditional/call/object/tuple returns, differing parameter types, overloads, async methods, and instantiated/contextual types still fall back to `any` or remain unsupported.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 69/69, `tests/test_compile_ts_to_js_text_contract.sla` passed 62/62, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 Object-literal shorthand property declaration inference
 
 - Extended ordinary and `as const` object declaration inference to retain identifier shorthand members instead of silently dropping them. The emitter reuses the existing bounded same-file variable-initializer lookup for earlier simple `const` / `let` / `var` declarations.

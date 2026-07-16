@@ -402,6 +402,19 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile as const generic object methods emits dts skeleton"() {
+    let file = "declarationEmitConstObjectLiteralGenericMethod1.ts";
+    let src = "export const obj1 = { id<T>(value: T) { return value; }, pair<T>(left: T, right: T) { return [left, right]; } } as const;";
+    let want = "export declare const obj1: { readonly id: <T>(value: T) => T; readonly pair: <T>(left: T, right: T) => T[]; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(312); };
+    if r.emit_files != 1 { panic(313); };
+    if r.diagnostics_count != 0 { panic(314); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 315);
+    let text = r.text;
+    !text;
+}
+
 @test "compile variable declaration list emits inferred dts types"() {
     let file = "variable_list_types.ts";
     let src = "export let count = 1, names = ['a', 'b'], config = { enabled: true, meta: { label: \"ok\" } }, task: Promise<string> = load();";

@@ -208,6 +208,13 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
     dts_check(r, STR_PTR(want), STR_LEN(want), 246);
 }
 
+@test "emit dts infers as const generic object methods"() {
+    let src = "export const obj1 = { id<T>(value: T) { return value; }, pair<T>(left: T, right: T) { return [left, right]; } } as const;";
+    let want = "export declare const obj1: { readonly id: <T>(value: T) => T; readonly pair: <T>(left: T, right: T) => T[]; };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 247);
+}
+
 @test "emit dts infers each variable declarator"() {
     let src = "var a22, b22 = 10, c22 = 30; namespace m2 { export var a, b2: number = 10, b; }";
     let want = "declare var a22: any, b22: number, c22: number; declare namespace m2 {var a: any, b2: number, b: any;}";
