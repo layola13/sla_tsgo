@@ -191,6 +191,15 @@ fn js_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: i
     js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 140);
 }
 
+@test "emit js text erases as const satisfies assertions"() {
+    let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] }; export const tuple = [1, \"two\"] as const; const call = foo<string>(\"x\");";
+    let want = "export const obj = { array: [{ n: 1 }, { n: 2 }] }; export const tuple = [1, \"two\"]; const call = foo(\"x\");";
+    let r = emit_js_text(STR_PTR(src), STR_LEN(src));
+    let text = r.ptr;
+    let text_len = r.len;
+    js_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 145);
+}
+
 @test "emit js text erases abstract classes and abstract members"() {
     let src = "export abstract class Base { abstract getName(): string; abstract value: number; run(): void { } } abstract class Plain { abstract bar(): void; }";
     let want = "export class Base { run() { } } class Plain {}";

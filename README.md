@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 68 contract test files, 1317 tests
+tests/                                # 68 contract test files, 1319 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1317 tests)
+## Test Summary (1319 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -111,8 +111,8 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_project_api_open_contract: 1 (Session APIOpenProject request, pending flush, and retained apiOpenedProjects state)
 - test_project_api_update_contract: 1 (Session APIUpdateWithFileChanges refresh of retained API-opened projects)
 - test_emitter_contract: 67 (emit context/result/output-path helpers plus declaration text skeletons covering interfaces, aliases, enums, ambient declarations, classes, overloads, namespaces, function/object expandos, recursive initializer inference, multi-declarator inference, primitive const literal declaration output, destructured variable leaf declaration emit, and prior literal destructuring)
-- test_emitter_js_text_contract: 24 (JS text skeleton output for type annotation and type-only erasure, overloads, classes, enums, assertions, decorators, namespaces/modules, imports/exports, parameter properties, abstract members, auto accessors, ternaries, TSX preservation, and exported destructuring runtime leaf rewrites)
-- test_compile_ts_to_js_text_contract: 59 (Program-backed JS and declaration text flows for real TS snippets, including declarations/classes/enums/overloads/namespaces, type-only and CommonJS import/export forms, decorators/assertions/TSX, expandos, recursive object/array inference, per-declarator inference, primitive const literal output, destructured variable leaf emit, prior literal destructuring, exported destructuring runtime leaf rewrites, module resolution, and source-map text)
+- test_emitter_js_text_contract: 25 (JS text skeleton output for type annotation and type-only erasure, overloads, classes, enums, assertions including `as const satisfies`, decorators, namespaces/modules, imports/exports, parameter properties, abstract members, auto accessors, ternaries, TSX preservation, and exported destructuring runtime leaf rewrites)
+- test_compile_ts_to_js_text_contract: 60 (Program-backed JS and declaration text flows for real TS snippets, including declarations/classes/enums/overloads/namespaces, type-only and CommonJS import/export forms, decorators/assertions/TSX including `as const satisfies`, expandos, recursive object/array inference, per-declarator inference, primitive const literal output, destructured variable leaf emit, prior literal destructuring, exported destructuring runtime leaf rewrites, module resolution, and source-map text)
 - test_program_emit_text_contract: 1 (Program-backed JS emit text)
 - test_emitter_write_capture_contract: 1 (emit write-capture text/file-name ownership)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)

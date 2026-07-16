@@ -823,6 +823,19 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile as const satisfies emits js skeleton"() {
+    let file = "as_const_satisfies.ts";
+    let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] }; export const tuple = [1, \"two\"] as const; const call = foo<string>(\"x\");";
+    let want = "export const obj = { array: [{ n: 1 }, { n: 2 }] }; export const tuple = [1, \"two\"]; const call = foo(\"x\");";
+    let r = compile_ts_to_js_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(204); };
+    if r.emit_files != 1 { panic(205); };
+    if r.diagnostics_count != 0 { panic(206); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 207);
+    let text = r.text;
+    !text;
+}
+
 @test "compile complex async generic service flow emits js skeleton"() {
     let file = "service.ts";
     let src = "import { type User, load } from \"./api\"; export type Result<T> = { data: T }; export async function fetchUser<const T extends string>(id: T): Promise<User | undefined> { const user: User | undefined = await load(id); return user?.active ? user : undefined; } export class Store<T> { constructor(public readonly value: T) {} map<U>(fn: (value: T) => U): Store<U> { return new Store(fn(this.value)); } }";

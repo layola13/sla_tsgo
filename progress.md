@@ -1,3 +1,11 @@
+## 2026-07-16 `as const satisfies` JS assertion erasure skeleton
+
+- Compared against upstream `typescript-go` declaration emit baselines such as `declarationEmitReadonlyAsConst.js` and `declarationEmitAsConstSatisfiesNonReadonlyResult.js`, where `as const` and `as const satisfies { ... }` are erased from JavaScript output while the value expression remains.
+- Fixed the JS assertion suffix skipper used by both `as` and `satisfies` erasure. It now tracks parenthesis, bracket, brace, and angle depth before stopping at statement/expression boundaries, so object/array/utility types such as `{ array?: Readonly<{ n: unknown }>[] }` are skipped as one type suffix instead of leaking trailing type text into JS.
+- Added helper-level and Program-backed real TS coverage for `export const obj = ... as const satisfies ...`, `export const tuple = ... as const`, and a generic call in the same flow to keep common modern-library syntax together.
+- Scope remains explicit: this is JS assertion/type-suffix erasure, not checker-backed readonly tuple/object declaration inference for `as const`. `.d.ts` readonly reconstruction for `as const` object/tuple literals remains future declaration emit work.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_js_text_contract.sla` passed 25/25, `tests/test_compile_ts_to_js_text_contract.sla` passed 60/60, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_contract.sla` passed 67/67 with `timeout 90s`.
+
 ## 2026-07-16 Export destructuring JS runtime leaf rewrite skeleton
 
 - Compared against upstream `typescript-go` export destructuring baselines, especially `testdata/baselines/reference/compiler/exportDestructuring.js` and `exportDestructuringIterator.js`, where exported binding-pattern leaves are assigned through `exports.<name>` in CommonJS-style runtime output.
