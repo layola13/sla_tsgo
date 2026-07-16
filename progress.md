@@ -1,3 +1,11 @@
+## 2026-07-16 Full `as const satisfies` identity declaration baseline
+
+- Completed the compact declaration shape for upstream `typescript-go` `declarationEmitAsConstSatisfiesNonReadonlyResult.ts`: both the direct `obj` and const-generic `call` values emit readonly object members with constraint-compatible tuple containers, and the non-exported ambient identity helper is omitted from the final module declaration.
+- Added a deliberately narrow pruning rule. A non-exported `declare function` is omitted only when it matches the validated single-parameter const-generic identity signature and a later `export const` single declaration calls that exact function with one object/array literal argument. Exported ambient helpers remain preserved.
+- Added full-fixture helper and Program tests while retaining a separate exported-helper regression. Focused counts are now emitter 72 and Program compile 65.
+- Scope remains explicit: this is not general declaration reachability or symbol accessibility analysis. Arbitrary private helpers, referenced private types, overload groups, imports, aliases, multiple consumers, and checker-driven visibility still require the upstream declaration transformer/checker ownership model.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 72/72, `tests/test_compile_ts_to_js_text_contract.sla` passed 65/65, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 Const-generic identity call declaration inference
 
 - Continued the second half of upstream `typescript-go` `declarationEmitAsConstSatisfiesNonReadonlyResult.ts`. A prior declaration shaped as `declare function foo<const T extends { ... }>(arg: T): T;` can now provide a declaration type for a later one-argument object/array literal call such as `export const call = foo({ array: [{ n: 1 }, { n: 2 }] });`.

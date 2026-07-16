@@ -223,10 +223,17 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
 }
 
 @test "emit dts infers const generic identity call object"() {
-    let src = "declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export const call = foo({ array: [{ n: 1 }, { n: 2 }] });";
-    let want = "declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export declare const call: { readonly array: [{ readonly n: 1; }, { readonly n: 2; }]; };";
+    let src = "export declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export const call = foo({ array: [{ n: 1 }, { n: 2 }] });";
+    let want = "export declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export declare const call: { readonly array: [{ readonly n: 1; }, { readonly n: 2; }]; };";
     let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
     dts_check(r, STR_PTR(want), STR_LEN(want), 249);
+}
+
+@test "emit dts matches full as const satisfies identity baseline"() {
+    let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] }; declare function foo<const T extends { array?: Readonly<{ n: unknown }>[] }>(arg: T): T; export const call = foo({ array: [{ n: 1 }, { n: 2 }] });";
+    let want = "export declare const obj: { readonly array: [{ readonly n: 1; }, { readonly n: 2; }]; }; export declare const call: { readonly array: [{ readonly n: 1; }, { readonly n: 2; }]; };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 250);
 }
 
 @test "emit dts infers each variable declarator"() {

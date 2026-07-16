@@ -5325,6 +5325,53 @@ fn dts_emit_const_generic_identity_call_type(buf: ptr, off: int, src: ptr, src_l
     return dts_emit_const_assertion_type_mode(buf, off, src, src_len, argument_start, argument_end, true);
 }
 
+fn dts_has_later_exported_const_generic_identity_call(src: ptr, src_len: int, scan_start: int, expected_name_start: int, expected_name_end: int) -> bool {
+    let i = dts_skip_ws(src, src_len, scan_start);
+    while i < src_len {
+        let statement_end = dts_find_statement_end(src, src_len, i);
+        if statement_end <= i { return false; };
+        let kw = i;
+        if dts_starts_with(src, src_len, kw, STR_PTR("export"), STR_LEN("export")) {
+            kw = dts_skip_ws(src, statement_end, kw + STR_LEN("export"));
+            if dts_starts_with(src, src_len, kw, STR_PTR("const"), STR_LEN("const")) {
+                let var_statement_end = dts_find_balanced_semicolon_statement_end(src, src_len, kw);
+                let parts = dts_parse_inferred_single_var_decl(src, src_len, kw, var_statement_end);
+                if parts.ok {
+                    let call_start = dts_skip_ws(src, parts.initializer_end, parts.initializer_start);
+                    let call_end = dts_trim_trailing(src, parts.initializer_end);
+                    let function_name_end = dts_param_name_end(src, src_len, call_start, call_end);
+                    if function_name_end > call_start {
+                        if dts_name_span_matches(src, call_start, function_name_end, expected_name_start, expected_name_end - expected_name_start) {
+                            let params_open = dts_skip_ws(src, call_end, function_name_end);
+                            if params_open < call_end {
+                                if SLA_BYTE_AT(src, params_open) == 40 {
+                                    let params_close = dts_match_paren(src, call_end, params_open);
+                                    if params_close != -1 {
+                                        if dts_skip_ws(src, call_end, params_close + 1) == call_end {
+                                            let argument_start = dts_skip_ws(src, params_close, params_open + 1);
+                                            let argument_end = dts_trim_trailing(src, params_close);
+                                            if argument_start < argument_end {
+                                                if dts_parameter_segment_end(src, src_len, argument_start, params_close) == params_close {
+                                                    let first = SLA_BYTE_AT(src, argument_start);
+                                                    if first == 123 { return true; };
+                                                    if first == 91 { return true; };
+                                                };
+                                            };
+                                        };
+                                    };
+                                };
+                            };
+                        };
+                    };
+                };
+                statement_end = var_statement_end;
+            };
+        };
+        i = dts_skip_ws(src, src_len, statement_end);
+    }
+    return false;
+}
+
 fn dts_emit_inferred_default_type(buf: ptr, off: int, src: ptr, src_len: int, default_start: int, end: int) -> int {
     let o = off;
     if default_start < 0 { return o; };
@@ -7876,6 +7923,20 @@ fn dts_emit_one_decl(buf: ptr, start_off: int, src: ptr, src_len: int, start: in
         return DtsDeclEmitResult { off: off, next: statement_end };
     };
     if dts_starts_with(src, src_len, kw_off, STR_PTR(declarekw), 7) {
+        if kw_off == start {
+            let declared_function = dts_skip_ws(src, statement_end, kw_off + STR_LEN("declare"));
+            if dts_starts_with(src, src_len, declared_function, STR_PTR(functionkw), STR_LEN("function")) {
+                let function_name_start = dts_skip_ws(src, statement_end, declared_function + STR_LEN("function"));
+                let function_name_end = dts_param_name_end(src, src_len, function_name_start, statement_end);
+                if function_name_end > function_name_start {
+                    if dts_const_generic_identity_statement_matches(src, src_len, start, statement_end, function_name_start, function_name_end) {
+                        if dts_has_later_exported_const_generic_identity_call(src, src_len, statement_end, function_name_start, function_name_end) {
+                            return DtsDeclEmitResult { off: dts_trim_trailing(buf, off), next: statement_end };
+                        };
+                    };
+                };
+            };
+        };
         off = dts_buf_append(buf, off, src, start, statement_end - start);
         return DtsDeclEmitResult { off: off, next: statement_end };
     };
