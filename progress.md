@@ -1,3 +1,11 @@
+## 2026-07-16 `as const` readonly declaration skeleton
+
+- Continued from upstream `typescript-go` declaration baselines `declarationEmitReadonlyAsConst.js` and `isolatedDeclarationsAsConstNestedObjects.js`, where `as const` object and array literals emit readonly object members and readonly tuple types in `.d.ts`.
+- Added a narrow const-assertion declaration inference path for unannotated variable initializers. It recognizes object/array literals followed by `as const` and optional `satisfies ...`, then emits recursive readonly object members and `readonly [...]` tuple types for supported literal members.
+- Covered nested object-in-array shapes such as `export const obj1 = { $and: [{ $expr: true }] } as const;`, emitting `readonly $and: readonly [{ readonly $expr: true; }]`, plus mixed tuple elements including numeric/string literal types and nested readonly object literals.
+- Scope remains explicit: this is literal-span skeleton inference, not checker parity. Methods, spreads, computed properties, shorthand members, symbol keys, contextual types, imported aliases, and exact upstream multiline printer formatting remain deferred.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 68/68, `tests/test_compile_ts_to_js_text_contract.sla` passed 61/61, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 `as const satisfies` JS assertion erasure skeleton
 
 - Compared against upstream `typescript-go` declaration emit baselines such as `declarationEmitReadonlyAsConst.js` and `declarationEmitAsConstSatisfiesNonReadonlyResult.js`, where `as const` and `as const satisfies { ... }` are erased from JavaScript output while the value expression remains.

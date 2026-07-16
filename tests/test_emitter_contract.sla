@@ -33,11 +33,312 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
     dts_check(r, STR_PTR(want), STR_LEN(want), 202);
 }
 
+@test "emit dts interface preserves declaration"() {
+    let src = "export interface Named { name: string; }";
+    let want = "export interface Named { name: string; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 204);
+}
+
+@test "emit dts type alias preserves declaration"() {
+    let src = "export type Box<T> = { value: T };";
+    let want = "export type Box<T> = { value: T };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 205);
+}
+
+@test "emit dts enum adds declare and keeps members"() {
+    let src = "export enum Status { Ready = 1, Done = 2 }";
+    let want = "export declare enum Status { Ready = 1, Done = 2 }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 206);
+}
+
+@test "emit dts declare function is preserved"() {
+    let src = "declare function read(name: string): string;";
+    let want = "declare function read(name: string): string;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 207);
+}
+
 @test "emit dts function without export keyword"() {
     let src = "function f(): void {}";
     let want = "declare function f(): void;";
     let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
     dts_check(r, STR_PTR(want), STR_LEN(want), 203);
+}
+
+@test "emit dts multiple exported declarations"() {
+    let src = "export type Box<T> = { value: T }; export interface Named { name: string; } export const version: string = \"1\"; export function make<T>(value: T): Box<T> { return value as any; } export class Store<T> { constructor(public value: T) {} map<U>(fn: (value: T) => U): Store<U> { return this as any; } }";
+    let want = "export type Box<T> = { value: T }; export interface Named { name: string; } export declare const version: string; export declare function make<T>(value: T): Box<T>; export declare class Store<T> { value: T; constructor(value: T); map<U>(fn: (value: T) => U): Store<U>; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 208);
+}
+
+@test "emit dts default function preserves default export shape"() {
+    let src = "export default function make(value: string): string { return value; }";
+    let want = "export default function make(value: string): string;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 209);
+}
+
+@test "emit dts default class preserves default export shape"() {
+    let src = "export default class Widget { render(): string { return \"ok\"; } }";
+    let want = "export default class Widget { render(): string; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 210);
+}
+
+@test "emit dts default interface preserves project reference shape"() {
+    let src = "export type Size = \"small\" | \"medium\"; export default interface Animal { size: Size; }";
+    let want = "export type Size = \"small\" | \"medium\"; export default interface Animal { size: Size; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 211);
+}
+
+@test "emit dts default alias preserves project reference shape"() {
+    let src = "import Animal from \"./animal\"; export default Animal;";
+    let want = "import Animal from \"./animal\"; export default Animal;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 212);
+}
+
+@test "emit dts preserves export lists and reexports"() {
+    let src = "export {}; export { Foo, Bar as Baz } from \"./mod\"; export * from \"./all\"; export * as ns from \"./ns\"; export type { Shape as PublicShape } from \"./types\";";
+    let want = "export {}; export { Foo, Bar as Baz } from \"./mod\"; export * from \"./all\"; export * as ns from \"./ns\"; export type { Shape as PublicShape } from \"./types\";";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 213);
+}
+
+@test "emit dts preserves export equals and umd namespace"() {
+    let src = "import React = require(\"react\"); declare namespace React { type Key = string | number; } export = React; export as namespace React;";
+    let want = "import React = require(\"react\"); declare namespace React { type Key = string | number; } export = React; export as namespace React;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 214);
+}
+
+@test "emit dts drops class field and accessor initializers"() {
+    let src = "class C { y: number = 2; accessor y: number = 3; static accessor current: string = \"ok\"; }";
+    let want = "declare class C { y: number; accessor y: number; static accessor current: string; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 215);
+}
+
+@test "emit dts lowers constructor parameter properties"() {
+    let src = "export class WithParam { constructor(public readonly value: string, protected count: number, readonly timestamp = new Date(), public label = \"ok\") {} }";
+    let want = "export declare class WithParam { readonly value: string; protected count: number; readonly timestamp: Date; label: string; constructor(value: string, count: number, timestamp?: Date, label?: string); }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 216);
+}
+
+@test "emit dts preserves multiple variable declarators"() {
+    let src = "export const a: number = 1, b: string = call(\"x,y\", { nested: [1, 2] }), c: boolean = flag ? true : false;";
+    let want = "export declare const a: number, b: string, c: boolean;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 217);
+}
+
+@test "emit dts keeps overloads and drops implementation signature"() {
+    let src = "export function parse(value: string): string; export function parse(value: number): number; export function parse(value: string | number): string | number { return value; }";
+    let want = "export declare function parse(value: string): string; export declare function parse(value: number): number;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 218);
+}
+
+@test "emit dts keeps default overloads and drops implementation signature"() {
+    let src = "export default function parse(value: string): string; export default function parse(value: number): number; export default function parse(value: string | number): string | number { return value; }";
+    let want = "export default function parse(value: string): string; export default function parse(value: number): number;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 219);
+}
+
+@test "emit dts splits no semicolon default overloads"() {
+    let src = "export default function parse(value: string): string\nexport default function parse(value: number): number\nexport default function parse(value: string | number): string | number { return value; }";
+    let want = "export default function parse(value: string): string; export default function parse(value: number): number;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 220);
+}
+
+@test "emit dts converts function expando assignment to namespace"() {
+    let src = "export function A(a: number): void; export function A(a: string): void; export function A(a: number | string) {} A.a = 1;";
+    let want = "export declare function A(a: number): void; export declare function A(a: string): void; export declare namespace A { var a: number; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 221);
+}
+
+@test "emit dts converts bracket string expando assignment"() {
+    let src = "export function A(): void {} A[\"tag\"] = \"ok\"; A['count'] = 1;";
+    let want = "export declare function A(): void; export declare namespace A { var tag: string; var count: number; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 235);
+}
+
+@test "emit dts converts keyword expando properties to aliases"() {
+    let src = "export function A(): void {} A['if'] = 1; A[\"default\"] = \"ok\"; A.class = true;";
+    let want = "export declare function A(): void; export declare namespace A { var _if: number; export { _if as if }; var _default: string; export { _default as default }; var _class: boolean; export { _class as class }; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 237);
+}
+
+@test "emit dts folds object expando element access into object type"() {
+    let src = "var x = {}; x['if'] = 1; x['else'] = 1;";
+    let want = "declare var x: { if: number; else: number; };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 239);
+}
+
+@test "emit dts infers simple object literal property types"() {
+    let src = "var withComplicatedValue = { x: 1, y: 2, desc: \"ok\", active: true };";
+    let want = "declare var withComplicatedValue: { x: number; y: number; desc: string; active: boolean; };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 240);
+}
+
+@test "emit dts infers primitive array and nested object variables"() {
+    let src = "var n = 30; var names = ['a', 'b']; var nested = { meta: { label: \"ok\", count: 2 }, flags: [true, false] };";
+    let want = "declare var n: number; declare var names: string[]; declare var nested: { meta: { label: string; count: number; }; flags: boolean[]; };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 241);
+}
+
+@test "emit dts infers as const readonly object and tuple"() {
+    let src = "export const obj1 = { $and: [{ $expr: true }] } as const; export const tuple = [1, \"two\", { ok: false }] as const;";
+    let want = "export declare const obj1: { readonly $and: readonly [{ readonly $expr: true; }]; }; export declare const tuple: readonly [1, \"two\", { readonly ok: false; }];";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 246);
+}
+
+@test "emit dts infers each variable declarator"() {
+    let src = "var a22, b22 = 10, c22 = 30; namespace m2 { export var a, b2: number = 10, b; }";
+    let want = "declare var a22: any, b22: number, c22: number; declare namespace m2 {var a: any, b2: number, b: any;}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 242);
+}
+
+@test "emit dts preserves primitive const literal declarators"() {
+    let src = "const c1 = false; const c3 = 0, c4: string = \"\", c5 = null;";
+    let want = "declare const c1 = false; declare const c3 = 0, c4: string, c5: any;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 243);
+}
+
+@test "emit dts expands destructured variable declarations"() {
+    let src = "var [x1, y1] = [1, \"hello\"]; var [, , z1] = [0, 1, 2]; var [head, ...tail] = [1, \"two\", true]; var { x6, y6 } = { x6: 5, y6: \"hello\" }; var { a: x11, b: { a: y11, b: { a: z11 } } } = { a: 1, b: { a: \"hello\", b: { a: true } } }; namespace M { export var [a, b] = [1, 2]; }";
+    let want = "declare var x1: number, y1: string; declare var z1: number; declare var head: number, tail: [string, boolean]; declare var x6: number, y6: string; declare var x11: number, y11: string, z11: boolean; declare namespace M {var a: number, b: number;}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 244);
+}
+
+@test "emit dts resolves destructuring from prior literal variables"() {
+    let src = "const nums = [1, 2]; export const [left, right] = nums; const cfg = { meta: { label: \"ok\" }, count: 2 }; const { meta: { label }, count: total } = cfg; const mixed = [1, \"two\"]; const [firstMixed, secondMixed] = mixed;";
+    let want = "declare const nums: number[]; export declare const left: number, right: number; declare const cfg: { meta: { label: string; }; count: number; }; declare const label: string, total: number; declare const mixed: any[]; declare const firstMixed: any, secondMixed: any;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 245);
+}
+
+@test "emit dts converts expando value identifier to namespace alias"() {
+    let src = "export enum C { C } export function A(): string { return \"A\"; } A.a = C;";
+    let want = "export declare enum C { C } export declare function A(): string; export declare namespace A { export { C as a }; }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 222);
+}
+
+@test "emit dts groups consecutive function expando aliases"() {
+    let src = "export function A(): string { return \"A\"; } export enum C { C } A.a = C; A.b = C;";
+    let want = "export declare function A(): string; export declare namespace A { export { C as a }; export { C as b }; } export declare enum C { C }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 227);
+}
+
+@test "emit dts groups nonconsecutive function expando aliases"() {
+    let src = "export function A(): string { return \"A\"; } export enum C { C } A.a = C; export const marker: number = 1; A.b = C;";
+    let want = "export declare function A(): string; export declare namespace A { export { C as a }; export { C as b }; } export declare enum C { C } export declare const marker: number;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 229);
+}
+
+@test "emit dts orders multiple function expandos like upstream"() {
+    let src = "export function A(): string { return \"A\"; } export function B(): string { return \"B\"; } export enum C { C } A.a = C; A.b = C; B.c = C;";
+    let want = "export declare function A(): string; export declare namespace A { export { C as a }; export { C as b }; } export declare function B(): string; export declare namespace B { export { C as c }; } export declare enum C { C }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 231);
+}
+
+@test "emit dts namespace function expando skeleton"() {
+    let src = "export namespace NS { export function f(): void {} f.a = \"\"; }";
+    let want = "export declare namespace NS {function f(): void; namespace f { var a: string; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 223);
+}
+
+@test "emit dts namespace bracket string expando assignment"() {
+    let src = "namespace N { export function f(): void {} f['tag'] = \"ok\"; f[\"count\"] = 1; }";
+    let want = "declare namespace N {function f(): void; namespace f { var tag: string; var count: number; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 236);
+}
+
+@test "emit dts namespace keyword expando properties to aliases"() {
+    let src = "namespace N { export function f(): void {} f['else'] = 1; f.class = true; }";
+    let want = "declare namespace N {function f(): void; namespace f { var _else: number; export { _else as else }; var _class: boolean; export { _class as class }; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 238);
+}
+
+@test "emit dts namespace overload drops implementation signature"() {
+    let src = "namespace N { export function f(value: string): string; export function f(value: number): number; export function f(value: string | number): string | number { return value; } }";
+    let want = "declare namespace N {function f(value: string): string; function f(value: number): number;}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 233);
+}
+
+@test "emit dts namespace overload expando keeps namespace"() {
+    let src = "namespace N { export function f(value: string): string; export function f(value: number): number; export function f(value: string | number): string | number { return value; } f.tag = \"ok\"; }";
+    let want = "declare namespace N {function f(value: string): string; function f(value: number): number; namespace f { var tag: string; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 234);
+}
+
+@test "emit dts nested namespace function expando skeleton"() {
+    let src = "namespace Outer { export namespace Inner { export function g(): void {} g.b = 0; } }";
+    let want = "declare namespace Outer {namespace Inner {function g(): void; namespace g { var b: number; }}}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 224);
+}
+
+@test "emit dts namespace declaration members skeleton"() {
+    let src = "namespace N { export interface I { x: string; } export type Box<T> = { value: T }; export const a: number = 1, b: string = call({ x: 1 }); export enum E { A = 1 } export class C { method(): string { return \"\"; } } }";
+    let want = "declare namespace N {interface I { x: string; } type Box<T> = { value: T }; const a: number, b: string; enum E { A = 1 } class C { method(): string; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 225);
+}
+
+@test "emit dts namespace expando value alias skeleton"() {
+    let src = "namespace N { export enum C { C } export function A(): string { return \"A\"; } A.a = C; }";
+    let want = "declare namespace N {enum C { C } function A(): string; namespace A { export { C as a }; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 226);
+}
+
+@test "emit dts groups namespace expando value aliases"() {
+    let src = "namespace N { export enum C { C } export function A(): string { return \"A\"; } A.a = C; A.b = C; }";
+    let want = "declare namespace N {enum C { C } function A(): string; namespace A { export { C as a }; export { C as b }; }}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 228);
+}
+
+@test "emit dts orders namespace function expando next to function"() {
+    let src = "namespace N { export function A(): string { return \"A\"; } export enum C { C } A.a = C; export const marker: number = 1; A.b = C; }";
+    let want = "declare namespace N {function A(): string; namespace A { export { C as a }; export { C as b }; } enum C { C } const marker: number;}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 232);
+}
+
+@test "emit dts groups nonconsecutive namespace expando aliases"() {
+    let src = "namespace N { export enum C { C } export function A(): string { return \"A\"; } A.a = C; export const marker: number = 1; A.b = C; }";
+    let want = "declare namespace N {enum C { C } function A(): string; namespace A { export { C as a }; export { C as b }; } const marker: number;}";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 230);
 }
 
 @test "emit context initializes correctly"() {
