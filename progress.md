@@ -1,3 +1,11 @@
+## 2026-07-16 Object-literal method declaration inference skeleton
+
+- Compared ordinary object-literal declaration output with upstream `typescript-go` behavior, including the method-signature shape shown by `jsdocCommentDefaultExport(module=esnext).js`: non-const object types retain methods as `method(params): ReturnType;` rather than dropping them or rewriting them as readonly function properties.
+- Extracted shared object-method signature emission used by both ordinary object inference and the existing `as const` readonly path. Simple typed parameters are retained, defaulted primitive parameters become optional declaration parameters, explicit return annotations are preserved, and ordinary methods use method syntax while `as const` methods keep upstream's readonly function-property shape.
+- Added helper-level object inference coverage and a Program-backed real TS service object combining a typed/defaulted method with a nested object property.
+- Scope remains explicit: unannotated return types currently fall back to `any`; generic/overloaded/async/accessor methods, destructured/rest parameter fidelity, contextual/checker inference, and exact upstream printer formatting remain deferred.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 68/68, `tests/test_compile_ts_to_js_text_contract.sla` passed 61/61, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 `as const` readonly declaration skeleton
 
 - Continued from upstream `typescript-go` declaration baselines `declarationEmitReadonlyAsConst.js` and `isolatedDeclarationsAsConstNestedObjects.js`, where `as const` object and array literals emit readonly object members and readonly tuple types in `.d.ts`.
