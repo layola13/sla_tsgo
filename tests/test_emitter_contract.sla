@@ -188,8 +188,8 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
 }
 
 @test "emit dts infers simple object literal property types"() {
-    let src = "var withComplicatedValue = { x: 1, y: 2, desc: \"ok\", active: true, format(value: string, upper = false): string { return value; } };";
-    let want = "declare var withComplicatedValue: { x: number; y: number; desc: string; active: boolean; format(value: string, upper?: boolean): string; };";
+    let src = "const label = \"ready\"; const retries = 2; var withComplicatedValue = { x: 1, y: 2, label, retries, active: true, format(value: string, upper = false): string { return value; } }; export const frozen = { label, retries } as const;";
+    let want = "declare const label = \"ready\"; declare const retries = 2; declare var withComplicatedValue: { x: number; y: number; label: string; retries: number; active: boolean; format(value: string, upper?: boolean): string; }; export declare const frozen: { readonly label: \"ready\"; readonly retries: 2; };";
     let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
     dts_check(r, STR_PTR(want), STR_LEN(want), 240);
 }

@@ -1,3 +1,11 @@
+## 2026-07-16 Object-literal shorthand property declaration inference
+
+- Extended ordinary and `as const` object declaration inference to retain identifier shorthand members instead of silently dropping them. The emitter reuses the existing bounded same-file variable-initializer lookup for earlier simple `const` / `let` / `var` declarations.
+- Ordinary objects widen supported prior literals through the existing inference path (`const mode = "fast"; { mode }` -> `mode: string`), while `as const` objects preserve supported literal values (`{ mode } as const` -> `readonly mode: "fast"`). Unresolved/imported/contextual shorthand values remain present with a conservative `any` type rather than disappearing from the structural declaration.
+- Added helper-level coverage combining shorthand properties, ordinary properties, and a typed method, plus a Program-backed real TS flow with ordinary and readonly shorthand objects.
+- Scope remains explicit: lookup is same-file and prior-declaration-only. Imported aliases, later declarations, destructured declarations, checker-propagated unions/enums/reference types, shadowing, and exact TypeScript symbol resolution remain deferred.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 68/68, `tests/test_compile_ts_to_js_text_contract.sla` passed 61/61, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 Object-literal method declaration inference skeleton
 
 - Compared ordinary object-literal declaration output with upstream `typescript-go` behavior, including the method-signature shape shown by `jsdocCommentDefaultExport(module=esnext).js`: non-const object types retain methods as `method(params): ReturnType;` rather than dropping them or rewriting them as readonly function properties.

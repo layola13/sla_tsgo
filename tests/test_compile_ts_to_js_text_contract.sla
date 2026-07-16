@@ -378,8 +378,8 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
 
 @test "compile nested object and array variables emit inferred dts types"() {
     let file = "nested_initializer_types.ts";
-    let src = "export var points = [{ x: 1, y: \"a\" }, { x: 2, y: \"b\" }]; export var matrix = [[1, 2], [3, 4]]; export var service = { run(input: string, retries = 1): boolean { return retries > 0; }, meta: { ready: true } };";
-    let want = "export declare var points: { x: number; y: string; }[]; export declare var matrix: number[][]; export declare var service: { run(input: string, retries?: number): boolean; meta: { ready: boolean; }; };";
+    let src = "const mode = \"fast\"; const retries = 2; export var points = [{ x: 1, y: \"a\" }, { x: 2, y: \"b\" }]; export var matrix = [[1, 2], [3, 4]]; export var service = { mode, retries, run(input: string, retryCount = 1): boolean { return retryCount > 0; }, meta: { ready: true } }; export const frozen = { mode, retries } as const;";
+    let want = "declare const mode = \"fast\"; declare const retries = 2; export declare var points: { x: number; y: string; }[]; export declare var matrix: number[][]; export declare var service: { mode: string; retries: number; run(input: string, retryCount?: number): boolean; meta: { ready: boolean; }; }; export declare const frozen: { readonly mode: \"fast\"; readonly retries: 2; };";
     let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
     if r.phase != PHASE_DONE { panic(288); };
     if r.emit_files != 1 { panic(289); };

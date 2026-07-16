@@ -4888,6 +4888,35 @@ fn dts_emit_object_method_member(buf: ptr, off: int, src: ptr, src_len: int, pro
     return DtsObjectMemberEmitResult { off: o, wrote: true };
 }
 
+fn dts_emit_object_shorthand_member(buf: ptr, off: int, src: ptr, src_len: int, prop_start: int, prop_end: int, before: int, readonly_property: bool, prepend_space: bool) -> DtsObjectMemberEmitResult {
+    if prop_end <= prop_start { return DtsObjectMemberEmitResult { off: off, wrote: false }; };
+    let o = off;
+    if prepend_space {
+        SLA_BYTE_PUT(buf, o, 32);
+        o = o + 1;
+    };
+    if readonly_property {
+        o = dts_buf_append(buf, o, STR_PTR("readonly "), 0, STR_LEN("readonly "));
+    };
+    o = dts_buf_append(buf, o, src, prop_start, prop_end - prop_start);
+    o = dts_buf_append(buf, o, STR_PTR(": "), 0, STR_LEN(": "));
+    let type_start = o;
+    let prior = dts_prior_simple_var_initializer_for_name(src, src_len, before, prop_start, prop_end);
+    if prior.ok {
+        if readonly_property {
+            o = dts_emit_const_assertion_type(buf, o, src, src_len, prior.start, prior.end);
+        };
+        if o == type_start {
+            o = dts_emit_inferred_default_type(buf, o, src, src_len, prior.start, prior.end);
+        };
+    };
+    if o == type_start {
+        o = dts_buf_append(buf, o, STR_PTR("any"), 0, STR_LEN("any"));
+    };
+    o = dts_buf_append(buf, o, STR_PTR(";"), 0, STR_LEN(";"));
+    return DtsObjectMemberEmitResult { off: o, wrote: true };
+}
+
 fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object_start: int, object_end: int) -> int {
     let close = dts_match_brace(src, object_end, object_start);
     if close == -1 { return off; };
@@ -4986,6 +5015,12 @@ fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object
                                 wrote = true;
                             };
                         };
+                    };
+                } else {
+                    let shorthand = dts_emit_object_shorthand_member(buf, o, src, src_len, prop_start, prop_end, object_start, true, wrote);
+                    if shorthand.wrote {
+                        o = shorthand.off;
+                        wrote = true;
                     };
                 };
             };
@@ -6669,6 +6704,12 @@ fn dts_emit_object_literal_members(buf: ptr, off: int, src: ptr, src_len: int, o
                                 wrote = true;
                             };
                         };
+                    };
+                } else {
+                    let shorthand = dts_emit_object_shorthand_member(buf, o, src, src_len, prop_start, prop_end, object_open, false, wrote);
+                    if shorthand.wrote {
+                        o = shorthand.off;
+                        wrote = true;
                     };
                 };
             };
