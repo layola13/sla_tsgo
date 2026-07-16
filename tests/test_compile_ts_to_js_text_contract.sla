@@ -259,6 +259,19 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile setter without parameter baseline emits dts skeleton"() {
+    let file = "declarationEmitSetAccessorNoParameter.ts";
+    let src = "class C { set foo() { } }";
+    let want = "declare class C { set foo(value: any); }";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(332); };
+    if r.emit_files != 1 { panic(333); };
+    if r.diagnostics_count != 0 { panic(334); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 335);
+    let text = r.text;
+    !text;
+}
+
 @test "compile multi variable declaration emits dts skeleton"() {
     let file = "vars.ts";
     let src = "export const a: number = 1, b: string = call(\"x,y\", { nested: [1, 2] }), c: boolean = flag ? true : false;";

@@ -1,3 +1,11 @@
+## 2026-07-16 Empty setter declaration recovery baseline
+
+- Matched the compact declaration shape of upstream `typescript-go` `declarationEmitSetAccessorNoParameter.ts`: `class C { set foo() { } }` now emits `declare class C { set foo(value: any); }`.
+- Added a narrow class-member recovery path that only rewrites a `set` accessor with an empty parameter list and a body. Normal setters with an explicit parameter continue through the existing class signature path unchanged.
+- Added helper-level coverage combining empty and normal setters plus the exact Program-backed upstream fixture. Focused counts are now emitter 74 and Program compile 67.
+- Scope remains explicit: this is syntax recovery for the upstream no-parameter regression, not general accessor pairing/type inference. String/computed names, decorators, overload-like malformed accessors, getter/setter type reconciliation, and checker diagnostics remain deferred.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 74/74 and `tests/test_compile_ts_to_js_text_contract.sla` passed 67/67 with `timeout 90s`.
+
 ## 2026-07-16 Object-literal multiple-generic method declaration baseline
 
 - Matched the compact declaration shape of upstream `typescript-go` `declarationEmitObjectLiteralMethodGenericNoSuffix.ts`, including constrained generic methods, explicit return types, multiple type parameters, and tuple return annotations.

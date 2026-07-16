@@ -124,6 +124,13 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
     dts_check(r, STR_PTR(want), STR_LEN(want), 215);
 }
 
+@test "emit dts recovers setter without parameter"() {
+    let src = "class C { set foo() { } set bar(value: string) { } }";
+    let want = "declare class C { set foo(value: any); set bar(value: string); }";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 252);
+}
+
 @test "emit dts lowers constructor parameter properties"() {
     let src = "export class WithParam { constructor(public readonly value: string, protected count: number, readonly timestamp = new Date(), public label = \"ok\") {} }";
     let want = "export declare class WithParam { readonly value: string; protected count: number; readonly timestamp: Date; label: string; constructor(value: string, count: number, timestamp?: Date, label?: string); }";

@@ -7687,6 +7687,44 @@ fn dts_emit_namespace_decl(buf: ptr, off: int, src: ptr, src_len: int, kw_off: i
     return o;
 }
 
+fn dts_try_emit_empty_set_accessor(buf: ptr, off: int, src: ptr, src_len: int, start: int, class_close: int) -> DtsDeclEmitResult {
+    if dts_starts_with(src, src_len, start, STR_PTR("set"), STR_LEN("set")) != true {
+        return DtsDeclEmitResult { off: off, next: start };
+    };
+    if start > 0 {
+        let previous = SLA_BYTE_AT(src, start - 1);
+        if dts_is_ws_byte(previous) != true {
+            if previous != 123 {
+                if previous != 59 { return DtsDeclEmitResult { off: off, next: start }; };
+            };
+        };
+    };
+    let after_keyword = start + STR_LEN("set");
+    if after_keyword >= class_close { return DtsDeclEmitResult { off: off, next: start }; };
+    if dts_is_ws_byte(SLA_BYTE_AT(src, after_keyword)) != true {
+        return DtsDeclEmitResult { off: off, next: start };
+    };
+    let name_start = dts_skip_ws(src, class_close, after_keyword);
+    let name_end = dts_param_name_end(src, src_len, name_start, class_close);
+    if name_end <= name_start { return DtsDeclEmitResult { off: off, next: start }; };
+    let params_open = dts_skip_ws(src, class_close, name_end);
+    if params_open >= class_close { return DtsDeclEmitResult { off: off, next: start }; };
+    if SLA_BYTE_AT(src, params_open) != 40 { return DtsDeclEmitResult { off: off, next: start }; };
+    let params_close = dts_match_paren(src, class_close, params_open);
+    if params_close == -1 { return DtsDeclEmitResult { off: off, next: start }; };
+    if dts_skip_ws(src, params_close, params_open + 1) != params_close {
+        return DtsDeclEmitResult { off: off, next: start };
+    };
+    let body_open = dts_skip_ws(src, class_close, params_close + 1);
+    if body_open >= class_close { return DtsDeclEmitResult { off: off, next: start }; };
+    if SLA_BYTE_AT(src, body_open) != 123 { return DtsDeclEmitResult { off: off, next: start }; };
+    let body_close = dts_match_brace(src, class_close, body_open);
+    if body_close == -1 { return DtsDeclEmitResult { off: off, next: start }; };
+    let o = dts_buf_append(buf, off, src, start, params_open - start);
+    o = dts_buf_append(buf, o, STR_PTR("(value: any);"), 0, STR_LEN("(value: any);"));
+    return DtsDeclEmitResult { off: o, next: body_close + 1 };
+}
+
 // Emit a class declaration body: keep the class header and member signatures,
 // but replace each member body `{ ... }` with `;`.
 fn dts_emit_class(buf: ptr, off: int, src: ptr, src_len: int, kw_off: int) -> int {
@@ -7710,6 +7748,11 @@ fn dts_emit_class(buf: ptr, off: int, src: ptr, src_len: int, kw_off: int) -> in
     let angle_depth = 0;
     while i < close {
         let c = SLA_BYTE_AT(src, i);
+        let set_accessor_emit = dts_try_emit_empty_set_accessor(buf, o, src, src_len, i, close);
+        if set_accessor_emit.next != i {
+            o = set_accessor_emit.off;
+            i = set_accessor_emit.next;
+        } else {
         if dts_starts_with(src, src_len, i, STR_PTR("constructor"), STR_LEN("constructor")) {
             let ctor_emit = dts_emit_constructor_with_parameter_properties(buf, o, src, src_len, i, close);
             if ctor_emit.next != i {
@@ -7780,6 +7823,7 @@ fn dts_emit_class(buf: ptr, off: int, src: ptr, src_len: int, kw_off: int) -> in
                 i = i + 1;
                 };
             };
+        };
         };
     }
     SLA_BYTE_PUT(buf, o, 125);
