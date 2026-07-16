@@ -441,6 +441,19 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile string named generic identity baseline emits dts skeleton"() {
+    let file = "declarationEmitStringNamedPropertyConsistency.ts";
+    let src = "function createSlice<T>(o: T) { return o } export const platformSlice = createSlice({ \"query\": { \"search\": \"\", \"user\": \"\" }, });";
+    let want = "export declare const platformSlice: { query: { search: string; user: string; }; };";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(336); };
+    if r.emit_files != 1 { panic(337); };
+    if r.diagnostics_count != 0 { panic(338); };
+    compile_text_check(r.text, r.text_len, STR_PTR(want), STR_LEN(want), 339);
+    let text = r.text;
+    !text;
+}
+
 @test "compile as const satisfies contextual tuple emits dts skeleton"() {
     let file = "declarationEmitAsConstSatisfiesNonReadonlyResult.ts";
     let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] };";

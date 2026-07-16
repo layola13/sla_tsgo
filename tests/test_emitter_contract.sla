@@ -229,6 +229,13 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
     dts_check(r, STR_PTR(want), STR_LEN(want), 251);
 }
 
+@test "emit dts matches string named generic identity baseline"() {
+    let src = "function createSlice<T>(o: T) { return o } export const platformSlice = createSlice({ \"query\": { \"search\": \"\", \"user\": \"\" }, });";
+    let want = "export declare const platformSlice: { query: { search: string; user: string; }; };";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 253);
+}
+
 @test "emit dts keeps satisfies contextual const tuple mutable"() {
     let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] };";
     let want = "export declare const obj: { readonly array: [{ readonly n: 1; }, { readonly n: 2; }]; };";

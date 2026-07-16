@@ -1,3 +1,12 @@
+## 2026-07-16 String-named generic identity declaration baseline
+
+- Matched the compact declaration shape of upstream `typescript-go` `declarationEmitStringNamedPropertyConsistency.ts`. A private `function createSlice<T>(o: T) { return o }` consumed by an exported single object-literal call now yields only the exported structural declaration.
+- Added bounded recognition for a single-type-parameter identity implementation and reused the single-literal call boundary shared with const-generic identity declarations. Ordinary generic calls use widened object inference, so string-valued members emit `string` rather than readonly literals.
+- String-literal object property names containing identifier text continue through the existing property emitter and are normalized to declaration property names, matching `query`, `search`, and `user` in the upstream baseline.
+- Added full-fixture helper and Program-backed tests. Focused counts are now emitter 75 and Program compile 68.
+- Scope remains explicit: this is not general generic inference or declaration reachability. Multiple type parameters/arguments, constraints, non-identity bodies, aliases/imports, non-literal arguments, lexical shadowing, and checker-instantiated results remain deferred.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 75/75 and `tests/test_compile_ts_to_js_text_contract.sla` passed 68/68 with `timeout 90s`.
+
 ## 2026-07-16 Empty setter declaration recovery baseline
 
 - Matched the compact declaration shape of upstream `typescript-go` `declarationEmitSetAccessorNoParameter.ts`: `class C { set foo() { } }` now emits `declare class C { set foo(value: any); }`.
