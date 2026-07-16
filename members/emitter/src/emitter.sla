@@ -4793,11 +4793,27 @@ fn dts_const_assertion_expr_end(src: ptr, src_len: int, start: int, end: int) ->
     return -1;
 }
 
-fn dts_emit_const_tuple_type(buf: ptr, off: int, src: ptr, src_len: int, array_start: int, array_end: int) -> int {
+fn dts_const_assertion_has_satisfies(src: ptr, src_len: int, expr_end: int, end: int) -> bool {
+    let as_kw = dts_skip_ws(src, end, expr_end);
+    if dts_starts_with(src, src_len, as_kw, STR_PTR("as"), STR_LEN("as")) != true { return false; };
+    let const_kw = dts_skip_ws(src, end, as_kw + STR_LEN("as"));
+    if dts_starts_with(src, src_len, const_kw, STR_PTR("const"), STR_LEN("const")) != true { return false; };
+    let tail = dts_skip_ws(src, end, const_kw + STR_LEN("const"));
+    if tail >= end { return false; };
+    return dts_starts_with(src, src_len, tail, STR_PTR("satisfies"), STR_LEN("satisfies"));
+}
+
+fn dts_emit_const_tuple_type_mode(buf: ptr, off: int, src: ptr, src_len: int, array_start: int, array_end: int, readonly_tuple: bool) -> int {
     let close = dts_match_bracket(src, array_end, array_start);
     if close == -1 { return off; };
     if dts_skip_ws(src, array_end, close + 1) != array_end { return off; };
-    let o = dts_buf_append(buf, off, STR_PTR("readonly ["), 0, STR_LEN("readonly ["));
+    let o = off;
+    if readonly_tuple {
+        o = dts_buf_append(buf, o, STR_PTR("readonly ["), 0, STR_LEN("readonly ["));
+    } else {
+        SLA_BYTE_PUT(buf, o, 91);
+        o = o + 1;
+    };
     let i = dts_skip_ws(src, close, array_start + 1);
     let wrote = false;
     while i < close {
@@ -4812,7 +4828,7 @@ fn dts_emit_const_tuple_type(buf: ptr, off: int, src: ptr, src_len: int, array_s
                     o = dts_buf_append(buf, o, STR_PTR(", "), 0, STR_LEN(", "));
                 };
                 let before = o;
-                o = dts_emit_const_assertion_type(buf, o, src, src_len, item_start, item_trim_end);
+                o = dts_emit_const_assertion_type_mode(buf, o, src, src_len, item_start, item_trim_end, readonly_tuple != true);
                 if o == before {
                     o = dts_emit_inferred_default_type(buf, o, src, src_len, item_start, item_trim_end);
                 };
@@ -4829,6 +4845,10 @@ fn dts_emit_const_tuple_type(buf: ptr, off: int, src: ptr, src_len: int, array_s
         };
     }
     return dts_buf_append(buf, o, STR_PTR("]"), 0, STR_LEN("]"));
+}
+
+fn dts_emit_const_tuple_type(buf: ptr, off: int, src: ptr, src_len: int, array_start: int, array_end: int) -> int {
+    return dts_emit_const_tuple_type_mode(buf, off, src, src_len, array_start, array_end, true);
 }
 
 fn dts_method_parameter_type_for_name(src: ptr, src_len: int, params_open: int, params_close: int, name_start: int, name_end: int) -> DtsTextSpan {
@@ -5041,7 +5061,7 @@ fn dts_emit_object_shorthand_member(buf: ptr, off: int, src: ptr, src_len: int, 
     return DtsObjectMemberEmitResult { off: o, wrote: true };
 }
 
-fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object_start: int, object_end: int) -> int {
+fn dts_emit_const_object_type_mode(buf: ptr, off: int, src: ptr, src_len: int, object_start: int, object_end: int, mutable_tuples: bool) -> int {
     let close = dts_match_brace(src, object_end, object_start);
     if close == -1 { return off; };
     if dts_skip_ws(src, object_end, close + 1) != object_end { return off; };
@@ -5121,7 +5141,7 @@ fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object
                             o = dts_buf_append(buf, o, src, prop_start, prop_end - prop_start);
                             o = dts_buf_append(buf, o, STR_PTR(": "), 0, STR_LEN(": "));
                             let before = o;
-                            o = dts_emit_const_assertion_type(buf, o, src, src_len, initializer_start, initializer_end);
+                            o = dts_emit_const_assertion_type_mode(buf, o, src, src_len, initializer_start, initializer_end, mutable_tuples);
                             if o == before {
                                 o = dts_emit_inferred_default_type(buf, o, src, src_len, initializer_start, initializer_end);
                             };
@@ -5159,13 +5179,17 @@ fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object
     return dts_buf_append(buf, o, STR_PTR(" }"), 0, STR_LEN(" }"));
 }
 
-fn dts_emit_const_assertion_type(buf: ptr, off: int, src: ptr, src_len: int, start: int, end: int) -> int {
+fn dts_emit_const_object_type(buf: ptr, off: int, src: ptr, src_len: int, object_start: int, object_end: int) -> int {
+    return dts_emit_const_object_type_mode(buf, off, src, src_len, object_start, object_end, false);
+}
+
+fn dts_emit_const_assertion_type_mode(buf: ptr, off: int, src: ptr, src_len: int, start: int, end: int, mutable_tuples: bool) -> int {
     let s = dts_skip_ws(src, end, start);
     let e = dts_trim_trailing(src, end);
     if s >= e { return off; };
     let c = SLA_BYTE_AT(src, s);
-    if c == 123 { return dts_emit_const_object_type(buf, off, src, src_len, s, e); };
-    if c == 91 { return dts_emit_const_tuple_type(buf, off, src, src_len, s, e); };
+    if c == 123 { return dts_emit_const_object_type_mode(buf, off, src, src_len, s, e, mutable_tuples); };
+    if c == 91 { return dts_emit_const_tuple_type_mode(buf, off, src, src_len, s, e, mutable_tuples != true); };
     if c == 34 {
         let lit_end = emit_js_skip_string_literal(src, src_len, s);
         if dts_skip_ws(src, e, lit_end) == e {
@@ -5190,6 +5214,10 @@ fn dts_emit_const_assertion_type(buf: ptr, off: int, src: ptr, src_len: int, sta
     return off;
 }
 
+fn dts_emit_const_assertion_type(buf: ptr, off: int, src: ptr, src_len: int, start: int, end: int) -> int {
+    return dts_emit_const_assertion_type_mode(buf, off, src, src_len, start, end, false);
+}
+
 fn dts_emit_inferred_default_type(buf: ptr, off: int, src: ptr, src_len: int, default_start: int, end: int) -> int {
     let o = off;
     if default_start < 0 { return o; };
@@ -5199,7 +5227,8 @@ fn dts_emit_inferred_default_type(buf: ptr, off: int, src: ptr, src_len: int, de
     if default_start >= end { return o; };
     let const_expr_end = dts_const_assertion_expr_end(src, src_len, default_start, end);
     if const_expr_end != -1 {
-        return dts_emit_const_assertion_type(buf, o, src, src_len, default_start, const_expr_end);
+        let mutable_tuples = dts_const_assertion_has_satisfies(src, src_len, const_expr_end, end);
+        return dts_emit_const_assertion_type_mode(buf, o, src, src_len, default_start, const_expr_end, mutable_tuples);
     };
     if dts_starts_with(src, src_len, default_start, STR_PTR("new"), STR_LEN("new")) {
         let after_new = dts_skip_ws(src, src_len, default_start + STR_LEN("new"));

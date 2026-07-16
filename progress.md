@@ -1,3 +1,11 @@
+## 2026-07-16 Contextual `as const satisfies` tuple declaration output
+
+- Continued against upstream `typescript-go` `declarationEmitAsConstSatisfiesNonReadonlyResult.ts` / `.js`. For the fixture's direct `obj` declaration, an array literal under `as const satisfies { array?: Readonly<{ n: unknown }>[] }` now emits a non-readonly tuple property value, while the property and nested object members remain readonly: `readonly array: [{ readonly n: 1; }, { readonly n: 2; }];`.
+- Split const-assertion recursive emission into an explicit contextual mode. Plain `as const` still emits `readonly [...]`; only a recognized trailing `satisfies` clause selects mutable tuple containers recursively, preserving the existing readonly-object behavior.
+- Added dedicated helper-level and Program-backed tests named for the upstream declaration flow. Focused counts are now emitter 70 and Program compile 63.
+- Scope remains explicit: this pass covers the direct const-asserted object portion of the upstream baseline. The later `call = foo({...})` result still requires const-generic identity-call inference, and arbitrary contextual types require checker-backed relation and inference state.
+- Verification: strict SAB `members/emitter/src/emitter.sla` passed `sa sla check`; `tests/test_emitter_contract.sla` passed 70/70, `tests/test_compile_ts_to_js_text_contract.sla` passed 63/63, `tests/test_compiler_contract.sla` passed 41/41, and `tests/test_emitter_js_text_contract.sla` passed 25/25 with `timeout 90s`.
+
 ## 2026-07-16 Generic `as const` object method declaration skeleton
 
 - Matched the upstream `typescript-go` fixture and baseline `declarationEmitConstObjectLiteralGenericMethod1.ts` / `.js`. `export const obj1 = { id<T>(value: T) { return value; }, pair<T>(left: T, right: T) { return [left, right]; } } as const` now emits `readonly id: <T>(value: T) => T;` and `readonly pair: <T>(left: T, right: T) => T[];`.
