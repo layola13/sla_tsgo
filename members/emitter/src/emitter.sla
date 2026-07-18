@@ -5355,7 +5355,7 @@ fn dts_emit_const_assertion_type_mode(buf: ptr, off: int, src: ptr, src_len: int
         return dts_buf_append(buf, off, src, s, e - s);
     };
     if dts_span_is_qualified_name(src, src_len, s, e) {
-        return dts_buf_append(buf, off, src, s, e - s);
+        return dts_emit_qualified_name_type(buf, off, src, src_len, s, e);
     };
     return off;
 }
@@ -6397,6 +6397,104 @@ fn dts_span_is_qualified_name(src: ptr, src_len: int, start: int, end: int) -> b
     }
     if need_ident { return false; };
     return saw_dot;
+}
+
+fn dts_qualified_name_root_end(src: ptr, end: int, start: int) -> int {
+    let s = dts_skip_ws(src, end, start);
+    let i = s;
+    while i < end {
+        if dts_is_ident_part(SLA_BYTE_AT(src, i)) {
+            i = i + 1;
+        } else {
+            break;
+        };
+    }
+    return i;
+}
+
+fn dts_has_primary_source_marker_after(src: ptr, src_len: int, start: int) -> bool {
+    let marker = "/*__SLA_DTS_PRIMARY__*/";
+    let i = start;
+    while i < src_len {
+        if dts_starts_with(src, src_len, i, STR_PTR(marker), STR_LEN(marker)) { return true; };
+        i = i + 1;
+    }
+    return false;
+}
+
+fn dts_named_import_module_for_name(src: ptr, src_len: int, before: int, name_start: int, name_end: int) -> DtsTextSpan {
+    let result = dts_text_span_invalid();
+    let i = dts_skip_ws(src, before, 0);
+    while i < before {
+        if dts_starts_with(src, src_len, i, STR_PTR("import"), STR_LEN("import")) {
+            let statement_end = dts_find_semicolon_statement_end(src, before, i);
+            if statement_end <= i { return result; };
+            let open = dts_skip_ws(src, statement_end, i + STR_LEN("import"));
+            if open < statement_end {
+                if SLA_BYTE_AT(src, open) == 123 {
+                    let close = dts_match_brace(src, statement_end, open);
+                    if close != -1 {
+                        let member = dts_skip_ws(src, close, open + 1);
+                        while member < close {
+                            let member_end = dts_parameter_segment_end(src, src_len, member, close);
+                            let imported_start = dts_skip_ws(src, member_end, member);
+                            let imported_end = dts_param_name_end(src, src_len, imported_start, member_end);
+                            let local_start = imported_start;
+                            let local_end = imported_end;
+                            let after_imported = dts_skip_ws(src, member_end, imported_end);
+                            if dts_starts_with(src, src_len, after_imported, STR_PTR("as"), STR_LEN("as")) {
+                                local_start = dts_skip_ws(src, member_end, after_imported + STR_LEN("as"));
+                                local_end = dts_param_name_end(src, src_len, local_start, member_end);
+                            };
+                            if local_end > local_start {
+                                if dts_name_span_matches(src, local_start, local_end, name_start, name_end - name_start) {
+                                    let from_start = dts_skip_ws(src, statement_end, close + 1);
+                                    if dts_starts_with(src, src_len, from_start, STR_PTR("from"), STR_LEN("from")) {
+                                        let quote = dts_skip_ws(src, statement_end, from_start + STR_LEN("from"));
+                                        if quote < statement_end {
+                                            let q = SLA_BYTE_AT(src, quote);
+                                            if q == 34 || q == 39 {
+                                                let quote_end = emit_js_skip_string_literal(src, src_len, quote);
+                                                if quote_end > quote + 1 {
+                                                    return DtsTextSpan { ok: true, start: quote + 1, end: quote_end - 1 };
+                                                };
+                                            };
+                                        };
+                                    };
+                                };
+                            };
+                            member = member_end;
+                            if member < close {
+                                if SLA_BYTE_AT(src, member) == 44 { member = member + 1; };
+                            };
+                            member = dts_skip_ws(src, close, member);
+                        }
+                    };
+                };
+            };
+            i = dts_skip_ws(src, before, statement_end);
+        } else {
+            i = i + 1;
+        };
+    }
+    return result;
+}
+
+fn dts_emit_qualified_name_type(buf: ptr, off: int, src: ptr, src_len: int, start: int, end: int) -> int {
+    if dts_has_primary_source_marker_after(src, src_len, end) {
+        let root_start = dts_skip_ws(src, end, start);
+        let root_end = dts_qualified_name_root_end(src, end, root_start);
+        if root_end > root_start {
+            let module_name = dts_named_import_module_for_name(src, src_len, start, root_start, root_end);
+            if module_name.ok {
+                let o = dts_buf_append(buf, off, STR_PTR("import(\""), 0, STR_LEN("import(\""));
+                o = dts_buf_append(buf, o, src, module_name.start, module_name.end - module_name.start);
+                o = dts_buf_append(buf, o, STR_PTR("\")."), 0, STR_LEN("\")."));
+                return dts_buf_append(buf, o, src, root_start, end - root_start);
+            };
+        };
+    };
+    return dts_buf_append(buf, off, src, start, end - start);
 }
 
 fn dts_array_literal_homogeneous_broad_kind(src: ptr, src_len: int, start: int, end: int) -> bool {
@@ -8371,6 +8469,24 @@ fn emit_dts_text_with_prelude(prelude: ptr, prelude_len: int, src: ptr, src_len:
     o = o + 1;
     o = dts_buf_append(combined, o, src, 0, src_len);
     return emit_dts_text_from(combined, combined_len, prelude_len + 1);
+}
+
+fn emit_dts_text_with_two_preludes(first: ptr, first_len: int, second: ptr, second_len: int, src: ptr, src_len: int) -> DtsText {
+    let marker = "/*__SLA_DTS_PRIMARY__*/";
+    let combined_len = first_len + 1 + second_len + 1 + STR_LEN(marker) + 1 + src_len;
+    let combined = SLA_BUF_ALLOC(combined_len + 1);
+    let o = dts_buf_append(combined, 0, first, 0, first_len);
+    SLA_BYTE_PUT(combined, o, 10);
+    o = o + 1;
+    o = dts_buf_append(combined, o, second, 0, second_len);
+    SLA_BYTE_PUT(combined, o, 10);
+    o = o + 1;
+    o = dts_buf_append(combined, o, STR_PTR(marker), 0, STR_LEN(marker));
+    SLA_BYTE_PUT(combined, o, 10);
+    o = o + 1;
+    let primary_start = o;
+    o = dts_buf_append(combined, o, src, 0, src_len);
+    return emit_dts_text_from(combined, combined_len, primary_start);
 }
 
 // Emit program (all files)

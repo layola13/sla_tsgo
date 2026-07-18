@@ -40,7 +40,7 @@ members/
   signaturehelp/ src/signaturehelp.sla # signature help LS summaries
   hover/ src/hover.sla             # hover LS summaries
   autoinsert/ src/autoinsert.sla   # VS onAutoInsert LS summaries
-tests/                                # 68 contract test files, 1323 tests
+tests/                                # 68 contract test files, 1325 tests
 ```
 
 ## Build & Test
@@ -68,7 +68,7 @@ The scanner tokenizes TypeScript source text into tokens using the AST kind cons
 It handles: identifiers, numeric/string literals, punctuation, multi-character operators
 (`===`, `!==`, `=>`, `&&`, `||`, `++`, `--`, `**`, `?.`, `??`, `...`, etc.), and whitespace skipping.
 
-## Test Summary (1323 tests)
+## Test Summary (1325 tests)
 
 - test_core_contract: 5 (runtime layout + command compatibility)
 
@@ -110,9 +110,9 @@ It handles: identifiers, numeric/string literals, punctuation, multi-character o
 - test_project_snapshot_config_registry_contract: 1 (Snapshot/ProjectCollection retained ConfigFileRegistry)
 - test_project_api_open_contract: 1 (Session APIOpenProject request, pending flush, and retained apiOpenedProjects state)
 - test_project_api_update_contract: 1 (Session APIUpdateWithFileChanges refresh of retained API-opened projects)
-- test_emitter_contract: 77 (emit context/result/output-path helpers plus declaration text skeletons covering interfaces, aliases, enums, ambient declarations, classes including empty-setter recovery, overloads, namespaces, function/object expandos, recursive initializer, object-method generic signatures including multiple type parameters, ordinary and const-generic identity-call inference with private helper pruning, string-named property inference, shorthand-property inference, contextual `as const satisfies` tuple output, multi-declarator inference, primitive const literal declaration output, `as const` readonly literal output, destructured variable leaf declaration emit, prior literal destructuring, complete named-import statement preservation, and retained-dependency `as const` object spread lookup)
+- test_emitter_contract: 78 (emit context/result/output-path helpers plus declaration text skeletons covering interfaces, aliases, enums, ambient declarations, classes including empty-setter recovery, overloads, namespaces, function/object expandos, recursive initializer, object-method generic signatures including multiple type parameters, ordinary and const-generic identity-call inference with private helper pruning, string-named property inference, shorthand-property inference, contextual `as const satisfies` tuple output, multi-declarator inference, primitive const literal declaration output, `as const` readonly literal output, destructured variable leaf declaration emit, prior literal destructuring, complete named-import statement preservation, retained-dependency `as const` object spread lookup, and qualified-name import-type rewrite for retained dependency values)
 - test_emitter_js_text_contract: 25 (JS text skeleton output for type annotation and type-only erasure, overloads, classes, enums, assertions including `as const satisfies`, decorators, namespaces/modules, imports/exports, parameter properties, abstract members, auto accessors, ternaries, TSX preservation, and exported destructuring runtime leaf rewrites)
-- test_compile_ts_to_js_text_contract: 69 (Program-backed JS and declaration text flows for real TS snippets, including declarations/classes/enums/overloads/namespaces, class setter recovery, type-only and CommonJS import/export forms, decorators/assertions/TSX including full compact declaration matching for upstream const-generic and ordinary generic identity fixtures, expandos, recursive object/array, complete upstream generic object-method fixtures including multiple type parameters, string-named and shorthand-property inference, per-declarator inference, primitive const literal output, `as const` readonly literal output, destructured variable leaf emit, prior literal destructuring, exported destructuring runtime leaf rewrites, retained two-file const object spread declaration lookup, module resolution, and source-map text)
+- test_compile_ts_to_js_text_contract: 70 (Program-backed JS and declaration text flows for real TS snippets, including declarations/classes/enums/overloads/namespaces, class setter recovery, type-only and CommonJS import/export forms, decorators/assertions/TSX including full compact declaration matching for upstream const-generic and ordinary generic identity fixtures, expandos, recursive object/array, complete upstream generic object-method fixtures including multiple type parameters, string-named and shorthand-property inference, per-declarator inference, primitive const literal output, `as const` readonly literal output, destructured variable leaf emit, prior literal destructuring, exported destructuring runtime leaf rewrites, retained two-file const object spread declaration lookup, full `declarationEmitQualifiedName` three-file output skeleton, module resolution, and source-map text)
 - test_program_emit_text_contract: 1 (Program-backed JS emit text)
 - test_emitter_write_capture_contract: 1 (emit write-capture text/file-name ownership)
 - test_ls_contract: 66 (language service facade helpers, including retained Program-backed LanguageService shell and active-file lookup across multiple retained source files/current-directory normalized relative names, completion resolve, multi-document highlight, VS references, VS onAutoInsert summaries, document-symbol capability shaping, selection range summaries, linked editing ranges, folding ranges, CodeLens, inlay hints, semantic tokens, definition-family navigation, rename, willRenameFiles, signature help, hover, and formatting family helpers)

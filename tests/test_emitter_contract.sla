@@ -230,6 +230,15 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
     dts_check(r, STR_PTR(want), STR_LEN(want), 254);
 }
 
+@test "emit dts rewrites transitive qualified const value as import type"() {
+    let enum_src = "export enum E { A = 'a', B = 'b' }";
+    let dep_src = "import { E } from './e.js'; export const A = { item: { a: E.A } } as const;";
+    let src = "import { A } from './a.js'; export const B = { ...A } as const;";
+    let want = "import { A } from './a.js'; export declare const B: { readonly item: { readonly a: import(\"./e.js\").E.A; }; };";
+    let r = emit_dts_text_with_two_preludes(STR_PTR(enum_src), STR_LEN(enum_src), STR_PTR(dep_src), STR_LEN(dep_src), STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 256);
+}
+
 @test "emit dts infers as const generic object methods"() {
     let src = "export const obj1 = { id<T>(value: T) { return value; }, pair<T>(left: T, right: T) { return [left, right]; } } as const;";
     let want = "export declare const obj1: { readonly id: <T>(value: T) => T; readonly pair: <T>(left: T, right: T) => T[]; };";

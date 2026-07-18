@@ -476,6 +476,17 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile declarationEmitQualifiedName b dts skeleton"() {
+    let enum_src = "export enum E { A = 'a', B = 'b' }";
+    let dep_src = "import { E } from './e.js'; export const A = { item: { a: E.A } } as const;";
+    let main_src = "import { A } from './a.js'; export const B = { ...A } as const;";
+    let want = "import { A } from './a.js'; export declare const B: { readonly item: { readonly a: import(\"./e.js\").E.A; }; };";
+    let r = emit_dts_text_with_two_preludes(STR_PTR(enum_src), STR_LEN(enum_src), STR_PTR(dep_src), STR_LEN(dep_src), STR_PTR(main_src), STR_LEN(main_src));
+    compile_text_check(r.ptr, r.len, STR_PTR(want), STR_LEN(want), 346);
+    let text = r.ptr;
+    !text;
+}
+
 @test "compile as const satisfies contextual tuple emits dts skeleton"() {
     let file = "declarationEmitAsConstSatisfiesNonReadonlyResult.ts";
     let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] };";
