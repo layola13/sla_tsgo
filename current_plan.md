@@ -1,6 +1,6 @@
 # sla_tsgo Current Plan
 
-Updated: 2026-07-16
+Updated: 2026-07-18
 
 ## Reference Baseline
 
@@ -41,6 +41,7 @@ Current package-boundary audit:
 
 ## Completed This Iteration
 
+- Added the retained two-file literal core of upstream `typescript-go` `declarationEmitQualifiedName.ts`. Declaration emission can use a dependency source as a lookup-only prelude, recursively expand a prior `as const` object through `{ ...A } as const`, retain bounded qualified values such as `E.A`, and preserve complete named-import statements. A Program-backed test verifies two retained sources and resolved-module lookup before emitting the primary declaration. Focused counts are emitter 77/77 and Program compile 69/69; shared compiler and JS emitter gates remain 41/41 and 25/25. Full parity is not claimed: the upstream three-file enum/import flow still needs a general retained source graph, import binding origins, and `E.A` rewriting to `import("./e.js").E.A`.
 - Matched upstream `typescript-go` `declarationEmitStringNamedPropertyConsistency.ts`. A bounded ordinary generic identity implementation can now infer a later exported object-literal call using widened property types, omit the consumed private helper, and normalize identifier-like string property names. Focused counts are emitter 75/75 and Program compile 68/68.
 - Matched upstream `typescript-go` `declarationEmitSetAccessorNoParameter.ts`. Empty class setters now recover to an `any` value parameter in declaration output while normal parameterized setters retain their source signature. Focused counts are emitter 74/74 and Program compile 67/67.
 - Matched the full compact declaration baseline for upstream `typescript-go` `declarationEmitObjectLiteralMethodGenericNoSuffix.ts`. Object-literal member scanning now tracks angle-bracket depth so commas inside `baz<T, U>` remain within the same method, preserving constrained/multiple generic signatures and explicit tuple return annotations. Focused counts are emitter 73/73 and Program compile 66/66.

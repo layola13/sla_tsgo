@@ -454,6 +454,28 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !text;
 }
 
+@test "compile retained two file const object spread emits dts skeleton"() {
+    let main_file = "/repo/b.ts";
+    let dep_file = "/repo/a.ts";
+    let main_src = "import { A } from './a'; export const B = { ...A } as const;";
+    let dep_src = "export const A = { item: { label: \"ready\", count: 2 } } as const;";
+    let want = "import { A } from './a'; export declare const B: { readonly item: { readonly label: \"ready\"; readonly count: 2; }; };";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("compile"), STR_LEN("compile"), 2, default_compiler_options());
+    let program = program_new_two_files(opts, STR_PTR(main_file), STR_LEN(main_file), STR_PTR(main_src), STR_LEN(main_src), STR_PTR(dep_file), STR_LEN(dep_file), STR_PTR(dep_src), STR_LEN(dep_src));
+    if program_source_file_count(program) != 2 { panic(340); };
+    let resolved = program_get_resolved_module(program, STR_PTR(main_file), STR_LEN(main_file), STR_PTR("./a"), STR_LEN("./a"), RESOLVE_MODE_NODE);
+    if resolved.found != true { panic(341); };
+    compile_text_check(resolved.entry.resolved_path, resolved.entry.resolved_path_len, STR_PTR(dep_file), STR_LEN(dep_file), 342);
+    let main = program_get_source_file(program, STR_PTR(main_file), STR_LEN(main_file));
+    let dep = program_get_source_file(program, STR_PTR(dep_file), STR_LEN(dep_file));
+    if main.found != true { panic(343); };
+    if dep.found != true { panic(344); };
+    let r = emit_dts_text_with_prelude(dep.file.text, dep.file.text_len, main.file.text, main.file.text_len);
+    compile_text_check(r.ptr, r.len, STR_PTR(want), STR_LEN(want), 345);
+    let text = r.ptr;
+    !text;
+}
+
 @test "compile as const satisfies contextual tuple emits dts skeleton"() {
     let file = "declarationEmitAsConstSatisfiesNonReadonlyResult.ts";
     let src = "export const obj = { array: [{ n: 1 }, { n: 2 }] } as const satisfies { array?: Readonly<{ n: unknown }>[] };";
