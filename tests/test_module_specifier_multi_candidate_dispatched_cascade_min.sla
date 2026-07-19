@@ -1,0 +1,120 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 38: single-cascade ctor `module_specifier_multi_candidate_host_bytes_from_program_with_redirects`
+// mirrors upstream `GetEachFileNameOfModule`'s two host lookups at the
+// `importedPath` read edge:
+//   outputAndReference := host.GetProjectReferenceFromSource(importedPath)
+//   if outputAndReference != nil && outputAndReference.OutputDts != "" { referenceRedirect = outputAndReference.OutputDts }
+//   redirects := host.GetRedirectTargets(importedPath)
+// The ctor takes the Program-backed `ModuleSpecifierHost` (carrying BOTH the
+// Pass-34 source-to-project-reference map AND the Pass-36 redirect-targets map
+// via the new `_with_both_maps` ctor) plus an already-normalized
+// `imported_path` byte slice, dispatches both real lookups through the existing
+// Pass-34 and Pass-36 dispatchers, and threads results through the Pass-35
+// `_with_reference_redirect` + Pass-37 `_with_redirect_targets` ctors in one
+// cascade. Stays structurally separated from `module_specifier_local_options_summary`
+// (pre-existing SAB PhiStateConflict on `tests/test_modulespecifiers_contract.sla`,
+// left alone as its own task).
+
+@test "both-maps host ctor surfaces both map flags from count"() {
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/a.lt.ts"), STR_LEN("/foo/a.lt.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),pr_map,rt_map);
+    if msh.has_source_to_project_reference_map != true { panic(9500); };
+    if msh.has_redirect_targets_map != true { panic(9501); };
+}
+
+@test "both-maps host ctor with empty maps surfaces both flags false"() {
+    let pr_empty = source_output_and_project_reference_map_empty();
+    let rt_empty = module_specifier_redirect_targets_map_empty();
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,false, STR_PTR(""), 0,false, STR_PTR(""), 0,pr_empty,rt_empty);
+    if msh.has_source_to_project_reference_map != false { panic(9510); };
+    if msh.has_redirect_targets_map != false { panic(9511); };
+}
+
+@test "cascade ctor dispatches both and threads reference_redirect + redirect_targets"() {
+    // Project-reference map: /foo/a.ts -> OutputDts /out/a.d.ts.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    // Redirect-targets map: /foo/a.ts -> ["/foo/a.lt.ts"].
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/a.lt.ts"), STR_LEN("/foo/a.lt.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),pr_map,rt_map);
+    // imported_path byte-deq match both maps' key.
+    let host = module_specifier_multi_candidate_host_bytes_from_program_with_redirects(true,msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    // reference_redirect threaded.
+    if host.has_reference_redirect != true { panic(9520); };
+    if host.reference_redirect_len != STR_LEN("/out/a.d.ts") { panic(9521); };
+    if module_specifier_text_compare(host.reference_redirect, host.reference_redirect_len, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts")) != 0 { panic(9522); };
+    // redirect_targets threaded.
+    if host.has_redirect_targets != true { panic(9523); };
+    if host.redirect_target_count != 1 { panic(9524); };
+    if host.redirect_target0_len != STR_LEN("/foo/a.lt.ts") { panic(9525); };
+    if module_specifier_text_compare(host.redirect_target0, host.redirect_target0_len, STR_PTR("/foo/a.lt.ts"), STR_LEN("/foo/a.lt.ts")) != 0 { panic(9526); };
+    // host candidate + source_directory preserved.
+    if host.has_first != true { panic(9527); };
+    if host.has_source_directory != true { panic(9528); };
+}
+
+@test "cascade ctor with imported_path mismatch threads neither redirect"() {
+    // imported_path /foo/b.ts does NOT match either map's key /foo/a.ts.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/a.lt.ts"), STR_LEN("/foo/a.lt.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),pr_map,rt_map);
+    let host = module_specifier_multi_candidate_host_bytes_from_program_with_redirects(true,msh, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    // Neither redirect threaded — short-circuit absent.
+    if host.has_reference_redirect != false { panic(9530); };
+    if host.has_redirect_targets != false { panic(9531); };
+    // host candidate preserved.
+    if host.has_first != true { panic(9532); };
+}
+
+@test "cascade ctor with no-map host preserves existing behavior byte-identical"() {
+    // Host carries neither map (default): both dispatchers short-circuit absent.
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"), source_output_and_project_reference_map_empty(), module_specifier_redirect_targets_map_empty());
+    let host = module_specifier_multi_candidate_host_bytes_from_program_with_redirects(true,msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    // Regression-shape preservation: no redirects, both host candidates + source_directory.
+    if host.has_reference_redirect != false { panic(9540); };
+    if host.has_redirect_targets != false { panic(9541); };
+    if host.valid_count != 2 { panic(9542); };
+    if host.has_first != true { panic(9543); };
+    if host.has_second != true { panic(9544); };
+    if host.has_source_directory != true { panic(9545); };
+    // Worker through the cascade yields 2 candidates, no redirects.
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    if list.valid_count != 2 { panic(9546); };
+    if list.has_any_redirect != false { panic(9547); };
+}
+
+@test "cascade ctor end-to-end worker with both redirects staged via cascade (no source dir fast path)"() {
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,pr_map,rt_map);
+    // No source directory; cascade threads referenceRedirect + redirect_target.
+    let host = module_specifier_multi_candidate_host_bytes_from_program_with_redirects(true,msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,false, STR_PTR(""), 0);
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective_n = 1 refRedirect + 1 host + 1 redirect_target = 3.
+    if list.valid_count != 3 { panic(9550); };
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if p0.is_redirect != true { panic(9551); };
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts")) != 0 { panic(9552); };
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(9553); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(9554); };
+    let p2 = module_specifier_path_candidate_byte_at(&list, 2);
+    if p2.is_redirect != false { panic(9555); };
+    if module_specifier_text_compare(p2.file_name, p2.file_name_len, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts")) != 0 { panic(9556); };
+    if list.has_any_redirect != true { panic(9557); };
+}

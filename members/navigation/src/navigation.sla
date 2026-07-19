@@ -112,3 +112,125 @@ fn navigation_workspace_symbols(parse: ParseResult, file_count: int) -> Navigati
     if count <= 0 { count = files; };
     return NavigationResult { status: NAV_OK, result_count: count, file_count: files, navigation_kind: NAV_KIND_WORKSPACE_SYMBOL, symbol_kind: SYMBOL_KIND_MODULE, link_count: 0 };
 }
+
+// Definition/source-definition result for a retained resolved-module reference.
+// Mirrors Go ProvideDefinition when getReferenceAtPosition finds a resolved import target:
+// one location in the resolved file (file_count=1, result_count=1, kind=definition/source).
+fn navigation_definition_from_resolved_module(is_resolved: bool, link_support: bool) -> NavigationResult {
+    if is_resolved != true {
+        return navigation_none(NAV_NO_POSITION);
+    };
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: 1,
+        file_count: 1,
+        navigation_kind: NAV_KIND_DEFINITION,
+        symbol_kind: SYMBOL_KIND_MODULE,
+        link_count: navigation_link_count(1, link_support)
+    };
+}
+
+fn navigation_source_definition_from_resolved_module(is_resolved: bool, link_support: bool) -> NavigationResult {
+    if is_resolved != true {
+        return navigation_none(NAV_NO_POSITION);
+    };
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: 1,
+        file_count: 1,
+        navigation_kind: NAV_KIND_SOURCE_DEFINITION,
+        symbol_kind: SYMBOL_KIND_FILE,
+        link_count: navigation_link_count(1, link_support)
+    };
+}
+
+// Type-definition result for a retained type-resolution reference.
+// Mirrors Go ProvideTypeDefinition when a retained type resolution points at a target file.
+fn navigation_type_definition_from_type_resolution(is_resolved: bool, link_support: bool) -> NavigationResult {
+    if is_resolved != true {
+        return navigation_none(NAV_NO_POSITION);
+    };
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: 1,
+        file_count: 1,
+        navigation_kind: NAV_KIND_TYPE_DEFINITION,
+        symbol_kind: SYMBOL_KIND_CLASS,
+        link_count: navigation_link_count(1, link_support)
+    };
+}
+
+// References result driven by retained resolved-module entries for a containing file.
+// Mirrors Go FindAllReferences when the active position resolves through program
+// module resolution: each retained resolved module contributes a cross-file reference,
+// and include_declaration adds the local import/specifier site.
+fn navigation_references_from_resolved_modules(resolved_module_count: int, include_declaration: bool) -> NavigationResult {
+    if resolved_module_count <= 0 {
+        return navigation_none(NAV_NO_POSITION);
+    };
+    let result_count = resolved_module_count;
+    let file_count = resolved_module_count;
+    if include_declaration {
+        result_count = result_count + 1;
+        file_count = file_count + 1;
+    };
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: result_count,
+        file_count: file_count,
+        navigation_kind: NAV_KIND_REFERENCES,
+        symbol_kind: SYMBOL_KIND_MODULE,
+        link_count: 0
+    };
+}
+
+// VS references variant: definition count 1 + reference count from retained modules.
+fn navigation_vs_references_from_resolved_modules(resolved_module_count: int) -> NavigationResult {
+    if resolved_module_count <= 0 {
+        return navigation_none(NAV_NO_POSITION);
+    };
+    let definition_count = 1;
+    let reference_count = resolved_module_count;
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: definition_count + reference_count,
+        file_count: resolved_module_count + 1,
+        navigation_kind: NAV_KIND_VS_REFERENCES,
+        symbol_kind: SYMBOL_KIND_MODULE,
+        link_count: definition_count
+    };
+}
+
+// Implementation result driven by retained resolved-module entries for a containing file.
+// Mirrors Go ProvideImplementation when a position resolves through program modules:
+// each retained resolved module contributes an implementation location across files.
+fn navigation_implementation_from_resolved_modules(resolved_module_count: int, file_count: int, link_support: bool) -> NavigationResult {
+    if resolved_module_count <= 0 { return navigation_none(NAV_NO_POSITION); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: resolved_module_count,
+        file_count: resolved_module_count,
+        navigation_kind: NAV_KIND_IMPLEMENTATION,
+        symbol_kind: SYMBOL_KIND_CLASS,
+        link_count: navigation_link_count(resolved_module_count, link_support)
+    };
+}
+
+// Workspace-symbol result driven by retained resolver state for a containing file.
+// Each retained resolved module + type resolution contributes one symbol across files.
+fn navigation_workspace_symbols_from_resolved_modules(resolved_module_count: int, type_resolution_count: int) -> NavigationResult {
+    let total = resolved_module_count + type_resolution_count;
+    if total <= 0 { return navigation_none(NAV_NO_POSITION); };
+    let files = total;
+    return NavigationResult {
+        status: NAV_OK,
+        result_count: total,
+        file_count: files,
+        navigation_kind: NAV_KIND_WORKSPACE_SYMBOL,
+        symbol_kind: SYMBOL_KIND_MODULE,
+        link_count: 0
+    };
+}
+

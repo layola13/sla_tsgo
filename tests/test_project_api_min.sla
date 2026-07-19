@@ -1,0 +1,12 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "api open min"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_api_open_project(session, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), project_file_change_summary_empty());
+    if opened.found != true { panic(1); };
+}

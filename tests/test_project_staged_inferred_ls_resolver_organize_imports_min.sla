@@ -1,0 +1,110 @@
+@import "../members/project/src/snapshot.sla"
+@import "../members/ls/src/ls.sla"
+@import "sa_std/string.sa"
+
+@test "staged inferred LS organize imports prefers retained resolved modules"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("import { a } from './a'; function orphan() { return 1; }"), STR_LEN("import { a } from './a'; function orphan() { return 1; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6600); };
+
+    let with_one = language_service_with_resolved_module(
+        ls.service,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./a"), STR_LEN("./a"),
+        0,
+        STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"),
+        3,
+        false
+    );
+    let with_two = language_service_with_resolved_module(
+        with_one,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./b"), STR_LEN("./b"),
+        1,
+        STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"),
+        3,
+        false
+    );
+    let after = language_service_organize_imports(with_two);
+    if after.status != LS_OK { panic(6601); };
+    if after.code_action_kind != CODE_ACTION_SOURCE { panic(6602); };
+    if after.code_action_count != 2 { panic(6603); };
+}
+
+@test "staged inferred LS sort imports and remove unused prefer retained modules"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("import { a } from './a'; function orphan() { return 2; }"), STR_LEN("import { a } from './a'; function orphan() { return 2; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6610); };
+
+    let with_mod = language_service_with_resolved_module(
+        ls.service,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./a"), STR_LEN("./a"),
+        0,
+        STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"),
+        3,
+        false
+    );
+    let sort = language_service_sort_imports(with_mod);
+    if sort.status != LS_OK { panic(6611); };
+    if sort.code_action_kind != CODE_ACTION_SOURCE { panic(6612); };
+    if sort.code_action_count != 1 { panic(6613); };
+
+    let remove = language_service_remove_unused_imports(with_mod);
+    if remove.status != LS_OK { panic(6614); };
+    if remove.code_action_kind != CODE_ACTION_SOURCE { panic(6615); };
+    if remove.code_action_count != 1 { panic(6616); };
+}
+
+@test "staged inferred LS organize imports falls back without retained modules"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("import { a } from './a'; function orphan() { return 3; }"), STR_LEN("import { a } from './a'; function orphan() { return 3; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6620); };
+    let after = language_service_organize_imports(ls.service);
+    if after.status != LS_OK { panic(6621); };
+    if after.code_action_kind != CODE_ACTION_SOURCE { panic(6622); };
+    if after.code_action_count < 1 { panic(6623); };
+    let sort = language_service_sort_imports(ls.service);
+    if sort.status != LS_OK { panic(6624); };
+    let remove = language_service_remove_unused_imports(ls.service);
+    if remove.status != LS_OK { panic(6625); };
+}

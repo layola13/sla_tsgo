@@ -1,0 +1,66 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 34: byte-slice-reduced projection of the Program-owned
+// `ParsedCommandLine.source_to_project_reference` map embedded into the
+// `ModuleSpecifierHost` so `module_specifier_host_get_project_reference_from_source`
+// consults retained state instead of an explicit absent stub. Mirrors upstream
+// `host.GetProjectReferenceFromSource(importedPath)` -> the
+// `SourceToProjectReference()` map (`tspath.Path` -> `*SourceOutputAndProjectReference`).
+// Package boundary preserved: `members/modulespecifiers` imports
+// `members/tsoptions/src/parsedcommandline.sla` for the
+// `SourceOutputAndProjectReferenceMap` value type only — the map copy-by-value
+// is the host-side read; never the write side.
+
+@test "host without project reference map returns absent project reference"() {
+    let host = module_specifier_host_default();
+    let h = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.has_project_reference != false { panic(9300); };
+    if h.has_output_dts != false { panic(9301); };
+    if h.has_source != false { panic(9302); };
+}
+
+@test "host ctor with empty source to project reference map surfaces has_map false"() {
+    let empty_map = source_output_and_project_reference_map_empty();
+    let host = module_specifier_host_from_program_with_project_reference_map(true, STR_LEN("/proj"), STR_LEN("/src"),false, STR_PTR(""), 0,false, STR_PTR(""), 0,empty_map);
+    if host.has_source_to_project_reference_map != false { panic(9310); };
+    let h = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.has_project_reference != false { panic(9311); };
+}
+
+@test "host ctor embeds source to project reference map and dispatcher returns the ref"() {
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 13);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r);
+    let host = module_specifier_host_from_program_with_project_reference_map(true, STR_LEN("/proj"), STR_LEN("/src"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),source_map);
+    if host.has_source_to_project_reference_map != true { panic(9320); };
+    let h = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.has_project_reference != true { panic(9321); };
+    if h.has_source != true { panic(9322); };
+    if h.source_len != STR_LEN("/foo/a.ts") { panic(9323); };
+    if h.has_output_dts != true { panic(9324); };
+    if h.output_dts_len != STR_LEN("/out/a.d.ts") { panic(9325); };
+    if h.has_resolved != true { panic(9326); };
+    if h.resolved_id != 13 { panic(9327); };
+}
+
+@test "host project reference dispatcher is byte-eq exact absent on unknown path"() {
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r);
+    let host = module_specifier_host_from_program_with_project_reference_map(true, STR_LEN("/proj"), STR_LEN("/src"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),source_map);
+    let absent_unknown = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    if absent_unknown.has_project_reference != false { panic(9330); };
+    let absent_prefix = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo"), STR_LEN("/foo"));
+    if absent_prefix.has_project_reference != false { panic(9331); };
+    let absent_distinct_same_len = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if absent_distinct_same_len.has_project_reference != true { panic(9332); };
+}
+
+@test "host from program without map and host from program with source bytes keep map absent"() {
+    let host_basic = module_specifier_host_from_program(true, STR_LEN("/proj"), STR_LEN("/src"));
+    if host_basic.has_source_to_project_reference_map != false { panic(9340); };
+    let host_src = module_specifier_host_from_program_with_source_bytes(true, STR_LEN("/proj"), STR_LEN("/src"),true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    if host_src.has_source_to_project_reference_map != false { panic(9341); };
+    let absent = module_specifier_host_get_project_reference_from_source(&host_src, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if absent.has_project_reference != false { panic(9342); };
+}

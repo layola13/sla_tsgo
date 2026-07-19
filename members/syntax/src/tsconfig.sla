@@ -35,6 +35,7 @@ struct TsconfigResult {
     options: TsCompilerOptions,
 }
 
+
 // Extracted tsconfig compilerOptions. Enum fields use real core ordinals;
 // TS_OPT_UNSET (-1) means the key was absent or had an unknown value.
 // Boolean fields default to false when absent.
@@ -390,10 +391,255 @@ fn ts_buf_clone(src: ptr, n: int) -> TsconfigPathSlice {
     return TsconfigPathSlice { ptr: out, len: n };
 }
 
+fn ts_files_entry_at(root: ptr, index: int) -> TsconfigPathSlice {
+    let node = SLA_JSON_OBJECT_GET(root, STR_PTR("files"), STR_LEN("files"));
+    if JSON_KIND(node) != JSON_KIND_ARRAY {
+        return TsconfigPathSlice { ptr: "", len: 0 };
+    };
+    let entry = SLA_JSON_ARRAY_GET(node, index);
+    if JSON_KIND(entry) != JSON_KIND_STRING {
+        return TsconfigPathSlice { ptr: "", len: 0 };
+    };
+    return TsconfigPathSlice { ptr: SLA_JSON_STRING_PTR(entry), len: SLA_JSON_STRING_LEN(entry) };
+}
+
+struct TsconfigFilesResult {
+    parse_ok: bool,
+    files_count: int,
+    has_primary_file: bool,
+    primary_file: ptr,
+    primary_file_len: int,
+    has_secondary_file: bool,
+    secondary_file: ptr,
+    secondary_file_len: int,
+}
+
+fn tsconfig_files_empty() -> TsconfigFilesResult {
+    return TsconfigFilesResult {
+        parse_ok: false,
+        files_count: 0,
+        has_primary_file: false,
+        primary_file: "",
+        primary_file_len: 0,
+        has_secondary_file: false,
+        secondary_file: "",
+        secondary_file_len: 0,
+    };
+}
+
+fn parse_tsconfig_files_from_text(data: ptr, data_len: int) -> TsconfigFilesResult {
+    if data_len == 0 {
+        return tsconfig_files_empty();
+    };
+    let root = JSON_PARSE(data, data_len);
+    if JSON_KIND(root) != JSON_KIND_OBJECT {
+        return tsconfig_files_empty();
+    };
+    let files_count = ts_array_count(root, STR_PTR("files"), STR_LEN("files"));
+    if files_count <= 0 {
+        return TsconfigFilesResult {
+            parse_ok: true,
+            files_count: 0,
+            has_primary_file: false,
+            primary_file: "",
+            primary_file_len: 0,
+            has_secondary_file: false,
+            secondary_file: "",
+            secondary_file_len: 0,
+        };
+    };
+    let first = ts_files_entry_at(root, 0);
+    if first.len <= 0 {
+        return TsconfigFilesResult {
+            parse_ok: true,
+            files_count: files_count,
+            has_primary_file: false,
+            primary_file: "",
+            primary_file_len: 0,
+            has_secondary_file: false,
+            secondary_file: "",
+            secondary_file_len: 0,
+        };
+    };
+    if files_count > 1 {
+        let second = ts_files_entry_at(root, 1);
+        if second.len > 0 {
+            return TsconfigFilesResult {
+                parse_ok: true,
+                files_count: files_count,
+                has_primary_file: true,
+                primary_file: first.ptr,
+                primary_file_len: first.len,
+                has_secondary_file: true,
+                secondary_file: second.ptr,
+                secondary_file_len: second.len,
+            };
+        };
+    };
+    return TsconfigFilesResult {
+        parse_ok: true,
+        files_count: files_count,
+        has_primary_file: true,
+        primary_file: first.ptr,
+        primary_file_len: first.len,
+        has_secondary_file: false,
+        secondary_file: "",
+        secondary_file_len: 0,
+    };
+}
+
 // Parse a tsconfig.json from an in-memory text buffer.
 // Returns a fully-populated TsconfigResult (found is always true here since
 // the caller supplied the text; parse_ok reflects whether the JSON was a valid
 // object).
+
+fn ts_include_entry_at(root: ptr, index: int) -> TsconfigPathSlice {
+    let node = SLA_JSON_OBJECT_GET(root, STR_PTR("include"), STR_LEN("include"));
+    if JSON_KIND(node) != JSON_KIND_ARRAY {
+        return TsconfigPathSlice { ptr: "", len: 0 };
+    };
+    let entry = SLA_JSON_ARRAY_GET(node, index);
+    if JSON_KIND(entry) != JSON_KIND_STRING {
+        return TsconfigPathSlice { ptr: "", len: 0 };
+    };
+    return TsconfigPathSlice { ptr: SLA_JSON_STRING_PTR(entry), len: SLA_JSON_STRING_LEN(entry) };
+}
+
+fn parse_tsconfig_include_from_text(data: ptr, data_len: int) -> TsconfigFilesResult {
+    if data_len == 0 {
+        return tsconfig_files_empty();
+    };
+    let root = JSON_PARSE(data, data_len);
+    if JSON_KIND(root) != JSON_KIND_OBJECT {
+        return tsconfig_files_empty();
+    };
+    let include_count = ts_array_count(root, STR_PTR("include"), STR_LEN("include"));
+    if include_count <= 0 {
+        return TsconfigFilesResult {
+            parse_ok: true,
+            files_count: 0,
+            has_primary_file: false,
+            primary_file: "",
+            primary_file_len: 0,
+            has_secondary_file: false,
+            secondary_file: "",
+            secondary_file_len: 0,
+        };
+    };
+    let first = ts_include_entry_at(root, 0);
+    if first.len <= 0 {
+        return TsconfigFilesResult {
+            parse_ok: true,
+            files_count: include_count,
+            has_primary_file: false,
+            primary_file: "",
+            primary_file_len: 0,
+            has_secondary_file: false,
+            secondary_file: "",
+            secondary_file_len: 0,
+        };
+    };
+    if include_count > 1 {
+        let second = ts_include_entry_at(root, 1);
+        if second.len > 0 {
+            return TsconfigFilesResult {
+                parse_ok: true,
+                files_count: include_count,
+                has_primary_file: true,
+                primary_file: first.ptr,
+                primary_file_len: first.len,
+                has_secondary_file: true,
+                secondary_file: second.ptr,
+                secondary_file_len: second.len,
+            };
+        };
+    };
+    return TsconfigFilesResult {
+        parse_ok: true,
+        files_count: include_count,
+        has_primary_file: true,
+        primary_file: first.ptr,
+        primary_file_len: first.len,
+        has_secondary_file: false,
+        secondary_file: "",
+        secondary_file_len: 0,
+    };
+}
+
+
+fn ts_exclude_entry_at(root: ptr, index: int) -> TsconfigPathSlice {
+    let node = SLA_JSON_OBJECT_GET(root, STR_PTR("exclude"), STR_LEN("exclude"));
+    if JSON_KIND(node) != JSON_KIND_ARRAY {
+        return TsconfigPathSlice { ptr: "", len: 0 };
+    };
+    let entry = SLA_JSON_ARRAY_GET(node, index);
+    if JSON_KIND(entry) != JSON_KIND_STRING {
+        return TsconfigPathSlice { ptr: "", len: 0 };
+    };
+    return TsconfigPathSlice { ptr: SLA_JSON_STRING_PTR(entry), len: SLA_JSON_STRING_LEN(entry) };
+}
+
+fn parse_tsconfig_exclude_from_text(data: ptr, data_len: int) -> TsconfigFilesResult {
+    if data_len == 0 {
+        return tsconfig_files_empty();
+    };
+    let root = JSON_PARSE(data, data_len);
+    if JSON_KIND(root) != JSON_KIND_OBJECT {
+        return tsconfig_files_empty();
+    };
+    let exclude_count = ts_array_count(root, STR_PTR("exclude"), STR_LEN("exclude"));
+    if exclude_count <= 0 {
+        return TsconfigFilesResult {
+            parse_ok: true,
+            files_count: 0,
+            has_primary_file: false,
+            primary_file: "",
+            primary_file_len: 0,
+            has_secondary_file: false,
+            secondary_file: "",
+            secondary_file_len: 0,
+        };
+    };
+    let first = ts_exclude_entry_at(root, 0);
+    if first.len <= 0 {
+        return TsconfigFilesResult {
+            parse_ok: true,
+            files_count: exclude_count,
+            has_primary_file: false,
+            primary_file: "",
+            primary_file_len: 0,
+            has_secondary_file: false,
+            secondary_file: "",
+            secondary_file_len: 0,
+        };
+    };
+    if exclude_count > 1 {
+        let second = ts_exclude_entry_at(root, 1);
+        if second.len > 0 {
+            return TsconfigFilesResult {
+                parse_ok: true,
+                files_count: exclude_count,
+                has_primary_file: true,
+                primary_file: first.ptr,
+                primary_file_len: first.len,
+                has_secondary_file: true,
+                secondary_file: second.ptr,
+                secondary_file_len: second.len,
+            };
+        };
+    };
+    return TsconfigFilesResult {
+        parse_ok: true,
+        files_count: exclude_count,
+        has_primary_file: true,
+        primary_file: first.ptr,
+        primary_file_len: first.len,
+        has_secondary_file: false,
+        secondary_file: "",
+        secondary_file_len: 0,
+    };
+}
+
 fn parse_tsconfig_from_text(data: ptr, data_len: int) -> TsconfigResult {
     if data_len == 0 {
         return tsconfig_parse_error();

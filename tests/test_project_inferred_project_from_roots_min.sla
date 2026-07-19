@@ -1,0 +1,45 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "offline inferred project from dual open root texts"() {
+    let project = project_inferred_project_from_open_root_texts(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"),
+        STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"),
+        7
+    );
+    if project.kind != PROJECT_KIND_INFERRED { panic(2450); };
+    if project.has_program != true { panic(2451); };
+    if project.program_last_update != 7 { panic(2452); };
+    if project.program.has_primary_source_file != true { panic(2453); };
+    if project.program.has_secondary_source_file != true { panic(2454); };
+    if project.program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(2455); };
+    if project.program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(2456); };
+}
+
+@test "offline inferred project from single open root text"() {
+    let project = project_inferred_project_from_open_root_texts(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0,
+        3
+    );
+    if project.kind != PROJECT_KIND_INFERRED { panic(2460); };
+    if project.has_program != true { panic(2461); };
+    if project.program_last_update != 3 { panic(2462); };
+    if project.program.has_primary_source_file != true { panic(2463); };
+    if project.program.has_secondary_source_file != false { panic(2464); };
+    if project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(2465); };
+}
+
+@test "offline inferred project accepts overlay text replace"() {
+    let project = project_inferred_project_from_open_root_texts(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"),
+        "", 0, "", 0,
+        1
+    );
+    let updated = project_apply_overlay_text_to_program(project, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 9;"), STR_LEN("let o1 = 9;"), 2);
+    if updated.program_last_update != 2 { panic(2470); };
+    if updated.program.primary_source_file.text_len != STR_LEN("let o1 = 9;") { panic(2471); };
+}

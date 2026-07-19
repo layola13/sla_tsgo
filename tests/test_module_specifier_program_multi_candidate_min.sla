@@ -1,0 +1,76 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+@import "../members/compiler/src/compiler.sla"
+
+// Pass 29: end-to-end bridge from a real two-source-file Program to the
+// multi-candidate host (modulespecifiers builder), exercising the new
+// `module_specifier_multi_candidate_host_bytes_from_program_source_files`
+// ctor + `module_specifier_get_all_module_paths_worker_bytes_program_2` worker
+// + `module_specifier_compute_module_specifiers_bytes_program_2` compute.
+// The bridge reads the Program-owned primary + secondary source-file name
+// bytes via `program_get_source_file_at(program, index)` (members/compiler
+// accessor) and lifts them onto the modulespecifiers builder host — the
+// modulespecifier package does NOT import compiler, so the bridge is hosted
+// by this test using both import surfaces.
+
+@test "two-file program exposes primary + secondary source file name bytes"() {
+    let opts = program_options_default();
+    let program = program_new_two_files(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"), STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), STR_PTR("b = 2;"), STR_LEN("b = 2;"));
+    let primary_lookup = program_get_source_file_at(program, 0);
+    let secondary_lookup = program_get_source_file_at(program, 1);
+    if primary_lookup.found != true { panic(8700); };
+    if secondary_lookup.found != true { panic(8701); };
+    if primary_lookup.file.file_name_len != STR_LEN("/foo/a.ts") { panic(8702); };
+    if secondary_lookup.file.file_name_len != STR_LEN("/foo/b.ts") { panic(8703); };
+}
+
+@test "multi candidate host built from Program two-file source bytes"() {
+    let opts = program_options_default();
+    let program = program_new_two_files(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"), STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), STR_PTR("b = 2;"), STR_LEN("b = 2;"));
+    let primary_lookup = program_get_source_file_at(program, 0);
+    let secondary_lookup = program_get_source_file_at(program, 1);
+    let host = module_specifier_multi_candidate_host_bytes_from_program_source_files(true,true, primary_lookup.file.file_name, primary_lookup.file.file_name_len,true, secondary_lookup.file.file_name, secondary_lookup.file.file_name_len,true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    if host.valid_count != 2 { panic(8710); };
+    if host.has_first != true { panic(8711); };
+    if host.has_second != true { panic(8712); };
+    if host.has_source_directory != true { panic(8713); };
+}
+
+@test "worker program_2 collects two candidates in fill order"() {
+    let opts = program_options_default();
+    let program = program_new_two_files(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"), STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), STR_PTR("b = 2;"), STR_LEN("b = 2;"));
+    let primary_lookup = program_get_source_file_at(program, 0);
+    let secondary_lookup = program_get_source_file_at(program, 1);
+    let host = module_specifier_multi_candidate_host_bytes_from_program_source_files(true,true, primary_lookup.file.file_name, primary_lookup.file.file_name_len,true, secondary_lookup.file.file_name, secondary_lookup.file.file_name_len,true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_program_2(host,options);
+    if list.valid_count != 2 { panic(8720); };
+    if list.first.file_name_len != STR_LEN("/foo/a.ts") { panic(8721); };
+    if list.second.file_name_len != STR_LEN("/foo/b.ts") { panic(8722); };
+}
+
+@test "compute program_2 yields Relative for two non-node candidates"() {
+    let opts = program_options_default();
+    let program = program_new_two_files(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"), STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), STR_PTR("b = 2;"), STR_LEN("b = 2;"));
+    let primary_lookup = program_get_source_file_at(program, 0);
+    let secondary_lookup = program_get_source_file_at(program, 1);
+    let host = module_specifier_multi_candidate_host_bytes_from_program_source_files(true,true, primary_lookup.file.file_name, primary_lookup.file.file_name_len,true, secondary_lookup.file.file_name, secondary_lookup.file.file_name_len,true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes_program_2(host,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8730); };
+    if result.candidate_count != 2 { panic(8731); };
+    if result.first_candidate_len != STR_LEN("/foo/a.ts") { panic(8732); };
+    if result.second_candidate_len != STR_LEN("/foo/b.ts") { panic(8733); };
+}
+
+@test "host ctor absent secondary does not fabricate candidate"() {
+    let opts = program_options_default();
+    let program = program_new_single_file(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let primary_lookup = program_get_source_file_at(program, 0);
+    let has_secondary = program_get_source_file_at(program, 1).found;
+    // Driver: pass has_secondary==false when Program has no secondary slot.
+    let host = module_specifier_multi_candidate_host_bytes_from_program_source_files(true,true, primary_lookup.file.file_name, primary_lookup.file.file_name_len,has_secondary, STR_PTR(""), 0,false, STR_PTR(""), 0);
+    if host.valid_count != 1 { panic(8740); };
+    if host.has_first != true { panic(8741); };
+    if host.has_second != false { panic(8742); };
+}

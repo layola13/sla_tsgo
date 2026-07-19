@@ -1,0 +1,138 @@
+@import "../members/project/src/snapshot.sla"
+@import "../members/ls/src/ls.sla"
+@import "../members/ls/src/callhierarchy.sla"
+@import "sa_std/string.sa"
+
+// Pass 22: LS call hierarchy (prepare/incoming/outgoing) consumes Program-owned
+// resolved-module entries for the active file (Go call hierarchy attributing
+// caller/callee edges from program resolution). Each retained resolved module
+// contributes one incoming/outgoing edge and one from-range. Falls back to the
+// parse-summary call hierarchy only when no retained resolved modules are installed.
+
+@test "staged inferred LS call hierarchy prefers retained resolved modules"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("import { a } from './a'; function orphan() { return 1; }"), STR_LEN("import { a } from './a'; function orphan() { return 1; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6700); };
+
+    let with_one = language_service_with_resolved_module(
+        ls.service,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./a"), STR_LEN("./a"),
+        0,
+        STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"),
+        3,
+        false
+    );
+    let with_two = language_service_with_resolved_module(
+        with_one,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./b"), STR_LEN("./b"),
+        1,
+        STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"),
+        3,
+        false
+    );
+
+    // Prepare only surfaces one item regardless of edge count (mirrors Go prepare).
+    let prepare = language_service_prepare_call_hierarchy(with_two, 1);
+    if prepare.status != LS_OK { panic(6701); };
+    if prepare.call_hierarchy_item_count != 1 { panic(6702); };
+
+    // Incoming: 2 retained modules * (file_count default 1) -> 2 edges, 2 ranges.
+    let incoming = language_service_get_call_hierarchy_incoming(with_two, 1, 1);
+    if incoming.status != LS_OK { panic(6703); };
+    if incoming.call_hierarchy_incoming_count != 2 { panic(6704); };
+    if incoming.call_hierarchy_range_count != 2 { panic(6705); };
+    if incoming.call_hierarchy_outgoing_count != 0 { panic(6706); };
+
+    // Outgoing: 2 retained modules -> 2 edges, 2 ranges.
+    let outgoing = language_service_get_call_hierarchy_outgoing(with_two, 1);
+    if outgoing.status != LS_OK { panic(6707); };
+    if outgoing.call_hierarchy_outgoing_count != 2 { panic(6708); };
+    if outgoing.call_hierarchy_range_count != 2 { panic(6709); };
+    if outgoing.call_hierarchy_incoming_count != 0 { panic(6710); };
+
+    // Incoming scales with file_count: 2 retained * 3 files -> 6 edges, 6 ranges.
+    let incoming_files = language_service_get_call_hierarchy_incoming(with_two, 1, 3);
+    if incoming_files.status != LS_OK { panic(6711); };
+    if incoming_files.call_hierarchy_incoming_count != 6 { panic(6712); };
+    if incoming_files.call_hierarchy_range_count != 6 { panic(6713); };
+}
+
+@test "staged inferred LS call hierarchy single retained module edges"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function orphan() { return 2; }"), STR_LEN("function orphan() { return 2; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6720); };
+
+    let with_mod = language_service_with_resolved_module(
+        ls.service,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./a"), STR_LEN("./a"),
+        0,
+        STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"),
+        3,
+        false
+    );
+    let incoming = language_service_get_call_hierarchy_incoming(with_mod, 1, 1);
+    if incoming.status != LS_OK { panic(6721); };
+    if incoming.call_hierarchy_incoming_count != 1 { panic(6722); };
+    if incoming.call_hierarchy_range_count != 1 { panic(6723); };
+
+    let outgoing = language_service_get_call_hierarchy_outgoing(with_mod, 1);
+    if outgoing.status != LS_OK { panic(6724); };
+    if outgoing.call_hierarchy_outgoing_count != 1 { panic(6725); };
+    if outgoing.call_hierarchy_range_count != 1 { panic(6726); };
+}
+
+@test "staged inferred LS call hierarchy falls back without retained modules"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function orphan() { return 3; }"), STR_LEN("function orphan() { return 3; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6730); };
+
+    // No retained modules installed -> retained-path returns LS_NO_TOKEN_AT_POSITION
+    // so the LS falls back to the parse-summary call hierarchy.
+    let incoming = language_service_get_call_hierarchy_incoming(ls.service, 1, 1);
+    if incoming.status != LS_OK { panic(6731); };
+
+    let outgoing = language_service_get_call_hierarchy_outgoing(ls.service, 1);
+    if outgoing.status != LS_OK { panic(6732); };
+}

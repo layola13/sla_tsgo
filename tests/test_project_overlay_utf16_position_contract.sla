@@ -1,0 +1,52 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "utf8 sequence lengths for ascii and multi-byte"() {
+    let ascii = "ab";
+    if project_utf8_sequence_len(STR_PTR(ascii), STR_LEN(ascii), 0) != 1 { panic(2200); };
+    if project_utf16_units_at(STR_PTR(ascii), STR_LEN(ascii), 0) != 1 { panic(2201); };
+    let emoji = "a😀b";
+    if project_utf8_sequence_len(STR_PTR(emoji), STR_LEN(emoji), 0) != 1 { panic(2202); };
+    if project_utf8_sequence_len(STR_PTR(emoji), STR_LEN(emoji), 1) != 4 { panic(2203); };
+    if project_utf16_units_at(STR_PTR(emoji), STR_LEN(emoji), 1) != 2 { panic(2204); };
+    if project_text_is_ascii_only(STR_PTR(emoji), STR_LEN(emoji)) != false { panic(2205); };
+    if project_text_is_ascii_only(STR_PTR(ascii), STR_LEN(ascii)) != true { panic(2206); };
+}
+
+@test "utf16 position counts surrogate pair as two characters"() {
+    let emoji = "a😀b";
+    let p0 = project_text_position_from_line_char_encoded(STR_PTR(emoji), STR_LEN(emoji), 0, 0, PROJECT_POSITION_ENCODING_UTF16);
+    if p0 != 0 { panic(2210); };
+    let p1 = project_text_position_from_line_char_encoded(STR_PTR(emoji), STR_LEN(emoji), 0, 1, PROJECT_POSITION_ENCODING_UTF16);
+    if p1 != 1 { panic(2211); };
+    let p2 = project_text_position_from_line_char_encoded(STR_PTR(emoji), STR_LEN(emoji), 0, 2, PROJECT_POSITION_ENCODING_UTF16);
+    if p2 != 1 { panic(2212); };
+    let p3 = project_text_position_from_line_char_encoded(STR_PTR(emoji), STR_LEN(emoji), 0, 3, PROJECT_POSITION_ENCODING_UTF16);
+    if p3 != 5 { panic(2213); };
+    let p4 = project_text_position_from_line_char_encoded(STR_PTR(emoji), STR_LEN(emoji), 0, 4, PROJECT_POSITION_ENCODING_UTF16);
+    if p4 != 6 { panic(2214); };
+    let u8 = project_text_position_from_line_char_encoded(STR_PTR(emoji), STR_LEN(emoji), 0, 2, PROJECT_POSITION_ENCODING_UTF8);
+    if u8 != 2 { panic(2215); };
+}
+
+@test "utf16 partial change replaces emoji range by code units"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let open_text = "a😀b";
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(open_text), STR_LEN(open_text), 1);
+    let changed = project_session_did_change_file_with_partial_text_encoded(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), 0, 1, 0, 3, STR_PTR("X"), STR_LEN("X"), 2, PROJECT_POSITION_ENCODING_UTF16);
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("aXb") { panic(2220); };
+    if SLA_BYTE_AT(changed.current_snapshot.collection.open_file_text, 1) != 88 { panic(2221); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("aXb") { panic(2222); };
+}
+
+@test "utf16 matches utf8 for ascii text"() {
+    let text = "let a = 1;";
+    let u16 = project_text_position_from_line_char_encoded(STR_PTR(text), STR_LEN(text), 0, 4, PROJECT_POSITION_ENCODING_UTF16);
+    let u8 = project_text_position_from_line_char_encoded(STR_PTR(text), STR_LEN(text), 0, 4, PROJECT_POSITION_ENCODING_UTF8);
+    if u16 != u8 { panic(2230); };
+    if u16 != 4 { panic(2231); };
+}

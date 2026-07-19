@@ -254,7 +254,7 @@
     let empty = project_file_change_summary_empty();
     if project_file_change_summary_is_empty(empty) != true { panic(170); };
     if project_file_change_summary_has_excessive_watch_events(empty) != false { panic(171); };
-    let excessive = ProjectFileChangeSummary { opened: empty.opened, opened_len: empty.opened_len, reopened: empty.reopened, reopened_len: empty.reopened_len, closed_count: empty.closed_count, changed_count: 1001, created_count: empty.created_count, deleted_count: empty.deleted_count, includes_watch_change_outside_node_modules: false, invalidate_all: false };
+    let excessive = ProjectFileChangeSummary { opened: empty.opened, opened_len: empty.opened_len, reopened: empty.reopened, reopened_len: empty.reopened_len, closed: empty.closed, closed_len: empty.closed_len, closed_count: empty.closed_count, changed_count: 1001, created_count: empty.created_count, deleted_count: empty.deleted_count, includes_watch_change_outside_node_modules: false, invalidate_all: false, has_opened_text: false, opened_text: "", opened_text_len: 0, opened_version: 0, has_changed_text: false, changed: "", changed_len: 0, changed_text: "", changed_text_len: 0, changed_version: 0, has_saved: false, saved: "", saved_len: 0, has_watch_file: false, watch_file: "", watch_file_len: 0 };
     if project_file_change_summary_has_excessive_watch_events(excessive) != true { panic(172); };
 }
 
@@ -270,11 +270,19 @@
     if opened.current_snapshot.parent_snapshot_id != snapshot.snapshot_id { panic(183); };
     if opened.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_OPEN_FILE { panic(184); };
     if opened.current_snapshot.active_file_len != STR_LEN("/repo/a.ts") { panic(185); };
+    if opened.current_snapshot.collection.has_open_file != true { panic(700); };
+    if opened.current_snapshot.collection.open_file_count != 1 { panic(701); };
+    if opened.current_snapshot.collection.open_file_len != STR_LEN("/repo/a.ts") { panic(702); };
+    if opened.current_snapshot.collection.has_file_default_project != true { panic(703); };
+    if opened.current_snapshot.collection.file_default_project_path_len != STR_LEN("/repo/tsconfig.json") { panic(704); };
+    let open_projects = project_collection_get_open_configured_projects(opened.current_snapshot.collection);
+    if open_projects.count != 1 { panic(705); };
+    if open_projects.primary_project_path_len != STR_LEN("/repo/tsconfig.json") { panic(706); };
 }
 
 @test "project file change summary close then open marks reopened"() {
     let empty = project_file_change_summary_empty();
-    let closed = project_file_change_summary_close(empty);
+    let closed = project_file_change_summary_close(empty, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
     let reopened = project_file_change_summary_open(closed, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
     if reopened.closed_count != 1 { panic(190); };
     if reopened.opened_len != STR_LEN("/repo/a.ts") { panic(191); };
@@ -317,11 +325,17 @@
     let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
     let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
     let session = project_session_from_snapshot(state, snapshot);
-    let closed = project_session_did_close_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let opened = project_session_did_open_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let closed = project_session_did_close_file(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
     let updated = project_session_update_snapshot_from_pending(closed, PROJECT_UPDATE_REASON_DID_CLOSE_FILE);
     if updated.pending_file_change_count != 0 { panic(220); };
-    if updated.current_snapshot.snapshot_id != snapshot.snapshot_id + 1 { panic(221); };
+    if updated.current_snapshot.snapshot_id != opened.current_snapshot.snapshot_id + 1 { panic(221); };
     if updated.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CLOSE_FILE { panic(222); };
+    if updated.current_snapshot.collection.has_open_file != false { panic(707); };
+    if updated.current_snapshot.collection.open_file_count != 0 { panic(708); };
+    if updated.current_snapshot.collection.has_file_default_project != false { panic(709); };
+    let open_projects = project_collection_get_open_configured_projects(updated.current_snapshot.collection);
+    if open_projects.count != 0 { panic(710); };
 }
 
 @test "project session did close schedules snapshot update"() {
@@ -409,6 +423,7 @@
     if lookup.found != true { panic(260); };
     if lookup.project.dirty != false { panic(261); };
 }
+
 
 @test "project resource request pending changes outrank request reason"() {
     let text = "let configured = 1;";

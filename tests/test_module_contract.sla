@@ -71,7 +71,8 @@
     if ok.diagnostics_count != 0 { panic(71); };
     if err.status != RESOLVE_ERROR { panic(72); };
     if err.diagnostics_count != 2 { panic(73); };
-    if rel.status != RESOLVE_NOT_FOUND { panic(74); };
+    if rel.status != RESOLVE_OK { panic(74); };
+    if rel.module.extension != EXT_TS { panic(76); };
     if resolved.status != RESOLVE_OK { panic(75); };
 }
 
@@ -79,6 +80,22 @@
     let resolved = resolve_module(STR_PTR("fs"), STR_LEN("fs"), STR_PTR("."), STR_LEN("."), RESOLVE_MODE_NODE);
     if resolved.module.extension != EXT_NONE { panic(76); };
     if resolved.module.path_len != 2 { panic(77); };
+}
+
+@test "resolve url import keeps remote module path"() {
+    let spec = "https://deno.land/std@0.208.0/path/mod.ts";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR("/src"), STR_LEN("/src"), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(78); };
+    if r.module.extension != EXT_TS { panic(79); };
+    if r.module.path_len != STR_LEN(spec) { panic(98); };
+}
+
+@test "resolve extensionless url import does not append ts candidate"() {
+    let spec = "https://example.com/pkg";
+    let r = resolve_module(STR_PTR(spec), STR_LEN(spec), STR_PTR("/src"), STR_LEN("/src"), RESOLVE_MODE_NODE);
+    if r.status != RESOLVE_OK { panic(99); };
+    if r.module.extension != EXT_NONE { panic(100); };
+    if r.module.path_len != STR_LEN(spec) { panic(101); };
 }
 
 @test "resolve real node_modules dts via filesystem"() {
@@ -118,6 +135,30 @@
     let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
     if r.status != RESOLVE_OK { panic(84); };
     if r.module.extension != EXT_DTS { panic(85); };
+}
+
+@test "package.json exports exact subpath drives node_modules resolution"() {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "zsubexports/feature";
+    let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(86); };
+    if r.module.extension != EXT_DTS { panic(87); };
+}
+
+@test "package.json exports wildcard subpath drives node_modules resolution"() {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "zsubexports/wild/tool";
+    let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(88); };
+    if r.module.extension != EXT_DTS { panic(89); };
+}
+
+@test "package subpath falls back to dts extension candidate"() {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/compiler";
+    let spec = "zsubpath/lib/main";
+    let r = resolve_bare_package_in_dir(STR_PTR(root), STR_LEN(root), STR_PTR(spec), STR_LEN(spec));
+    if r.status != RESOLVE_OK { panic(96); };
+    if r.module.extension != EXT_DTS { panic(97); };
 }
 
 @test "node_modules resolution walks up to ancestor directory"() {

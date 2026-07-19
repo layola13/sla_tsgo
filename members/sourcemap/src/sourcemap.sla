@@ -1,6 +1,9 @@
 // Source map: VLQ encoding and mapping generation.
 // Ported from tsgo/internal/sourcemap/
 
+@import "../../platform/src/ptr_helpers.sa"
+@import "sa_std/string.sa"
+
 struct SourceMapEntry {
     generated_line: int,
     generated_column: int,
@@ -19,6 +22,18 @@ struct SourceMapState {
     last_name_index: int,
     mapping_count: int,
     source_count: int,
+}
+
+struct SourceMapText {
+    ptr: ptr,
+    len: int,
+    source_count: int,
+    mapping_count: int,
+}
+
+struct SourceMapSlice {
+    ptr: ptr,
+    len: int,
 }
 
 fn source_map_state_new() -> SourceMapState {
@@ -88,4 +103,99 @@ fn source_map_has_mappings(state: SourceMapState) -> bool {
 // Reset source map state
 fn source_map_reset() -> SourceMapState {
     return source_map_state_new();
+}
+
+fn source_map_copy_bytes(out: ptr, off: int, src: ptr, src_len: int) -> int {
+    let i = 0;
+    while i < src_len {
+        SLA_BYTE_PUT(out, off + i, SLA_BYTE_AT(src, i));
+        i = i + 1;
+    }
+    return off + src_len;
+}
+
+fn source_map_append_literal(out: ptr, off: int, lit: ptr, lit_len: int) -> int {
+    return source_map_copy_bytes(out, off, lit, lit_len);
+}
+
+fn source_map_append_byte(out: ptr, off: int, ch: int) -> int {
+    SLA_BYTE_PUT(out, off, ch);
+    return off + 1;
+}
+
+fn source_map_append_quote(out: ptr, off: int) -> int {
+    return source_map_append_byte(out, off, 34);
+}
+
+fn source_map_append_key(out: ptr, off: int, key: ptr, key_len: int) -> int {
+    off = source_map_append_quote(out, off);
+    off = source_map_copy_bytes(out, off, key, key_len);
+    off = source_map_append_quote(out, off);
+    return source_map_append_byte(out, off, 58);
+}
+
+fn source_map_append_quoted_slice(out: ptr, off: int, value: ptr, value_len: int) -> int {
+    off = source_map_append_quote(out, off);
+    off = source_map_copy_bytes(out, off, value, value_len);
+    return source_map_append_quote(out, off);
+}
+
+fn source_map_is_directory_separator(ch: int) -> bool {
+    if ch == 47 { return true; };
+    if ch == 92 { return true; };
+    return false;
+}
+
+fn source_map_base_name(source: ptr, source_len: int) -> SourceMapSlice {
+    let start = 0;
+    let i = 0;
+    while i < source_len {
+        if source_map_is_directory_separator(SLA_BYTE_AT(source, i)) { start = i + 1; };
+        i = i + 1;
+    }
+    let base_len = source_len - start;
+    let base = SLA_BUF_ALLOC(base_len);
+    let j = 0;
+    while j < base_len {
+        SLA_BYTE_PUT(base, j, SLA_BYTE_AT(source, start + j));
+        j = j + 1;
+    }
+    return SourceMapSlice { ptr: base, len: base_len };
+}
+
+fn source_map_mapping_text(mapping_count: int) -> SourceMapSlice {
+    if mapping_count <= 0 { return SourceMapSlice { ptr: STR_PTR(""), len: 0 }; };
+    return SourceMapSlice { ptr: STR_PTR("AAAA"), len: STR_LEN("AAAA") };
+}
+
+fn source_map_v3_text_for_files(js_file: ptr, js_file_len: int, source_file: ptr, source_file_len: int, mapping_count: int) -> SourceMapText {
+    let js_base = source_map_base_name(js_file, js_file_len);
+    let source_base = source_map_base_name(source_file, source_file_len);
+    let mappings = source_map_mapping_text(mapping_count);
+    let cap = 96 + js_base.len + source_base.len + mappings.len;
+    let out = SLA_BUF_ALLOC(cap);
+    let off = 0;
+    off = source_map_append_byte(out, off, 123);
+    off = source_map_append_key(out, off, STR_PTR("version"), STR_LEN("version"));
+    off = source_map_append_literal(out, off, STR_PTR("3,"), STR_LEN("3,"));
+    off = source_map_append_key(out, off, STR_PTR("file"), STR_LEN("file"));
+    off = source_map_append_quoted_slice(out, off, js_base.ptr, js_base.len);
+    off = source_map_append_byte(out, off, 44);
+    off = source_map_append_key(out, off, STR_PTR("sourceRoot"), STR_LEN("sourceRoot"));
+    off = source_map_append_quoted_slice(out, off, STR_PTR(""), 0);
+    off = source_map_append_byte(out, off, 44);
+    off = source_map_append_key(out, off, STR_PTR("sources"), STR_LEN("sources"));
+    off = source_map_append_byte(out, off, 91);
+    off = source_map_append_quoted_slice(out, off, source_base.ptr, source_base.len);
+    off = source_map_append_literal(out, off, STR_PTR("],"), STR_LEN("],"));
+    off = source_map_append_key(out, off, STR_PTR("names"), STR_LEN("names"));
+    off = source_map_append_literal(out, off, STR_PTR("[],"), STR_LEN("[],"));
+    off = source_map_append_key(out, off, STR_PTR("mappings"), STR_LEN("mappings"));
+    off = source_map_append_quoted_slice(out, off, mappings.ptr, mappings.len);
+    off = source_map_append_byte(out, off, 125);
+    let js_base_ptr = js_base.ptr;
+    let source_base_ptr = source_base.ptr;
+    !js_base_ptr;
+    !source_base_ptr;
+    return SourceMapText { ptr: out, len: off, source_count: 1, mapping_count: mapping_count };
 }

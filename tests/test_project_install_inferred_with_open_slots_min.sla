@@ -1,0 +1,43 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "install prebuilt inferred project into open-overlay collection"() {
+    let empty = project_collection_empty();
+    let seeded = project_collection_with_open_overlay_slots(
+        empty, 2,
+        true, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), true, STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), 1,
+        true, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), true, STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"), 1
+    );
+    let project = project_inferred_project_from_open_root_texts(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"),
+        STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"),
+        8
+    );
+    let installed = project_collection_install_inferred_project(seeded, project);
+    if installed.has_inferred_project != true { panic(3300); };
+    if installed.has_open_file != true { panic(3301); };
+    if installed.open_file_text_len != STR_LEN("let o1 = 1;") { panic(3302); };
+    if installed.inferred_project.program.has_primary_source_file != true { panic(3303); };
+    if installed.inferred_project.program.has_secondary_source_file != true { panic(3304); };
+    if installed.inferred_project.program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(3305); };
+    if installed.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(3306); };
+}
+
+@test "install prebuilt single inferred project preserves open path"() {
+    let empty = project_collection_empty();
+    let seeded = project_collection_with_open_overlay_slots(
+        empty, 1,
+        true, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), true, STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1,
+        false, "", 0, false, "", 0, 0
+    );
+    let project = project_inferred_project_from_open_root_texts(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0, 2
+    );
+    let installed = project_collection_install_inferred_project(seeded, project);
+    if installed.has_inferred_project != true { panic(3310); };
+    if installed.open_file_len != STR_LEN("/repo/orphan.ts") { panic(3311); };
+    if installed.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(3312); };
+}

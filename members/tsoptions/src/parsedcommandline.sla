@@ -1,0 +1,211 @@
+// ParsedCommandLine + SourceOutputAndProjectReference SLA value surface.
+// Faithful slice of upstream `internal/tsoptions/parsedcommandline.go`,
+// retained as value structs (SLA has no interfaces / pointers / maps):
+// the host harness reads them via byte-slice ptr+len fields.
+//
+// Scope of this file (intentionally small first slice): the per-source
+// `SourceOutputAndProjectReference` value plus the fixed-capacity byte-keyed
+// `SourceOutputAndProjectReferenceMap` mirrors of upstream map fields
+// `ParsedCommandLine.sourceToProjectReference` /
+// `ParsedCommandLine.outputDtsToProjectReference` returned from
+// `ParsedCommandLine.SourceToProjectReference()` / `OutputDtsToProjectReference()`.
+// Upstream `Resolved *ParsedCommandLine` (recursive self-type) collapses to a
+// `has_resolved` flag until a cross-project wiring pass replaces it with a
+// retained handle; until then, host read sites probe `has_resolved` only.
+
+@import "sa_std/string.sa"
+@import "../../platform/src/ptr_helpers.sa"
+
+// Upstream `SourceOutputAndProjectReference { Source string; OutputDts string;
+// Resolved *ParsedCommandLine }`. The recursive `Resolved` back-edge collapses
+// to `has_resolved` (and a deferred `resolved_id` index slot for use in the
+// later cross-project wiring pass) since SLA has no recursive pointer/value.
+// `source`/`output_dts` are file-path byte slices the host carries as ptr+len.
+struct SourceOutputAndProjectReference {
+    has_source: bool,
+    source: ptr,
+    source_len: int,
+    has_output_dts: bool,
+    output_dts: ptr,
+    output_dts_len: int,
+    has_resolved: bool,
+    resolved_id: int,
+}
+
+fn source_output_and_project_reference_default() -> SourceOutputAndProjectReference {
+    return SourceOutputAndProjectReference { has_source: false, source: STR_PTR(""), source_len: 0, has_output_dts: false, output_dts: STR_PTR(""), output_dts_len: 0, has_resolved: false, resolved_id: 0 };
+}
+
+fn source_output_and_project_reference(source: ptr, source_len: int, output_dts: ptr, output_dts_len: int, has_resolved: bool, resolved_id: int) -> SourceOutputAndProjectReference {
+    let has_source = source_len > 0;
+    let has_output_dts = output_dts_len > 0;
+    return SourceOutputAndProjectReference { has_source: has_source, source: source, source_len: source_len, has_output_dts: has_output_dts, output_dts: output_dts, output_dts_len: output_dts_len, has_resolved: has_resolved, resolved_id: resolved_id };
+}
+
+// Fixed-capacity byte-keyed mirror of
+// `map[tspath.Path]*SourceOutputAndProjectReference` upstream. SLA has no map,
+// so the linear fixed-capacity list suffices for the small project-reference
+// counts a real ParsedCommandLine surfaces (matches the modulespecifiers
+// candidate-list capacity strategy). Lookups are O(n) linear-scans of up to
+// capacity entries — fine at this retained-state scale.
+struct SourceOutputAndProjectReferenceMap {
+    count: int,
+    entry0_path: ptr,
+    entry0_path_len: int,
+    entry0_ref: SourceOutputAndProjectReference,
+    entry1_path: ptr,
+    entry1_path_len: int,
+    entry1_ref: SourceOutputAndProjectReference,
+    entry2_path: ptr,
+    entry2_path_len: int,
+    entry2_ref: SourceOutputAndProjectReference,
+    entry3_path: ptr,
+    entry3_path_len: int,
+    entry3_ref: SourceOutputAndProjectReference,
+    entry4_path: ptr,
+    entry4_path_len: int,
+    entry4_ref: SourceOutputAndProjectReference,
+    entry5_path: ptr,
+    entry5_path_len: int,
+    entry5_ref: SourceOutputAndProjectReference,
+    entry6_path: ptr,
+    entry6_path_len: int,
+    entry6_ref: SourceOutputAndProjectReference,
+    entry7_path: ptr,
+    entry7_path_len: int,
+    entry7_ref: SourceOutputAndProjectReference,
+}
+
+const SOURCE_OUTPUT_REFERENCE_MAP_CAPACITY: int = 8;
+
+fn source_output_and_project_reference_map_empty() -> SourceOutputAndProjectReferenceMap {
+    let d0 = source_output_and_project_reference_default();
+    let d1 = source_output_and_project_reference_default();
+    let d2 = source_output_and_project_reference_default();
+    let d3 = source_output_and_project_reference_default();
+    let d4 = source_output_and_project_reference_default();
+    let d5 = source_output_and_project_reference_default();
+    let d6 = source_output_and_project_reference_default();
+    let d7 = source_output_and_project_reference_default();
+    return SourceOutputAndProjectReferenceMap { count: 0, entry0_path: STR_PTR(""), entry0_path_len: 0, entry0_ref: d0, entry1_path: STR_PTR(""), entry1_path_len: 0, entry1_ref: d1, entry2_path: STR_PTR(""), entry2_path_len: 0, entry2_ref: d2, entry3_path: STR_PTR(""), entry3_path_len: 0, entry3_ref: d3, entry4_path: STR_PTR(""), entry4_path_len: 0, entry4_ref: d4, entry5_path: STR_PTR(""), entry5_path_len: 0, entry5_ref: d5, entry6_path: STR_PTR(""), entry6_path_len: 0, entry6_ref: d6, entry7_path: STR_PTR(""), entry7_path_len: 0, entry7_ref: d7 };
+}
+
+// Linear byte-equality probe of the project-reference map at the given path
+// bytes; mirrors a `map[tspath.Path]*ref` lookup. Returns the matching ref
+// when `path[:path_len]` equals an installed entry path, else the absent
+// default (matching Go's `map[key]` returning the zero pointer), with the
+// `has_source` flag preserved from the matched entry.
+struct SourceOutputAndProjectReferenceHandle {
+    found: bool,
+    ref: SourceOutputAndProjectReference,
+}
+
+fn source_output_and_project_reference_handle_absent() -> SourceOutputAndProjectReferenceHandle {
+    return SourceOutputAndProjectReferenceHandle { found: false, ref: source_output_and_project_reference_default() };
+}
+
+fn source_output_and_project_reference_handle_found(r: SourceOutputAndProjectReference) -> SourceOutputAndProjectReferenceHandle {
+    return SourceOutputAndProjectReferenceHandle { found: true, ref: r };
+}
+
+fn source_output_and_project_reference_map_byte_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
+    if a_len != b_len { return false; };
+    let i = 0;
+    while i < a_len {
+        if SLA_BYTE_AT(a, i) != SLA_BYTE_AT(b, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn source_output_and_project_reference_map_at(m: SourceOutputAndProjectReferenceMap, path: ptr, path_len: int) -> SourceOutputAndProjectReferenceHandle {
+    if m.count >= 1 { if source_output_and_project_reference_map_byte_eq(m.entry0_path, m.entry0_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry0_ref); }; };
+    if m.count >= 2 { if source_output_and_project_reference_map_byte_eq(m.entry1_path, m.entry1_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry1_ref); }; };
+    if m.count >= 3 { if source_output_and_project_reference_map_byte_eq(m.entry2_path, m.entry2_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry2_ref); }; };
+    if m.count >= 4 { if source_output_and_project_reference_map_byte_eq(m.entry3_path, m.entry3_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry3_ref); }; };
+    if m.count >= 5 { if source_output_and_project_reference_map_byte_eq(m.entry4_path, m.entry4_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry4_ref); }; };
+    if m.count >= 6 { if source_output_and_project_reference_map_byte_eq(m.entry5_path, m.entry5_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry5_ref); }; };
+    if m.count >= 7 { if source_output_and_project_reference_map_byte_eq(m.entry6_path, m.entry6_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry6_ref); }; };
+    if m.count >= 8 { if source_output_and_project_reference_map_byte_eq(m.entry7_path, m.entry7_path_len, path, path_len) { return source_output_and_project_reference_handle_found(m.entry7_ref); }; };
+    return source_output_and_project_reference_handle_absent();
+}
+
+// Installer: appends one (path, ref) entry to the map if the capacity allows.
+// Mirrors upstream `p.sourceToProjectReference[path] = projectReference`
+// during the `ParseInputOutputNames` build. Out-of-capacity returns the map
+// unchanged (so callers never overflow the fixed capacity).
+fn source_output_and_project_reference_map_with(m: SourceOutputAndProjectReferenceMap, path: ptr, path_len: int, r: SourceOutputAndProjectReference) -> SourceOutputAndProjectReferenceMap {
+    if m.count >= SOURCE_OUTPUT_REFERENCE_MAP_CAPACITY { return m; };
+    let n = m.count;
+    if n == 0 { return SourceOutputAndProjectReferenceMap { count: 1, entry0_path: path, entry0_path_len: path_len, entry0_ref: r, ..m }; };
+    if n == 1 { return SourceOutputAndProjectReferenceMap { count: 2, entry1_path: path, entry1_path_len: path_len, entry1_ref: r, ..m }; };
+    if n == 2 { return SourceOutputAndProjectReferenceMap { count: 3, entry2_path: path, entry2_path_len: path_len, entry2_ref: r, ..m }; };
+    if n == 3 { return SourceOutputAndProjectReferenceMap { count: 4, entry3_path: path, entry3_path_len: path_len, entry3_ref: r, ..m }; };
+    if n == 4 { return SourceOutputAndProjectReferenceMap { count: 5, entry4_path: path, entry4_path_len: path_len, entry4_ref: r, ..m }; };
+    if n == 5 { return SourceOutputAndProjectReferenceMap { count: 6, entry5_path: path, entry5_path_len: path_len, entry5_ref: r, ..m }; };
+    if n == 6 { return SourceOutputAndProjectReferenceMap { count: 7, entry6_path: path, entry6_path_len: path_len, entry6_ref: r, ..m }; };
+    if n == 7 { return SourceOutputAndProjectReferenceMap { count: 8, entry7_path: path, entry7_path_len: path_len, entry7_ref: r, ..m }; };
+    return m;
+}
+
+// ============================================================================
+// Pass 32 (2026-07-12): ParsedCommandLine SLA value struct over the
+// Pass-31 SourceOutputAndProjectReference + map primitives. Upstream
+// `internal/tsoptions/parsedcommandline.go` `ParsedCommandLine` carries the
+// `SourceToProjectReference` / `OutputDtsToProjectReference` map fields plus
+// the `ComparePathsOptions`-backed `GetCurrentDirectory()` /
+// `UseCaseSensitiveFileNames()` callsites that `GetEachFileNameOfModule` (in
+// `internal/modulespecifiers/specifiers.go`) uses to drive
+// `host.GetProjectReferenceFromSource(importedPath)`. SLA collapses the
+// recursive `*core.ParsedOptions` / `ConfigFile` / `Errors` / `Raw` back-edges
+// that the modulespecifier host does NOT consume into deferred-handle slots; we
+// retain exactly the retained-state fields the next retained-state wiring
+// (host `module_specifier_host_get_project_reference_from_source`) consumes:
+// the two byte-keyed maps + current_directory byte slice + case-sensitivity
+// flag. This stays within `members/tsoptions` and does NOT import
+// `members/modulespecifiers` (package boundary preserved — the wiring direction
+// runs the other way: modulespecifiers host reads `ParsedCommandLine` via
+// ctx-carried byte slices the caller already lifted off Program).
+// ============================================================================
+
+struct ParsedCommandLine {
+    has_source_to_project_reference: bool,
+    source_to_project_reference: SourceOutputAndProjectReferenceMap,
+    has_output_dts_to_project_reference: bool,
+    output_dts_to_project_reference: SourceOutputAndProjectReferenceMap,
+    has_current_directory: bool,
+    current_directory: ptr,
+    current_directory_len: int,
+    use_case_sensitive_file_names: bool,
+}
+
+fn parsed_command_line_default() -> ParsedCommandLine {
+    let source_map = source_output_and_project_reference_map_empty();
+    let output_map = source_output_and_project_reference_map_empty();
+    return ParsedCommandLine { has_source_to_project_reference: false, source_to_project_reference: ^source_map, has_output_dts_to_project_reference: false, output_dts_to_project_reference: ^output_map, has_current_directory: false, current_directory: STR_PTR(""), current_directory_len: 0, use_case_sensitive_file_names: true };
+}
+
+// Mirrors `tspath.ToPath(source, currentDirectory, useCaseSensitiveFileNames)`
+// for the source->reference map key. In SLA specialization we carry the
+// already-normalized path bytes (the caller lifted them off the retained
+// Program); ComputeKey returns the ptr+len unchanged unless the caller format
+// needs a canonicalization stage later passes can add (today no-nullable-path
+// scenarios in the modulespecifier test surface require it).
+fn parsed_command_line_source_to_project_reference_at(parsed: ParsedCommandLine, path: ptr, path_len: int) -> SourceOutputAndProjectReferenceHandle {
+    if parsed.has_source_to_project_reference != true { return source_output_and_project_reference_handle_absent(); };
+    return source_output_and_project_reference_map_at(parsed.source_to_project_reference, path, path_len);
+}
+
+fn parsed_command_line_output_dts_to_project_reference_at(parsed: ParsedCommandLine, path: ptr, path_len: int) -> SourceOutputAndProjectReferenceHandle {
+    if parsed.has_output_dts_to_project_reference != true { return source_output_and_project_reference_handle_absent(); };
+    return source_output_and_project_reference_map_at(parsed.output_dts_to_project_reference, path, path_len);
+}
+
+// Construct a ParsedCommandLine carrying two byte-keyed maps + ctx fields.
+// Used by tests / future cross-module wiring once `members/compiler` Program
+// owns a ParsedCommandLine. Field flags derive from the map's count (an empty
+// map is treated as absent to mirror Go `len(map) > 0` gotchas — the host
+// dispatcher dispatches only against non-empty maps).
+fn parsed_command_line_from_maps(source_to_project_reference: SourceOutputAndProjectReferenceMap, output_dts_to_project_reference: SourceOutputAndProjectReferenceMap, current_directory: ptr, current_directory_len: int, use_case_sensitive_file_names: bool) -> ParsedCommandLine {
+    return ParsedCommandLine { has_source_to_project_reference: source_to_project_reference.count > 0, source_to_project_reference: source_to_project_reference, has_output_dts_to_project_reference: output_dts_to_project_reference.count > 0, output_dts_to_project_reference: output_dts_to_project_reference, has_current_directory: current_directory_len > 0, current_directory: current_directory, current_directory_len: current_directory_len, use_case_sensitive_file_names: use_case_sensitive_file_names };
+}

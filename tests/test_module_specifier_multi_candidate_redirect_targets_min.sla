@@ -1,0 +1,137 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 37: append upstream `redirects := host.GetRedirectTargets(importedPath)`
+// byte-slice projections as `ModuleSpecifierModulePathBytes { IsRedirect: false }`
+// candidates after `referenceRedirect` + host candidates in the multi-candidate
+// worker, mirroring upstream `GetEachFileNameOfModule`:
+//   importedFileNames = []string{}
+//   if len(referenceRedirect) > 0 { importedFileNames = append(importedFileNames, referenceRedirect) }
+//   importedFileNames = append(importedFileNames, importedFileName)
+//   importedFileNames = append(importedFileNames, redirects...)
+//   ... ModulePath{ FileName: p, IsRedirect: referenceRedirect == p }
+// The redirects themselves carry `IsRedirect = false` (they never equal the
+// `referenceRedirect` by construction). The multi-host carries the
+// already-dispatched `target0`/`target1` bytes (call site ran
+// `module_specifier_host_get_redirect_targets`, real since Pass 36); the multi-
+// worker stages them after the host candidates. Stays structurally separated
+// from `module_specifier_local_options_summary` (pre-existing SAB
+// PhiStateConflict on `tests/test_modulespecifiers_contract.sla`, left alone).
+
+@test "with_redirect_targets installs target fields"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host, 2, STR_PTR("/foo/redir1.ts"), STR_LEN("/foo/redir1.ts"), STR_PTR("/foo/redir2.ts"), STR_LEN("/foo/redir2.ts"));
+    if host.has_redirect_targets != true { panic(9010); };
+    if host.redirect_target_count != 2 { panic(9011); };
+    if host.redirect_target0_len != STR_LEN("/foo/redir1.ts") { panic(9012); };
+    if host.redirect_target1_len != STR_LEN("/foo/redir2.ts") { panic(9013); };
+    // host candidates preserved
+    if host.has_first != true { panic(9014); };
+    if host.first_name_len != STR_LEN("/foo/a.ts") { panic(9015); };
+}
+
+@test "with_redirect_targets empty count clears targets"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host, 0, STR_PTR(""), 0, STR_PTR(""), 0);
+    if host.has_redirect_targets != false { panic(9020); };
+    if host.redirect_target_count != 0 { panic(9021); };
+    if host.has_first != true { panic(9022); };
+    // count above cap clamps to MODULE_SPECIFIER_REDIRECT_TARGETS_PER_KEY_CAPACITY (2)
+    let host2 = module_specifier_multi_candidate_host_bytes_empty(true);
+    host2 = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host2, 5, STR_PTR("/x1.ts"), STR_LEN("/x1.ts"), STR_PTR("/x2.ts"), STR_LEN("/x2.ts"));
+    if host2.redirect_target_count != 2 { panic(9023); };
+    if host2.has_redirect_targets != true { panic(9024); };
+}
+
+@test "multi worker appends single redirect target after host candidates (no source dir)"() {
+    // No-source-directory fast path: candidates streamed in fill-order
+    // m0..m3, so the redirect target lands after the host candidate.
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host, 1, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR(""), 0);
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective count = 1 host + 1 redirect target = 2 (capped at 4).
+    if list.valid_count != 2 { panic(9030); };
+    // host candidate first (fill order), then redirect target.
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if p0.is_redirect != false { panic(9031); };
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(9032); };
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(9033); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(9034); };
+    // redirect targets carry IsRedirect=false (only referenceRedirect is redirect).
+    if list.has_any_redirect != false { panic(9035); };
+}
+
+@test "multi worker appends two redirect targets after host candidates (no source dir)"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host, 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective count = 1 host + 2 redirect targets = 3.
+    if list.valid_count != 3 { panic(9040); };
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(9041); };
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(9042); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts")) != 0 { panic(9043); };
+    let p2 = module_specifier_path_candidate_byte_at(&list, 2);
+    if p2.is_redirect != false { panic(9044); };
+    if module_specifier_text_compare(p2.file_name, p2.file_name_len, STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts")) != 0 { panic(9045); };
+}
+
+@test "multi worker with reference_redirect + redirect_targets stages both (no source dir)"() {
+    // Both referenceRedirect (IsRedirect=true) and redirect targets
+    // (IsRedirect=false) staged. ReferenceRedirect claims m0; host candidate
+    // m1; redirect target m2.
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_reference_redirect(host, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host, 1, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts"), STR_PTR(""), 0);
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective count = 1 refRedirect + 1 host + 1 redirect target = 3.
+    if list.valid_count != 3 { panic(9050); };
+    // referenceRedirect staged first (m0).
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if p0.is_redirect != true { panic(9051); };
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts")) != 0 { panic(9052); };
+    // host candidate at m1.
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(9053); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(9054); };
+    // redirect target at m2 (IsRedirect=false).
+    let p2 = module_specifier_path_candidate_byte_at(&list, 2);
+    if p2.is_redirect != false { panic(9055); };
+    if module_specifier_text_compare(p2.file_name, p2.file_name_len, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts")) != 0 { panic(9056); };
+    if list.has_any_redirect != true { panic(9057); };
+}
+
+@test "multi worker cap drops overflow target beyond capacity (no source dir)"() {
+    // Capacity 4: 1 host + 2 redirect targets = 3 (fits). Adding a 3rd target
+    // would overflow; with 2 host candidates + 2 redirect targets = 4 (fits).
+    // Scenario: 3 host candidates + 2 redirect targets = 5 -> capped at 4.
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_third(host, STR_PTR("/foo/c.ts"), STR_LEN("/foo/c.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_redirect_targets(host, 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective_n = 3 host + 2 targets = 5 -> capped at 4. Slot indices:
+    // base_append = 3 (no referenceRedirect). target0 -> slot 3, target1 -> 4 (>3, dropped).
+    if list.valid_count != 4 { panic(9060); };
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(9061); };
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts")) != 0 { panic(9062); };
+    let p2 = module_specifier_path_candidate_byte_at(&list, 2);
+    if module_specifier_text_compare(p2.file_name, p2.file_name_len, STR_PTR("/foo/c.ts"), STR_LEN("/foo/c.ts")) != 0 { panic(9063); };
+    let p3 = module_specifier_path_candidate_byte_at(&list, 3);
+    if p3.is_redirect != false { panic(9064); };
+    if module_specifier_text_compare(p3.file_name, p3.file_name_len, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts")) != 0 { panic(9065); };
+    if list.has_any_redirect != false { panic(9066); };
+}

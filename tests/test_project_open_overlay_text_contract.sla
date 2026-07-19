@@ -1,0 +1,73 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "open with text retains dual open overlay text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    if opened.pending_file_change_count != 0 { panic(900); };
+    if opened.current_snapshot.collection.has_open_file != true { panic(901); };
+    if opened.current_snapshot.collection.has_open_file_text != true { panic(902); };
+    if opened.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 1;") { panic(903); };
+    if opened.current_snapshot.collection.open_file_version != 1 { panic(904); };
+    if opened.state.overlay_count != 1 { panic(905); };
+    let overlay = project_collection_get_open_file_overlay_text(opened.current_snapshot.collection, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if overlay.found != true { panic(906); };
+    if overlay.text_len != STR_LEN("let a = 1;") { panic(907); };
+    if overlay.version != 1 { panic(908); };
+}
+
+@test "change with text updates retained open overlay text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let changed = project_session_did_change_file_with_text(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 2;"), STR_LEN("let a = 2;"), 2);
+    if changed.pending_file_change_count != 0 { panic(910); };
+    if changed.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CHANGE_FILE { panic(911); };
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 2;") { panic(912); };
+    if changed.current_snapshot.collection.open_file_version != 2 { panic(913); };
+    if changed.state.overlay_count != 1 { panic(914); };
+}
+
+@test "close clears open overlay text and preserves secondary overlay text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened_a = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let opened_b = project_session_did_open_file_with_text(opened_a, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"), STR_PTR("let b = 1;"), STR_LEN("let b = 1;"), 1);
+    if opened_b.current_snapshot.collection.has_secondary_open_file != true { panic(920); };
+    if opened_b.current_snapshot.collection.has_secondary_open_file_text != true { panic(921); };
+    if opened_b.state.overlay_count != 2 { panic(922); };
+    let closed = project_session_did_close_file(opened_b, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let applied = project_session_run_scheduled_snapshot_update(closed);
+    if applied.current_snapshot.collection.has_open_file != true { panic(923); };
+    if applied.current_snapshot.collection.open_file_len != STR_LEN("/repo/b.ts") { panic(924); };
+    if applied.current_snapshot.collection.has_open_file_text != true { panic(925); };
+    if applied.current_snapshot.collection.open_file_text_len != STR_LEN("let b = 1;") { panic(926); };
+    if applied.current_snapshot.collection.has_secondary_open_file != false { panic(927); };
+    if applied.current_snapshot.collection.has_secondary_open_file_text != false { panic(928); };
+    if applied.state.overlay_count != 1 { panic(929); };
+}
+
+@test "path-only open keeps overlay text empty and change without text stays pending"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if opened.current_snapshot.collection.has_open_file_text != false { panic(930); };
+    if opened.state.overlay_count != 0 { panic(931); };
+    let changed = project_session_did_change_file(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if changed.pending_file_change_count != 1 { panic(932); };
+    if changed.pending_file_changes.changed_count != 1 { panic(933); };
+    if changed.current_snapshot.snapshot_id != opened.current_snapshot.snapshot_id { panic(934); };
+}

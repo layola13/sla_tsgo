@@ -1,0 +1,97 @@
+@import "../members/project/src/snapshot.sla"
+@import "../members/execute/src/cli.sla"
+@import "sa_std/string.sa"
+
+@test "staged inferred LS feeds execute hover definition diagnostics dispatch"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f() { return 1; }"), STR_LEN("function f() { return 1; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4700); };
+    if ls.project_kind != PROJECT_KIND_INFERRED { panic(4701); };
+
+    let hover = dispatch_lsp_method_with_language_service(LSP_HOVER, ls.service);
+    if hover.status_tag != DISPATCH_OK { panic(4702); };
+    if hover.handler_tag != 33 { panic(4703); };
+
+    let defn = dispatch_lsp_method_with_language_service(LSP_DEFINITION, ls.service);
+    if defn.status_tag != DISPATCH_OK { panic(4704); };
+    if defn.handler_tag != 28 { panic(4705); };
+
+    let diags = dispatch_lsp_method_with_language_service(LSP_DIAGNOSTICS, ls.service);
+    if diags.status_tag != DISPATCH_OK { panic(4706); };
+    if diags.handler_tag != 4 { panic(4707); };
+}
+
+@test "staged inferred LS feeds execute symbols references rename dispatch"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function g() { return 2; }"), STR_LEN("function g() { return 2; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4710); };
+
+    let symbols = dispatch_lsp_method_with_language_service(LSP_DOCUMENT_SYMBOL, ls.service);
+    if symbols.status_tag != DISPATCH_OK { panic(4711); };
+    if symbols.handler_tag != 10 { panic(4712); };
+
+    let refs = dispatch_lsp_method_with_language_service(LSP_REFERENCES, ls.service);
+    if refs.status_tag != DISPATCH_OK { panic(4713); };
+    if refs.handler_tag != 35 { panic(4714); };
+
+    let rename = dispatch_lsp_method_with_language_service(LSP_RENAME, ls.service);
+    if rename.status_tag != DISPATCH_OK { panic(4715); };
+    if rename.handler_tag != 25 { panic(4716); };
+}
+
+@test "staged inferred LS feeds execute selection folding completion dispatch"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function h() {\n  return 3;\n}"), STR_LEN("function h() {\n  return 3;\n}"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4720); };
+
+    let selection = dispatch_lsp_method_with_language_service(LSP_SELECTION_RANGE, ls.service);
+    if selection.status_tag != DISPATCH_OK { panic(4721); };
+    if selection.handler_tag != 17 { panic(4722); };
+
+    let folding = dispatch_lsp_method_with_language_service(LSP_FOLDING_RANGE, ls.service);
+    if folding.status_tag != DISPATCH_OK { panic(4723); };
+    if folding.handler_tag != 19 { panic(4724); };
+
+    let completion = dispatch_lsp_method_with_language_service(LSP_COMPLETION, ls.service);
+    if completion.status_tag != DISPATCH_OK { panic(4725); };
+    if completion.handler_tag != 3 { panic(4726); };
+}

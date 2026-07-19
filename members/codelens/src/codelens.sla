@@ -64,3 +64,21 @@ fn code_lens_resolve(result: CodeLensResult, show_locations_command: bool) -> Co
     if show_locations_command { locations = result.lens_count; };
     return CodeLensResult { status: CODE_LENS_OK, lens_count: result.lens_count, reference_lens_count: result.reference_lens_count, implementation_lens_count: result.implementation_lens_count, resolved_count: result.lens_count, command_count: result.lens_count, location_count: locations, primary_kind: result.primary_kind };
 }
+
+// CodeLens summarised over retained resolved-module entries for a containing file.
+// Mirrors Go ProvideCodeLens when references lookups operate over program resolution
+// rather than free parse; each retained resolved module yields one reference lens and
+// one implementation lens unless disabled.
+fn code_lenses_for_resolved_modules(resolved_module_count: int, type_resolution_count: int, references_enabled: bool, implementations_enabled: bool) -> CodeLensResult {
+    if resolved_module_count <= 0 { if type_resolution_count <= 0 { return code_lenses_none(CODE_LENS_NO_SOURCE); }; };
+    let refs = 0;
+    if references_enabled { refs = resolved_module_count + type_resolution_count; };
+    let impls = 0;
+    if implementations_enabled { impls = resolved_module_count; };
+    return code_lenses_from_counts(refs, impls);
+}
+
+fn code_lens_resolve_for_resolved_modules(result: CodeLensResult, show_locations_command: bool) -> CodeLensResult {
+    return code_lens_resolve(result, show_locations_command);
+}
+

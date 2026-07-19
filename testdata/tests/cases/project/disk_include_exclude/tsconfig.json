@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "target": "es2020", "strict": true },
+  "include": ["src/a.ts", "src/b.ts"],
+  "exclude": ["src/b.ts"]
+}

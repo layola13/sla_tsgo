@@ -1,0 +1,67 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "line map compute retains first line starts and total count"() {
+    let text = "a\nb\nc\nd";
+    let m = project_overlay_line_map_compute(STR_PTR(text), STR_LEN(text));
+    if m.total_line_count != 4 { panic(1900); };
+    if m.retained_line_count != 4 { panic(1901); };
+    if project_overlay_line_map_get_start(m, 0) != 0 { panic(1902); };
+    if project_overlay_line_map_get_start(m, 1) != 2 { panic(1903); };
+    if project_overlay_line_map_get_start(m, 2) != 4 { panic(1904); };
+    if project_overlay_line_map_get_start(m, 3) != 6 { panic(1905); };
+    if m.text_len != STR_LEN(text) { panic(1906); };
+}
+
+@test "line map position matches on-demand scan for retained lines"() {
+    let text = "ab\ncd\nef";
+    let m = project_overlay_line_map_compute(STR_PTR(text), STR_LEN(text));
+    let p0 = project_text_position_from_line_char_with_map(STR_PTR(text), STR_LEN(text), m, 0, 1);
+    if p0 != project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 0, 1) { panic(1910); };
+    let p1 = project_text_position_from_line_char_with_map(STR_PTR(text), STR_LEN(text), m, 1, 0);
+    if p1 != project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 1, 0) { panic(1911); };
+    let p2 = project_text_position_from_line_char_with_map(STR_PTR(text), STR_LEN(text), m, 2, 1);
+    if p2 != project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 2, 1) { panic(1912); };
+}
+
+@test "cached partial change matches scan partial change"() {
+    let text = "let a = 1;";
+    let scan = project_text_apply_lsp_partial_change(STR_PTR(text), STR_LEN(text), 0, 4, 0, 5, STR_PTR("value"), STR_LEN("value"));
+    let cached = project_text_apply_lsp_partial_change_cached(STR_PTR(text), STR_LEN(text), 0, 4, 0, 5, STR_PTR("value"), STR_LEN("value"));
+    if scan.found != true { panic(1920); };
+    if cached.found != true { panic(1921); };
+    if scan.text_len != cached.text_len { panic(1922); };
+    if scan.text_len != STR_LEN("let value = 1;") { panic(1923); };
+    let i = 0;
+    while i < scan.text_len {
+        if SLA_BYTE_AT(scan.text, i) != SLA_BYTE_AT(cached.text, i) { panic(1924); };
+        i = i + 1;
+    }
+}
+
+@test "session partial path uses cached line map and updates program"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;\nlet b = 2;"), STR_LEN("let a = 1;\nlet b = 2;"), 1);
+    // replace b on line 1 char 4 with "value"
+    let changed = project_session_did_change_file_with_partial_text(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), 1, 4, 1, 5, STR_PTR("value"), STR_LEN("value"), 2);
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 1;\nlet value = 2;") { panic(1930); };
+    if changed.current_snapshot.collection.open_file_matches_disk_text != false { panic(1931); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("let a = 1;\nlet value = 2;") { panic(1932); };
+}
+
+@test "line map capacity retains eight starts and overflows by scan"() {
+    let text = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9";
+    let m = project_overlay_line_map_compute(STR_PTR(text), STR_LEN(text));
+    if m.total_line_count != 10 { panic(1940); };
+    if m.retained_line_count != 8 { panic(1941); };
+    if project_overlay_line_map_get_start(m, 7) != 14 { panic(1942); };
+    // line 9 start via overflow scan should match on-demand
+    let via_map = project_overlay_line_map_line_start(m, STR_PTR(text), STR_LEN(text), 9);
+    let via_scan = project_text_line_start(STR_PTR(text), STR_LEN(text), 9);
+    if via_map != via_scan { panic(1943); };
+    if via_map != 18 { panic(1944); };
+}

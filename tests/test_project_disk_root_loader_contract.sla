@@ -1,0 +1,58 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "parse tsconfig files from static text via project wrapper"() {
+    let json = "{\"files\":[\"a.ts\",\"b.ts\"]}";
+    let files = project_parse_tsconfig_files_from_text(STR_PTR(json), STR_LEN(json));
+    if files.parse_ok != true { panic(910); };
+    if files.files_count != 2 { panic(911); };
+    if files.has_primary_file != true { panic(912); };
+    if files.has_secondary_file != true { panic(913); };
+    if files.primary_file_len != 4 { panic(914); };
+    if files.secondary_file_len != 4 { panic(915); };
+}
+
+@test "project join dir file resolves relative roots"() {
+    let dir = STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots");
+    let dir_len = STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots");
+    let joined = project_join_dir_file(dir, dir_len, STR_PTR("a.ts"), STR_LEN("a.ts"));
+    if joined.found != true { panic(870); };
+    if joined.file_name_len != dir_len + 1 + 4 { panic(871); };
+}
+
+@test "project disk root paths from config dual files"() {
+    let config = STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/tsconfig.json");
+    let config_len = STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/tsconfig.json");
+    let roots = project_disk_root_paths_from_config(config, config_len);
+    if roots.count != 2 { panic(900); };
+    if roots.has_primary != true { panic(901); };
+    if roots.has_secondary != true { panic(902); };
+    if roots.primary_project_path_len <= 0 { panic(903); };
+    if roots.secondary_project_path_len <= 0 { panic(904); };
+}
+
+@test "project collection loads configured disk root path shells from disk files entry"() {
+    let empty = project_collection_empty();
+    let config = STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/tsconfig.json");
+    let config_len = STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/tsconfig.json");
+    let loaded = project_collection_create_configured_project_from_disk(empty, config, config_len, 1);
+    if loaded.has_primary_configured_project != true { panic(890); };
+    if loaded.primary_configured_project.program.source_file_count != 2 { panic(891); };
+    if project_contains_file(loaded.primary_configured_project, STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/a.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/a.ts")) != true { panic(892); };
+    if project_contains_file(loaded.primary_configured_project, STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/b.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_roots/b.ts")) != true { panic(893); };
+    if loaded.primary_configured_project.program.has_primary_source_file != true { panic(894); };
+    if loaded.primary_configured_project.program.has_secondary_source_file != true { panic(895); };
+    if loaded.primary_configured_project.program.primary_source_file.text_len <= 0 { panic(896); };
+    if loaded.primary_configured_project.program.secondary_source_file.text_len <= 0 { panic(897); };
+    if loaded.primary_configured_project.program.primary_source_file.parse_ok != true { panic(898); };
+    if loaded.primary_configured_project.program.secondary_source_file.parse_ok != true { panic(899); };
+    if loaded.primary_configured_project.program.primary_source_file.node_count <= 0 { panic(905); };
+    if loaded.primary_configured_project.program.secondary_source_file.node_count <= 0 { panic(906); };
+}
+
+@test "project collection disk root loader missing config creates empty shell"() {
+    let empty = project_collection_empty();
+    let missing = project_collection_create_configured_project_from_disk(empty, STR_PTR("/tmp/no-such-tsconfig.json"), STR_LEN("/tmp/no-such-tsconfig.json"), 2);
+    if missing.has_primary_configured_project != true { panic(844); };
+    if missing.primary_configured_project.program.source_file_count != 0 { panic(845); };
+}

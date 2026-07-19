@@ -1,0 +1,145 @@
+@import "../members/compiler/src/compiler.sla"
+@import "../members/tsoptions/src/parsedcommandline.sla"
+
+// Pass 33: thread the Pass-32 `ParsedCommandLine` SLA value socket to
+// `members/compiler` Program — the retained-state handle Program owns
+// upstream is now reproduced in SLA: a Program carries an optional
+// `ParsedCommandLine`, set via `program_with_parsed_command_line(program, parsed)`,
+// read via `program_parsed_command_line(program)`, presence via
+// `program_has_parsed_command_line(program)`. Package boundary preserved:
+// `members/modulespecifiers` is NOT imported here (Program → ParsedCommandLine
+// is the direction the modulespecifiers host will later read).
+
+@test "program new does not carry a parsed command line by default"() {
+    let opts = program_options_default();
+    let state = program_state_from_counts(0, 0, opts.options);
+    let program = program_new(opts, state);
+    if program_has_parsed_command_line(program) != false { panic(9200); };
+    let parsed = program_parsed_command_line(program);
+    if parsed.has_source_to_project_reference != false { panic(9201); };
+    if parsed.has_output_dts_to_project_reference != false { panic(9202); };
+}
+
+@test "program new single file does not carry a parsed command line"() {
+    let opts = program_options_default();
+    let program = program_new_single_file(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    if program_has_parsed_command_line(program) != false { panic(9210); };
+}
+
+@test "program new two files does not carry a parsed command line"() {
+    let opts = program_options_default();
+    let program = program_new_two_files(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"), STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), STR_PTR("b = 2;"), STR_LEN("b = 2;"));
+    if program_has_parsed_command_line(program) != false { panic(9220); };
+}
+
+@test "program with parsed command line carries the parsed value"() {
+    let opts = program_options_default();
+    let state = program_state_from_counts(0, 0, opts.options);
+    let program = program_new(opts, state);
+    // Build a parsed command line with a source-to-project-reference map entry.
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 5);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r);
+    let parsed = parsed_command_line_from_maps(source_map, source_output_and_project_reference_map_empty(), STR_PTR("/proj"), STR_LEN("/proj"), true);
+    let program_with = program_with_parsed_command_line(program, parsed);
+    if program_has_parsed_command_line(program_with) != true { panic(9230); };
+    let got = program_parsed_command_line(program_with);
+    if got.has_source_to_project_reference != true { panic(9231); };
+    if got.has_current_directory != true { panic(9232); };
+    if got.current_directory_len != STR_LEN("/proj") { panic(9233); };
+    let h = parsed_command_line_source_to_project_reference_at(got, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.found != true { panic(9234); };
+    if h.ref.has_output_dts != true { panic(9235); };
+    if h.ref.output_dts_len != STR_LEN("/out/a.d.ts") { panic(9236); };
+    if h.ref.resolved_id != 5 { panic(9237); };
+}
+
+@test "parsed command line survives program_with_checker_pool shading"() {
+    let opts = program_options_default();
+    let state = program_state_from_counts(0, 0, opts.options);
+    let program = program_new(opts, state);
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/x/y.ts"), STR_LEN("/x/y.ts"), STR_PTR("/out/y.d.ts"), STR_LEN("/out/y.d.ts"), true, 11);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/x/y.ts"), STR_LEN("/x/y.ts"), r);
+    let parsed = parsed_command_line_from_maps(source_map, source_output_and_project_reference_map_empty(), STR_PTR("/proj"), STR_LEN("/proj"), true);
+    let program_with = program_with_parsed_command_line(program, parsed);
+    // program_with_checker_pool is a mutating helper that returns a Program with
+    // a new checker pool — the parsed_command_line slot must survive.
+    let pool = program_checker_pool_new();
+    let re_pooled = program_with_checker_pool(program_with, pool);
+    if program_has_parsed_command_line(re_pooled) != true { panic(9240); };
+    let got = program_parsed_command_line(re_pooled);
+    let h = parsed_command_line_source_to_project_reference_at(got, STR_PTR("/x/y.ts"), STR_LEN("/x/y.ts"));
+    if h.found != true { panic(9241); };
+    if h.ref.resolved_id != 11 { panic(9242); };
+}
+
+@test "program project reference lookup from source and output dts"() {
+    let opts = program_options_default();
+    let program = program_new(opts, program_state_from_counts(0, 0, opts.options));
+    let source_map = source_output_and_project_reference_map_empty();
+    let output_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts"), STR_PTR("/lib/dist/index.d.ts"), STR_LEN("/lib/dist/index.d.ts"), true, 21);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts"), r);
+    output_map = source_output_and_project_reference_map_with(output_map, STR_PTR("/lib/dist/index.d.ts"), STR_LEN("/lib/dist/index.d.ts"), r);
+    let parsed = parsed_command_line_from_maps(source_map, output_map, STR_PTR("/repo"), STR_LEN("/repo"), true);
+    let program_with = program_with_parsed_command_line(program, parsed);
+    let from_source = program_get_project_reference_from_source(program_with, STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts"));
+    let from_output = program_get_project_reference_from_output_dts(program_with, STR_PTR("/lib/dist/index.d.ts"), STR_LEN("/lib/dist/index.d.ts"));
+    if from_source.found != true { panic(9250); };
+    if from_source.ref.output_dts_len != STR_LEN("/lib/dist/index.d.ts") { panic(9251); };
+    if from_output.found != true { panic(9252); };
+    if from_output.ref.source_len != STR_LEN("/lib/src/index.ts") { panic(9253); };
+    if from_output.ref.resolved_id != 21 { panic(9254); };
+}
+
+@test "program parse file redirect source to declaration by default"() {
+    let opts = program_options_default();
+    let program = program_new(opts, program_state_from_counts(0, 0, opts.options));
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/pkg/src/a.ts"), STR_LEN("/pkg/src/a.ts"), STR_PTR("/pkg/dist/a.d.ts"), STR_LEN("/pkg/dist/a.d.ts"), true, 31);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/pkg/src/a.ts"), STR_LEN("/pkg/src/a.ts"), r);
+    let parsed = parsed_command_line_from_maps(source_map, source_output_and_project_reference_map_empty(), STR_PTR("/repo"), STR_LEN("/repo"), true);
+    let program_with = program_with_parsed_command_line(program, parsed);
+    let redirect = program_get_parse_file_redirect(program_with, STR_PTR("/pkg/src/a.ts"), STR_LEN("/pkg/src/a.ts"));
+    if redirect.has_redirect != true { panic(9260); };
+    if redirect.from_source != true { panic(9261); };
+    if redirect.from_output_dts != false { panic(9262); };
+    if redirect.redirect_len != STR_LEN("/pkg/dist/a.d.ts") { panic(9263); };
+    if redirect.resolved_id != 31 { panic(9264); };
+}
+
+@test "program parse file redirect declaration to source when enabled"() {
+    let base_opts = program_options_default();
+    let opts = program_options_with_source_of_project_reference(base_opts, true);
+    let program = program_new(opts, program_state_from_counts(0, 0, opts.options));
+    let output_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/pkg/src/a.ts"), STR_LEN("/pkg/src/a.ts"), STR_PTR("/pkg/dist/a.d.ts"), STR_LEN("/pkg/dist/a.d.ts"), true, 41);
+    output_map = source_output_and_project_reference_map_with(output_map, STR_PTR("/pkg/dist/a.d.ts"), STR_LEN("/pkg/dist/a.d.ts"), r);
+    let parsed = parsed_command_line_from_maps(source_output_and_project_reference_map_empty(), output_map, STR_PTR("/repo"), STR_LEN("/repo"), true);
+    let program_with = program_with_parsed_command_line(program, parsed);
+    let redirect = program_get_parse_file_redirect(program_with, STR_PTR("/pkg/dist/a.d.ts"), STR_LEN("/pkg/dist/a.d.ts"));
+    if redirect.has_redirect != true { panic(9270); };
+    if redirect.from_source != false { panic(9271); };
+    if redirect.from_output_dts != true { panic(9272); };
+    if redirect.redirect_len != STR_LEN("/pkg/src/a.ts") { panic(9273); };
+    if redirect.resolved_id != 41 { panic(9274); };
+}
+
+@test "program source from project reference requires option flag"() {
+    let base_opts = program_options_default();
+    let disabled_program = program_new(base_opts, program_state_from_counts(0, 0, base_opts.options));
+    let enabled_opts = program_options_with_source_of_project_reference(base_opts, true);
+    let enabled_program = program_new(enabled_opts, program_state_from_counts(0, 0, enabled_opts.options));
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts"), STR_PTR("/lib/dist/index.d.ts"), STR_LEN("/lib/dist/index.d.ts"), true, 51);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts"), r);
+    let parsed = parsed_command_line_from_maps(source_map, source_output_and_project_reference_map_empty(), STR_PTR("/repo"), STR_LEN("/repo"), true);
+    let disabled_with = program_with_parsed_command_line(disabled_program, parsed);
+    let enabled_with = program_with_parsed_command_line(enabled_program, parsed);
+    if program_is_source_from_project_reference(disabled_with, STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts")) != false { panic(9280); };
+    if program_is_source_from_project_reference(enabled_with, STR_PTR("/lib/src/index.ts"), STR_LEN("/lib/src/index.ts")) != true { panic(9281); };
+    let missing = program_get_parse_file_redirect(enabled_with, STR_PTR("/missing.ts"), STR_LEN("/missing.ts"));
+    if missing.has_redirect != false { panic(9282); };
+    if missing.redirect_len != STR_LEN("/missing.ts") { panic(9283); };
+}

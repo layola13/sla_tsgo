@@ -30,24 +30,100 @@ fn output_paths_empty() -> OutputPaths {
     };
 }
 
+fn output_paths_copy_bytes(out: ptr, off: int, src: ptr, src_len: int) -> int {
+    let i = 0;
+    while i < src_len {
+        SLA_BYTE_PUT(out, off + i, SLA_BYTE_AT(src, i));
+        i = i + 1;
+    }
+    return off + src_len;
+}
+
+fn output_paths_source_extension_len(source: ptr, source_len: int) -> int {
+    if path_ends_with_ascii(source, source_len, STR_PTR(".d.ts"), STR_LEN(".d.ts")) { return STR_LEN(".d.ts"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".d.mts"), STR_LEN(".d.mts")) { return STR_LEN(".d.mts"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".d.cts"), STR_LEN(".d.cts")) { return STR_LEN(".d.cts"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".tsx"), STR_LEN(".tsx")) { return STR_LEN(".tsx"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".jsx"), STR_LEN(".jsx")) { return STR_LEN(".jsx"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".mts"), STR_LEN(".mts")) { return STR_LEN(".mts"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".cts"), STR_LEN(".cts")) { return STR_LEN(".cts"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".ts"), STR_LEN(".ts")) { return STR_LEN(".ts"); };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".js"), STR_LEN(".js")) { return STR_LEN(".js"); };
+    return 0;
+}
+
+fn output_paths_js_extension(source: ptr, source_len: int) -> PathSlice {
+    if path_ends_with_ascii(source, source_len, STR_PTR(".mts"), STR_LEN(".mts")) { return PathSlice { ptr: STR_PTR(".mjs"), len: STR_LEN(".mjs") }; };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".mjs"), STR_LEN(".mjs")) { return PathSlice { ptr: STR_PTR(".mjs"), len: STR_LEN(".mjs") }; };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".cts"), STR_LEN(".cts")) { return PathSlice { ptr: STR_PTR(".cjs"), len: STR_LEN(".cjs") }; };
+    if path_ends_with_ascii(source, source_len, STR_PTR(".cjs"), STR_LEN(".cjs")) { return PathSlice { ptr: STR_PTR(".cjs"), len: STR_LEN(".cjs") }; };
+    return PathSlice { ptr: STR_PTR(".js"), len: STR_LEN(".js") };
+}
+
+fn output_paths_change_extension(source: ptr, source_len: int, ext: ptr, ext_len: int) -> PathSlice {
+    let remove_len = output_paths_source_extension_len(source, source_len);
+    let base_len = source_len;
+    if remove_len > 0 { base_len = source_len - remove_len; };
+    let out = SLA_BUF_ALLOC(base_len + ext_len);
+    let off = output_paths_copy_bytes(out, 0, source, base_len);
+    output_paths_copy_bytes(out, off, ext, ext_len);
+    return PathSlice { ptr: out, len: base_len + ext_len };
+}
+
+fn output_paths_append_suffix(source: ptr, source_len: int, suffix: ptr, suffix_len: int) -> PathSlice {
+    let out = SLA_BUF_ALLOC(source_len + suffix_len);
+    let off = output_paths_copy_bytes(out, 0, source, source_len);
+    output_paths_copy_bytes(out, off, suffix, suffix_len);
+    return PathSlice { ptr: out, len: source_len + suffix_len };
+}
+
+fn output_paths_base_name(source: ptr, source_len: int) -> PathSlice {
+    let start = 0;
+    let i = 0;
+    while i < source_len {
+        let ch = SLA_BYTE_AT(source, i);
+        if is_any_directory_separator(ch) { start = i + 1; };
+        i = i + 1;
+    }
+    let base_len = source_len - start;
+    let base = SLA_BUF_ALLOC(base_len);
+    let j = 0;
+    while j < base_len {
+        SLA_BYTE_PUT(base, j, SLA_BYTE_AT(source, start + j));
+        j = j + 1;
+    }
+    return PathSlice { ptr: base, len: base_len };
+}
+
 fn output_paths_for_file(source: ptr, source_len: int, declaration: bool, source_map: bool) -> OutputPaths {
-    let js_len = source_len;
+    let js_ext = output_paths_js_extension(source, source_len);
+    let js_path = output_paths_change_extension(source, source_len, js_ext.ptr, js_ext.len);
+    let map_path = PathSlice { ptr: "", len: 0 };
+    if source_map {
+        map_path = output_paths_append_suffix(js_path.ptr, js_path.len, STR_PTR(".map"), STR_LEN(".map"));
+    };
+    let dts_path = PathSlice { ptr: "", len: 0 };
+    let dts_map_path = PathSlice { ptr: "", len: 0 };
+    if declaration {
+        dts_path = output_paths_change_extension(source, source_len, STR_PTR(".d.ts"), STR_LEN(".d.ts"));
+        dts_map_path = output_paths_append_suffix(dts_path.ptr, dts_path.len, STR_PTR(".map"), STR_LEN(".map"));
+    };
     let map_len = 0;
-    if source_map { map_len = source_len + 4; };
+    if source_map { map_len = map_path.len; };
     let dts_len = 0;
     let dts_map_len = 0;
     if declaration {
-        dts_len = source_len + 2;
-        dts_map_len = source_len + 6;
+        dts_len = dts_path.len;
+        dts_map_len = dts_map_path.len;
     };
     return OutputPaths {
-        js_file_path: source,
-        js_file_len: js_len,
-        source_map_path: source,
+        js_file_path: js_path.ptr,
+        js_file_len: js_path.len,
+        source_map_path: map_path.ptr,
         source_map_len: map_len,
-        declaration_path: source,
+        declaration_path: dts_path.ptr,
         declaration_len: dts_len,
-        declaration_map_path: source,
+        declaration_map_path: dts_map_path.ptr,
         declaration_map_len: dts_map_len,
     };
 }

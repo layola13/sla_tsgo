@@ -1,0 +1,16 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "open helpers empty and one"() {
+    let empty = project_open_configured_projects_empty();
+    if empty.count != 0 { panic(1); };
+    if empty.has_secondary != false { panic(2); };
+    let one = project_open_configured_projects_one(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"));
+    if one.count != 1 { panic(3); };
+    if one.has_primary != true { panic(4); };
+    if one.primary_project_path_len != STR_LEN("/repo/tsconfig.json") { panic(5); };
+    let two = project_open_configured_projects_two(STR_PTR("/repo/a/tsconfig.json"), STR_LEN("/repo/a/tsconfig.json"), STR_PTR("/repo/b/tsconfig.json"), STR_LEN("/repo/b/tsconfig.json"));
+    if two.count != 2 { panic(6); };
+    if two.has_secondary != true { panic(7); };
+    if two.secondary_project_path_len != STR_LEN("/repo/b/tsconfig.json") { panic(8); };
+}

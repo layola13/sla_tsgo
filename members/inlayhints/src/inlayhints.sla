@@ -78,3 +78,19 @@ fn inlay_hints_for_summary(parse: ParseResult, parameter_name_hints: bool, param
 fn inlay_hints_for_file(parse: ParseResult, parameter_name_hints: bool, type_hints: bool, enum_value_hints: bool) -> InlayHintResult {
     return inlay_hints_for_summary(parse, parameter_name_hints, type_hints, type_hints, type_hints, type_hints, enum_value_hints);
 }
+
+// Inlay hints summarised over retained resolved-module / type-resolution entries.
+// Mirrors Go ProvideInlayHint where type hints come from typed references resolved by
+// the program module resolver. Each retained type resolution contributes one type hint;
+// each retained module contributes one parameter-name hint stub for its import binding.
+fn inlay_hints_for_resolved_modules(resolved_module_count: int, type_resolution_count: int, parameter_name_hints: bool, type_hints: bool, enum_value_hints: bool) -> InlayHintResult {
+    if resolved_module_count <= 0 { if type_resolution_count <= 0 { return inlay_hints_none(INLAY_HINT_NO_SOURCE); }; };
+    let types = 0;
+    if type_hints { types = type_resolution_count; };
+    let params = 0;
+    if parameter_name_hints { params = resolved_module_count; };
+    let enums = 0;
+    if enum_value_hints { enums = type_resolution_count; };
+    return inlay_hints_from_counts(types, params, enums);
+}
+

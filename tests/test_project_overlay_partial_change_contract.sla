@@ -1,0 +1,50 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "line char position maps simple ascii text"() {
+    let text = "ab\ncd\nef";
+    let p0 = project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 0, 1);
+    if p0 != 1 { panic(1700); };
+    let p1 = project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 1, 0);
+    if p1 != 3 { panic(1701); };
+    let p2 = project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 1, 2);
+    if p2 != 5 { panic(1702); };
+    let p3 = project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 2, 1);
+    if p3 != 7 { panic(1703); };
+    let past = project_text_position_from_line_char(STR_PTR(text), STR_LEN(text), 9, 0);
+    if past != STR_LEN(text) { panic(1704); };
+}
+
+@test "range change splices middle text"() {
+    let text = "let a = 1;";
+    let applied = project_text_apply_range_change(STR_PTR(text), STR_LEN(text), 4, 5, STR_PTR("b"), STR_LEN("b"));
+    if applied.found != true { panic(1710); };
+    if applied.text_len != STR_LEN("let b = 1;") { panic(1711); };
+    if SLA_BYTE_AT(applied.text, 4) != 98 { panic(1712); };
+}
+
+@test "partial did change updates overlay and program text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    // replace 'a' at line 0 char 4 with "value"
+    let changed = project_session_did_change_file_with_partial_text(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), 0, 4, 0, 5, STR_PTR("value"), STR_LEN("value"), 2);
+    if changed.current_snapshot.collection.open_file_matches_disk_text != false { panic(1720); };
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let value = 1;") { panic(1721); };
+    if SLA_BYTE_AT(changed.current_snapshot.collection.open_file_text, 4) != 118 { panic(1722); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("let value = 1;") { panic(1723); };
+}
+
+@test "partial insert at end appends text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let changed = project_session_did_change_file_with_partial_text(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), 0, 10, 0, 10, STR_PTR(" // x"), STR_LEN(" // x"), 2);
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 1; // x") { panic(1730); };
+}

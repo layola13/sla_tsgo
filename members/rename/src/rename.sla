@@ -71,3 +71,36 @@ fn rename_file_summary(parse: ParseResult, file_count: int, include_rename_file:
     if include_rename_file == true { rename_files = files; };
     return RenameResult { status: RENAME_OK, edit_count: edits, file_count: files, range_count: edits, placeholder_count: 0, rename_file_count: rename_files, prepare_count: 0, primary_kind: RENAME_KIND_FILE };
 }
+
+// PrepareRename driven by retained resolved-module / type-resolution entries for the
+// active file. Mirrors Go PrepareRename where a valid rename location must resolve through
+// program symbol state; any retained resolved module or type resolution indicates a
+// well-defined symbol at the position, returning range_count=1, placeholder_count=1.
+fn rename_prepare_from_retained_modules(resolved_module_count: int, type_resolution_count: int) -> RenameResult {
+    if resolved_module_count <= 0 { if type_resolution_count <= 0 { return rename_none(RENAME_NO_POSITION); }; };
+    return RenameResult { status: RENAME_OK, edit_count: 0, file_count: 1, range_count: 1, placeholder_count: 1, rename_file_count: 0, prepare_count: 1, primary_kind: RENAME_KIND_SYMBOL };
+}
+
+// TextDocument/rename driven by retained resolved-module entries for the active file.
+// Mirrors Go GetEditsForRename where the rename target's occurrences across files are
+// fetched from program-workspace symbol references; each retained resolved module
+// contributes an occurrence edit/range across the referenced files supplied by the caller.
+fn rename_symbol_from_retained_modules(resolved_module_count: int, file_count: int) -> RenameResult {
+    if resolved_module_count <= 0 { return rename_none(RENAME_NO_POSITION); };
+    let files = rename_normalize_file_count(file_count);
+    let edits = resolved_module_count;
+    return RenameResult { status: RENAME_OK, edit_count: edits, file_count: files, range_count: edits, placeholder_count: 0, rename_file_count: 0, prepare_count: 0, primary_kind: RENAME_KIND_SYMBOL };
+}
+
+// File-rename driven by retained resolved-module entries for the active file. Mirrors Go
+// GetEditsForFileRename where the renamed file's occurrences across files are program-derived;
+// each retained resolved module contributes an edit/range across the supplied files, and
+// including RenameFile ops ticks `rename_file_count` for each file.
+fn rename_file_summary_from_retained_modules(resolved_module_count: int, file_count: int, include_rename_file: bool) -> RenameResult {
+    if resolved_module_count <= 0 { return rename_none(RENAME_NO_POSITION); };
+    let files = rename_normalize_file_count(file_count);
+    let edits = resolved_module_count;
+    let rename_files = 0;
+    if include_rename_file == true { rename_files = files; };
+    return RenameResult { status: RENAME_OK, edit_count: edits, file_count: files, range_count: edits, placeholder_count: 0, rename_file_count: rename_files, prepare_count: 0, primary_kind: RENAME_KIND_FILE };
+}

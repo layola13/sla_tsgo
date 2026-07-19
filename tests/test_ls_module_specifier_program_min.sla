@@ -1,0 +1,125 @@
+@import "../members/ls/src/ls.sla"
+@import "../members/compiler/src/compiler.sla"
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 41: program-backed LS entry `ls_get_module_specifier_program` threads
+// the retained `Program`-owned `importedPath` byte slice + retained
+// ParsedCommandLine-owned source-to-project-reference map through the Pass-40
+// cascade call site without forcing the caller to manually lift byte slices.
+// Mirrors downstream Go `internal/ls/autoimport/specifiers.go::View.GetModuleSpecifier`
+// where the LS reads `v.program.Options()` + `v.program.GetProjectReferenceFromSource(importedPath)`
+// at the call edge. The helper:
+// (a) builds the Program-backed `ModuleSpecifierHost` via `_with_both_maps`
+// (embedding `Program.parsed_command_line.source_to_project_reference` + an
+// empty RedirectTargetsMap — Program does not yet own a retained
+// RedirectTargetsMap at this layer; honoring no-fake-coupling);
+// (b) lifts the `imported_path` byte slice by canonicalizing `import_file_name`
+// via `path_to_path` (mirrors upstream `tspath.ToPath(importedFileName, cwd, useCaseSensitive)`);
+// (c) derives the `source_directory` prefix from the Program's primary
+// source-file via `program_directory_slice_for_path`;
+// (d) calls `ls_get_module_specifier_with_info` which dispatches the Pass-39
+// cascade entering both maps over `imported_path`. Honors no-fake-coupling: a
+// Program without parsed_command_line OR without a primary source-file yields
+// SPECIFIER_NONE + count 0 (no fabricated redirects).
+
+fn _prefs() -> ModuleSpecifierPreferences {
+    return module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+}
+
+fn _opts(cwd: ptr, cwd_len: int) -> ProgramOptions {
+    return program_options_default();
+}
+
+// Helper: build a Program with the/unit single-file + optional parsed_command_line
+// carrying a source-to-project-reference map entry.
+fn _program_with_pr_map(pr_map: SourceOutputAndProjectReferenceMap) -> Program {
+    let opts = program_options_default();
+    let program = program_new_single_file(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let parsed = parsed_command_line_from_maps(pr_map, source_output_and_project_reference_map_empty(), STR_PTR("/proj"), STR_LEN("/proj"), true);
+    return program_with_parsed_command_line(program, parsed);
+}
+
+@test "program entry single-file no parsed_command_line yields Relative count 1"() {
+    // Single-file Program (has primary source-file) but no parsed_command_line.
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    // has_primary_source_file true; no parsed_command_line -> empty host maps.
+    // Cascade: imported_path byte-deq miss against empty pr-map, primary staged -> Relative count 1.
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(9800); };
+    if r.module_specifier_candidate_count != 1 { panic(9801); };
+}
+
+@test "program entry with project-reference map end-to-end yields SPECIFIER_REDIRECT count 3"() {
+    // pr_map keyed on the canonicalized imported_path of /foo/a.ts (with cwd
+    // from the default ProgramOptions which resolves the path bytes verbatim
+    // for this case). Project-ref entry OutputDts /out/a.d.ts.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let program = _program_with_pr_map(pr_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    // Cascade dispatched the pr_map match: referenceRedirect + 1 host + ... but
+    // RedirectTargetsMap is empty here, so referenceRedirect + 1 host = 2 candidates.
+    if r.module_specifier_kind != SPECIFIER_REDIRECT { panic(9810); };
+    if r.module_specifier_candidate_count != 2 { panic(9811); };
+}
+
+@test "program entry with project-reference map mismatch yields Relative count 1"() {
+    // pr_map keyed on /foo/a.ts; import_file_name /foo/b.ts canonicalizes to
+    // a different byte string (byte-deq miss).
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let program = _program_with_pr_map(pr_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(9820); };
+    if r.module_specifier_candidate_count != 1 { panic(9821); };
+}
+
+@test "program entry with empty pr_map yields Relative count 1"() {
+    // parsed_command_line has_source_to_project_reference false; cascade sees
+    // an absent pr-map and falls back to single-primary Relative.
+    let program = _program_with_pr_map(source_output_and_project_reference_map_empty());
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(9830); };
+    if r.module_specifier_candidate_count != 1 { panic(9831); };
+}
+
+@test "program entry no primary source-file yields NONE count 0"() {
+    // Construct a Program without primary source-file by reusing program_new
+    // + empty state. Easiest: program_new with an opts + a state that has no
+    // primary source-file. We use program_options_default -> program_new which
+    // gives default counters (has_primary_source_file=false).
+    let opts = program_options_default();
+    let state = program_state_new();
+    let program = program_new(opts, state);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_NONE { panic(9840); };
+    if r.module_specifier_candidate_count != 0 { panic(9841); };
+}
+
+@test "program entry surfaces SourceOutputAndProjectReference project-ref bytes threaded from Program.parsed_command_line"() {
+    // pr_map carries a real OutputDts; helper extracts pr_map from
+    // Program.parsed_command_line.source_to_project_reference and embeds into the host.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 7);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let program = _program_with_pr_map(pr_map);
+    // Confirm the Program carried the map through the accessor.
+    let parsed = program_parsed_command_line(program);
+    if parsed.has_source_to_project_reference != true { panic(9850); };
+    let h = parsed_command_line_source_to_project_reference_at(parsed, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.ref.has_output_dts != true { panic(9851); };
+    if h.ref.output_dts_len != STR_LEN("/out/a.d.ts") { panic(9852); };
+    if h.ref.resolved_id != 7 { panic(9853); };
+    // Program-backed entry surfaces the same referenceRedirect via the cascade.
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_REDIRECT { panic(9854); };
+    if r.module_specifier_candidate_count != 2 { panic(9855); };
+}

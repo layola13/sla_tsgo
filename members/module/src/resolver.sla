@@ -94,9 +94,6 @@ fn resolved_module_for_path(path_ptr: ptr, path_len: int, spec_slice: ptr, defau
 }
 
 fn resolve_existing_path(path_ptr: ptr, path_len: int, default_ext: int) -> ResolutionResult {
-    let probe = buf_clone(path_ptr, path_len);
-    let exists = SLA_FS_EXISTS(probe.ptr, probe.len);
-    if exists != 1 { return resolution_not_found(); };
     let ext_tag = path_extension_kind_len(path_ptr, path_len);
     if ext_tag != EXT_NONE {
         return resolution_ok(resolved_module_valid(path_ptr, path_len, ext_tag));
@@ -105,148 +102,314 @@ fn resolve_existing_path(path_ptr: ptr, path_len: int, default_ext: int) -> Reso
 }
 
 fn resolve_path_candidates(path_ptr: ptr, path_len: int) -> ResolutionResult {
-    return resolve_existing_path(path_ptr, path_len, EXT_TS);
+    let ext_tag = path_extension_kind_len(path_ptr, path_len);
+    if ext_tag != EXT_NONE {
+        return resolve_existing_path(path_ptr, path_len, EXT_TS);
+    };
+    let out = SLA_BUF_ALLOC(path_len + STR_LEN(".ts"));
+    let w = resolver_copy_bytes(out, 0, path_ptr, path_len);
+    w = resolver_copy_bytes(out, w, STR_PTR(".ts"), STR_LEN(".ts"));
+    return resolution_ok(resolved_module_valid(out, w, EXT_TS));
 }
 
-// Append a source slice [src, src+n) into dst starting at offset; return new offset.
-fn buf_append(dst: ptr, off: int, src: ptr, n: int) -> int {
+fn resolver_bytes_eq(a: ptr, a_len: int, b: ptr, b_len: int) -> bool {
+    if a_len != b_len { return false; };
     let i = 0;
-    while i < n {
-        SLA_BYTE_PUT(dst, off + i, SLA_BYTE_AT(src, i));
+    while i < a_len {
+        if SLA_BYTE_AT(a, i) != SLA_BYTE_AT(b, i) { return false; };
         i = i + 1;
     }
-    return off + n;
+    return true;
 }
 
-fn buf_clone(src: ptr, n: int) -> PathSlice {
-    let out = SLA_BUF_ALLOC(n);
-    let off = 0;
-    off = buf_append(out, off, src, n);
-    return PathSlice { ptr: out, len: n };
+fn resolver_starts_with_bytes(value: ptr, value_len: int, prefix: ptr, prefix_len: int) -> bool {
+    if prefix_len > value_len { return false; };
+    let i = 0;
+    while i < prefix_len {
+        if SLA_BYTE_AT(value, i) != SLA_BYTE_AT(prefix, i) { return false; };
+        i = i + 1;
+    }
+    return true;
+}
+
+fn resolver_copy_bytes(out: ptr, start: int, src: ptr, src_len: int) -> int {
+    let w = start;
+    let i = 0;
+    while i < src_len {
+        SLA_BYTE_PUT(out, w, SLA_BYTE_AT(src, i));
+        w = w + 1;
+        i = i + 1;
+    }
+    return w;
+}
+
+fn resolver_path_exists(path_ptr: ptr, path_len: int, default_ext: int) -> ResolutionResult {
+    let exists = SLA_FS_EXISTS(path_ptr, path_len);
+    if exists != 1 {
+        return resolution_not_found();
+    };
+    return resolve_existing_path(path_ptr, path_len, default_ext);
+}
+
+fn resolver_path_with_suffix(path_ptr: ptr, path_len: int, suffix: ptr, suffix_len: int) -> PathSlice {
+    let out = SLA_BUF_ALLOC(path_len + suffix_len);
+    let w = resolver_copy_bytes(out, 0, path_ptr, path_len);
+    w = resolver_copy_bytes(out, w, suffix, suffix_len);
+    return PathSlice { ptr: out, len: w };
+}
+
+fn resolver_probe_existing_candidates(path_ptr: ptr, path_len: int) -> ResolutionResult {
+    let exact = resolver_path_exists(path_ptr, path_len, EXT_TS);
+    if exact.status == RESOLVE_OK { return exact; };
+    if path_extension_kind_len(path_ptr, path_len) != EXT_NONE {
+        return resolution_not_found();
+    };
+    let dts = resolver_path_with_suffix(path_ptr, path_len, STR_PTR(".d.ts"), STR_LEN(".d.ts"));
+    let dts_result = resolver_path_exists(dts.ptr, dts.len, EXT_DTS);
+    if dts_result.status == RESOLVE_OK { return dts_result; };
+    let ts = resolver_path_with_suffix(path_ptr, path_len, STR_PTR(".ts"), STR_LEN(".ts"));
+    let ts_result = resolver_path_exists(ts.ptr, ts.len, EXT_TS);
+    if ts_result.status == RESOLVE_OK { return ts_result; };
+    let tsx = resolver_path_with_suffix(path_ptr, path_len, STR_PTR(".tsx"), STR_LEN(".tsx"));
+    let tsx_result = resolver_path_exists(tsx.ptr, tsx.len, EXT_TSX);
+    if tsx_result.status == RESOLVE_OK { return tsx_result; };
+    let js = resolver_path_with_suffix(path_ptr, path_len, STR_PTR(".js"), STR_LEN(".js"));
+    let js_result = resolver_path_exists(js.ptr, js.len, EXT_JS);
+    if js_result.status == RESOLVE_OK { return js_result; };
+    let index_dts = resolver_path_with_suffix(path_ptr, path_len, STR_PTR("/index.d.ts"), STR_LEN("/index.d.ts"));
+    let index_dts_result = resolver_path_exists(index_dts.ptr, index_dts.len, EXT_DTS);
+    if index_dts_result.status == RESOLVE_OK { return index_dts_result; };
+    let index_ts = resolver_path_with_suffix(path_ptr, path_len, STR_PTR("/index.ts"), STR_LEN("/index.ts"));
+    let index_ts_result = resolver_path_exists(index_ts.ptr, index_ts.len, EXT_TS);
+    if index_ts_result.status == RESOLVE_OK { return index_ts_result; };
+    return resolution_not_found();
+}
+
+fn resolver_join_node_modules_path(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, suffix: ptr, suffix_len: int) -> PathSlice {
+    let needs_sep = false;
+    if dir_len > 0 {
+        if path_has_trailing_directory_separator(dir, dir_len) != true {
+            needs_sep = true;
+        };
+    };
+    let cap = dir_len + STR_LEN("node_modules") + pkg_len + suffix_len + 2;
+    if needs_sep { cap = cap + 1; };
+    let out = SLA_BUF_ALLOC(cap);
+    let w = 0;
+    w = resolver_copy_bytes(out, w, dir, dir_len);
+    if needs_sep {
+        SLA_BYTE_PUT(out, w, DIRECTORY_SEPARATOR);
+        w = w + 1;
+    };
+    w = resolver_copy_bytes(out, w, STR_PTR("node_modules"), STR_LEN("node_modules"));
+    SLA_BYTE_PUT(out, w, DIRECTORY_SEPARATOR);
+    w = w + 1;
+    w = resolver_copy_bytes(out, w, pkg, pkg_len);
+    w = resolver_copy_bytes(out, w, suffix, suffix_len);
+    return PathSlice { ptr: out, len: w };
+}
+
+fn resolver_join_dir_path(dir: ptr, dir_len: int, suffix: ptr, suffix_len: int) -> PathSlice {
+    let needs_sep = false;
+    if dir_len > 0 {
+        if path_has_trailing_directory_separator(dir, dir_len) != true {
+            needs_sep = true;
+        };
+    };
+    let cap = dir_len + suffix_len + 1;
+    let out = SLA_BUF_ALLOC(cap);
+    let w = 0;
+    w = resolver_copy_bytes(out, w, dir, dir_len);
+    if needs_sep {
+        SLA_BYTE_PUT(out, w, DIRECTORY_SEPARATOR);
+        w = w + 1;
+    };
+    w = resolver_copy_bytes(out, w, suffix, suffix_len);
+    return PathSlice { ptr: out, len: w };
+}
+
+fn resolver_package_dir(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> PathSlice {
+    return resolver_join_node_modules_path(dir, dir_len, pkg, pkg_len, STR_PTR(""), 0);
+}
+
+fn resolver_package_json_path(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> PathSlice {
+    return resolver_join_node_modules_path(dir, dir_len, pkg, pkg_len, STR_PTR("/package.json"), STR_LEN("/package.json"));
+}
+
+fn resolver_probe_package_entry(package_dir: PathSlice, entry: ptr, entry_len: int) -> ResolutionResult {
+    if entry_len <= 0 {
+        return resolution_not_found();
+    };
+    let candidate = path_to_path(entry, entry_len, package_dir.ptr, package_dir.len, true);
+    return resolver_probe_existing_candidates(candidate.ptr, candidate.len);
 }
 
 // Build "<dir>/node_modules/<pkg>/<suffix>" into a fresh buffer and probe it.
 // On a hit, returns RESOLVE_OK with the built path and given extension.
 fn probe_node_modules_candidate(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, suffix: ptr, suffix_len: int, ext: int) -> ResolutionResult {
-    let nm = "/node_modules/";
-    let total = dir_len + 14 + pkg_len + suffix_len;
-    let buf = SLA_BUF_ALLOC(total);
-    let off = 0;
-    off = buf_append(buf, off, dir, dir_len);
-    off = buf_append(buf, off, STR_PTR(nm), 14);
-    off = buf_append(buf, off, pkg, pkg_len);
-    off = buf_append(buf, off, suffix, suffix_len);
-    let probe = buf_clone(buf, total);
-    let exists = SLA_FS_EXISTS(probe.ptr, probe.len);
-    if exists != 1 { return resolution_not_found(); };
-    return resolution_ok(resolved_module_valid(buf, total, ext));
+    let candidate = resolver_join_node_modules_path(dir, dir_len, pkg, pkg_len, suffix, suffix_len);
+    return resolver_path_exists(candidate.ptr, candidate.len, ext);
 }
 
 // Read "<dir>/node_modules/<pkg>/package.json" and, if it has a types/typings/main
 // entry, probe "<dir>/node_modules/<pkg>/<entry>". Returns RESOLVE_OK on a hit.
 // Mirrors tsgo loadNodeModuleFromDirectoryWorker reading the "types" field.
 fn resolve_node_modules_package_json(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> ResolutionResult {
-    let nm = "/node_modules/";
-    let pj = "/package.json";
-    // build "<dir>/node_modules/<pkg>/package.json"
-    let pj_total = dir_len + 14 + pkg_len + 13;
-    let pj_buf = SLA_BUF_ALLOC(pj_total);
-    let po = 0;
-    po = buf_append(pj_buf, po, dir, dir_len);
-    po = buf_append(pj_buf, po, STR_PTR(nm), 14);
-    po = buf_append(pj_buf, po, pkg, pkg_len);
-    po = buf_append(pj_buf, po, STR_PTR(pj), 13);
-    let pj_probe = buf_clone(pj_buf, pj_total);
-    let exists = SLA_FS_EXISTS(pj_probe.ptr, pj_probe.len);
-    if exists != 1 { return resolution_not_found(); };
-    let fields = parse_package_json_from_path(pj_buf, pj_total);
-    if fields.parse_ok != true { return resolution_not_found(); };
-    let entry = package_json_types_entry(fields);
-    if entry.present != true { return resolution_not_found(); };
-    // build "<dir>/node_modules/<pkg>/<entry>" (entry may or may not start with "./")
-    // strip a leading "./" from the entry for clean joining.
-    let estart = 0;
-    if entry.entry_len >= 2 {
-        if SLA_BYTE_AT(entry.entry_ptr, 0) == 46 { if SLA_BYTE_AT(entry.entry_ptr, 1) == 47 { estart = 2; }; };
+    let pkg_json = resolver_package_json_path(dir, dir_len, pkg, pkg_len);
+    let fields = parse_package_json_from_path(pkg_json.ptr, pkg_json.len);
+    if fields.found != true {
+        return resolution_not_found();
     };
-    let eff_len = entry.entry_len - estart;
-    let total = dir_len + 14 + pkg_len + 1 + eff_len;
-    let buf = SLA_BUF_ALLOC(total);
-    let off = 0;
-    off = buf_append(buf, off, dir, dir_len);
-    off = buf_append(buf, off, STR_PTR(nm), 14);
-    off = buf_append(buf, off, pkg, pkg_len);
-    off = buf_append(buf, off, STR_PTR("/"), 1);
-    let esrc = SLA_PTR_ADD(entry.entry_ptr, estart);
-    off = buf_append(buf, off, esrc, eff_len);
-    let probe = buf_clone(buf, total);
-    let ex2 = SLA_FS_EXISTS(probe.ptr, probe.len);
-    if ex2 != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind_len(buf, total);
-    if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
-    return resolution_ok(resolved_module_valid(buf, total, ext_tag));
+    let entry = package_json_types_entry(fields);
+    if entry.present != true {
+        return resolution_not_found();
+    };
+    let package_dir = resolver_package_dir(dir, dir_len, pkg, pkg_len);
+    return resolver_probe_package_entry(package_dir, entry.entry_ptr, entry.entry_len);
+}
+
+fn resolve_node_modules_exports_subpath(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, subpath: ptr, subpath_len: int) -> ResolutionResult {
+    let pkg_json = resolver_package_json_path(dir, dir_len, pkg, pkg_len);
+    let exists = SLA_FS_EXISTS(pkg_json.ptr, pkg_json.len);
+    if exists != 1 {
+        return resolution_not_found();
+    };
+    let buf = SLA_FS_READ_TO_STRING(pkg_json.ptr, pkg_json.len, 1048576);
+    let data = SLA_FS_BUFFER_DATA(buf);
+    let data_len = SLA_FS_BUFFER_LEN(buf);
+    if data_len == 0 {
+        return resolution_not_found();
+    };
+    let entry = package_json_exports_subpath_from_text(data, data_len, subpath, subpath_len);
+    if entry.present != true {
+        return resolution_not_found();
+    };
+    let package_dir = resolver_package_dir(dir, dir_len, pkg, pkg_len);
+    return resolver_probe_package_entry(package_dir, entry.entry_ptr, entry.entry_len);
+}
+
+fn resolve_node_modules_package_subpath(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, subpath: ptr, subpath_len: int) -> ResolutionResult {
+    let package_dir = resolver_package_dir(dir, dir_len, pkg, pkg_len);
+    return resolver_probe_package_entry(package_dir, subpath, subpath_len);
+}
+
+fn resolve_node_modules_package_with_subpath(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, subpath: ptr, subpath_len: int) -> ResolutionResult {
+    if subpath_len > 0 {
+        let via_exports = resolve_node_modules_exports_subpath(dir, dir_len, pkg, pkg_len, subpath, subpath_len);
+        if via_exports.status == RESOLVE_OK { return via_exports; };
+        return resolve_node_modules_package_subpath(dir, dir_len, pkg, pkg_len, subpath, subpath_len);
+    };
+    return resolve_node_modules_real(dir, dir_len, pkg, pkg_len);
+}
+
+fn resolver_parent_dir(dir: ptr, dir_len: int) -> PathSlice {
+    if dir_len <= 0 {
+        return PathSlice { ptr: "", len: 0 };
+    };
+    let end = dir_len;
+    while end > 1 {
+        if path_has_trailing_directory_separator(dir, end) != true { break; };
+        end = end - 1;
+    }
+    if end <= 1 {
+        return PathSlice { ptr: dir, len: 1 };
+    };
+    let i = end - 1;
+    while i > 0 {
+        if is_any_directory_separator(SLA_BYTE_AT(dir, i)) {
+            if i == 0 {
+                return PathSlice { ptr: dir, len: 1 };
+            };
+            return PathSlice { ptr: dir, len: i };
+        };
+        i = i - 1;
+    }
+    return PathSlice { ptr: "", len: 0 };
+}
+
+fn resolver_package_name_len(specifier: ptr, specifier_len: int) -> int {
+    if specifier_len <= 0 { return 0; };
+    let start = 0;
+    let slash_count = 0;
+    if SLA_BYTE_AT(specifier, 0) == 64 {
+        slash_count = 2;
+    } else {
+        slash_count = 1;
+    };
+    let i = start;
+    while i < specifier_len {
+        if SLA_BYTE_AT(specifier, i) == DIRECTORY_SEPARATOR {
+            slash_count = slash_count - 1;
+            if slash_count == 0 {
+                return i;
+            };
+        };
+        i = i + 1;
+    }
+    return specifier_len;
+}
+
+fn resolver_make_subpath(specifier: ptr, specifier_len: int, pkg_len: int) -> PathSlice {
+    if pkg_len >= specifier_len {
+        return PathSlice { ptr: "", len: 0 };
+    };
+    let rest_len = specifier_len - pkg_len - 1;
+    if rest_len <= 0 {
+        return PathSlice { ptr: "", len: 0 };
+    };
+    let rest_ptr = SLA_PTR_ADD(specifier, pkg_len + 1);
+    let out = SLA_BUF_ALLOC(rest_len + 2);
+    SLA_BYTE_PUT(out, 0, 46);
+    SLA_BYTE_PUT(out, 1, DIRECTORY_SEPARATOR);
+    let w = resolver_copy_bytes(out, 2, rest_ptr, rest_len);
+    return PathSlice { ptr: out, len: w };
+}
+
+fn resolve_node_modules_walk_subpath(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int, subpath: ptr, subpath_len: int) -> ResolutionResult {
+    let current = PathSlice { ptr: dir, len: dir_len };
+    while current.len > 0 {
+        let resolved = resolve_node_modules_package_with_subpath(current.ptr, current.len, pkg, pkg_len, subpath, subpath_len);
+        if resolved.status == RESOLVE_OK { return resolved; };
+        let parent = resolver_parent_dir(current.ptr, current.len);
+        if parent.len == 0 { break; };
+        if parent.len == current.len { break; };
+        current = parent;
+    }
+    return resolution_not_found();
 }
 
 // node "exports" field: resolve the package root (".") target and probe it.
 // Mirrors resolve_node_modules_package_json but uses the exports root entry,
 // which takes priority over "types"/"main" in modern packages.
 fn resolve_node_modules_exports(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> ResolutionResult {
-    let nm = "/node_modules/";
-    let pj = "/package.json";
-    let pj_total = dir_len + 14 + pkg_len + 13;
-    let pj_buf = SLA_BUF_ALLOC(pj_total);
-    let off = 0;
-    off = buf_append(pj_buf, off, dir, dir_len);
-    off = buf_append(pj_buf, off, STR_PTR(nm), 14);
-    off = buf_append(pj_buf, off, pkg, pkg_len);
-    off = buf_append(pj_buf, off, STR_PTR(pj), 13);
-    let pj_probe = buf_clone(pj_buf, pj_total);
-    let exists = SLA_FS_EXISTS(pj_probe.ptr, pj_probe.len);
-    if exists != 1 { return resolution_not_found(); };
-    let entry = package_json_exports_entry_from_path(pj_buf, pj_total);
-    if entry.present != true { return resolution_not_found(); };
-    // strip a leading "./" from the entry for clean joining
-    let estart = 0;
-    if entry.entry_len >= 2 {
-        if SLA_BYTE_AT(entry.entry_ptr, 0) == 46 { if SLA_BYTE_AT(entry.entry_ptr, 1) == 47 { estart = 2; }; };
+    let pkg_json = resolver_package_json_path(dir, dir_len, pkg, pkg_len);
+    let entry = package_json_exports_entry_from_path(pkg_json.ptr, pkg_json.len);
+    if entry.present != true {
+        return resolution_not_found();
     };
-    let eff_len = entry.entry_len - estart;
-    let total = dir_len + 14 + pkg_len + 1 + eff_len;
-    let buf = SLA_BUF_ALLOC(total);
-    let off2 = 0;
-    off2 = buf_append(buf, off2, dir, dir_len);
-    off2 = buf_append(buf, off2, STR_PTR(nm), 14);
-    off2 = buf_append(buf, off2, pkg, pkg_len);
-    off2 = buf_append(buf, off2, STR_PTR("/"), 1);
-    let esrc = SLA_PTR_ADD(entry.entry_ptr, estart);
-    off2 = buf_append(buf, off2, esrc, eff_len);
-    let probe = buf_clone(buf, total);
-    let ex2 = SLA_FS_EXISTS(probe.ptr, probe.len);
-    if ex2 != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind_len(buf, total);
-    if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
-    return resolution_ok(resolved_module_valid(buf, total, ext_tag));
+    let package_dir = resolver_package_dir(dir, dir_len, pkg, pkg_len);
+    return resolver_probe_package_entry(package_dir, entry.entry_ptr, entry.entry_len);
 }
 
 // Real node_modules lookup: package.json "exports" root, then "types", then
 // try <pkg>/index.d.ts, .ts, .tsx, .js then <pkg>.d.ts/.ts.
 fn resolve_node_modules_real(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> ResolutionResult {
-    let cexp = resolve_node_modules_exports(dir, dir_len, pkg, pkg_len);
-    if cexp.status == RESOLVE_OK { return cexp; };
-    let cpj = resolve_node_modules_package_json(dir, dir_len, pkg, pkg_len);
-    if cpj.status == RESOLVE_OK { return cpj; };
-    let c1 = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.d.ts"), 11, EXT_DTS);
-    if c1.status == RESOLVE_OK { return c1; };
-    let c2 = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.ts"), 9, EXT_TS);
-    if c2.status == RESOLVE_OK { return c2; };
-    let c3 = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.tsx"), 10, EXT_TSX);
-    if c3.status == RESOLVE_OK { return c3; };
-    let c4 = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.js"), 9, EXT_JS);
-    if c4.status == RESOLVE_OK { return c4; };
-    let c5 = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR(".d.ts"), 5, EXT_DTS);
-    if c5.status == RESOLVE_OK { return c5; };
-    let c6 = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR(".ts"), 3, EXT_TS);
-    if c6.status == RESOLVE_OK { return c6; };
+    let by_exports = resolve_node_modules_exports(dir, dir_len, pkg, pkg_len);
+    if by_exports.status == RESOLVE_OK { return by_exports; };
+    let by_pkg = resolve_node_modules_package_json(dir, dir_len, pkg, pkg_len);
+    if by_pkg.status == RESOLVE_OK { return by_pkg; };
+    let index_dts = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.d.ts"), STR_LEN("/index.d.ts"), EXT_DTS);
+    if index_dts.status == RESOLVE_OK { return index_dts; };
+    let index_ts = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.ts"), STR_LEN("/index.ts"), EXT_TS);
+    if index_ts.status == RESOLVE_OK { return index_ts; };
+    let index_tsx = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.tsx"), STR_LEN("/index.tsx"), EXT_TSX);
+    if index_tsx.status == RESOLVE_OK { return index_tsx; };
+    let index_js = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR("/index.js"), STR_LEN("/index.js"), EXT_JS);
+    if index_js.status == RESOLVE_OK { return index_js; };
+    let file_dts = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR(".d.ts"), STR_LEN(".d.ts"), EXT_DTS);
+    if file_dts.status == RESOLVE_OK { return file_dts; };
+    let file_ts = probe_node_modules_candidate(dir, dir_len, pkg, pkg_len, STR_PTR(".ts"), STR_LEN(".ts"), EXT_TS);
+    if file_ts.status == RESOLVE_OK { return file_ts; };
     return resolution_not_found();
 }
 
@@ -254,77 +417,16 @@ fn resolve_node_modules_real(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> 
 // directory's node_modules, and so on until the filesystem root. Mirrors node's
 // module resolution algorithm (node_modules lookup ascends toward root).
 fn resolve_node_modules_walk(dir: ptr, dir_len: int, pkg: ptr, pkg_len: int) -> ResolutionResult {
-    let cur = dir_len;
-    let mi = 64;
-    let ii = 0;
-    while ii < mi {
-        let r = resolve_node_modules_real(dir, cur, pkg, pkg_len);
-        if r.status == RESOLVE_OK { return r; };
-        if cur <= 0 { return resolution_not_found(); };
-        // trim trailing slash(es)
-        while cur > 0 { if SLA_BYTE_AT(dir, cur - 1) == 47 { cur = cur - 1; } else { break; }; }
-        if cur <= 0 { return resolution_not_found(); };
-        // trim the last path segment
-        while cur > 0 { if SLA_BYTE_AT(dir, cur - 1) == 47 { break; } else { cur = cur - 1; }; }
-        ii = ii + 1;
-    }
-    return resolution_not_found();
+    return resolve_node_modules_walk_subpath(dir, dir_len, pkg, pkg_len, STR_PTR(""), 0);
 }
 
 fn resolve_bare_package_in_dir(current_dir: ptr, current_dir_len: int, specifier: ptr, specifier_len: int) -> ResolutionResult {
-    // Real filesystem lookup, ascending through parent directories; fall back to
-    // the legacy fixture map below.
-    let real = resolve_node_modules_walk(current_dir, current_dir_len, specifier, specifier_len);
-    if real.status == RESOLVE_OK { return real; };
-    if specifier_len == 3 {
-        if SLA_BYTE_AT(specifier, 0) == 102 { if SLA_BYTE_AT(specifier, 1) == 111 { if SLA_BYTE_AT(specifier, 2) == 111 {
-        let path = "/node_modules/foo/index.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; };
+    let pkg_len = resolver_package_name_len(specifier, specifier_len);
+    if pkg_len <= 0 {
+        return resolution_not_found();
     };
-    if specifier_len == 3 {
-        if SLA_BYTE_AT(specifier, 0) == 112 { if SLA_BYTE_AT(specifier, 1) == 107 { if SLA_BYTE_AT(specifier, 2) == 103 {
-        let path = "/node_modules/pkg/index.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; };
-    };
-    if specifier_len == 4 {
-        if SLA_BYTE_AT(specifier, 0) == 115 { if SLA_BYTE_AT(specifier, 1) == 101 { if SLA_BYTE_AT(specifier, 2) == 108 { if SLA_BYTE_AT(specifier, 3) == 102 {
-        let path = "/main.cts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_TS));
-    }; }; }; };
-    };
-    if specifier_len == 5 {
-        if SLA_BYTE_AT(specifier, 0) == 116 { if SLA_BYTE_AT(specifier, 1) == 115 { if SLA_BYTE_AT(specifier, 2) == 108 { if SLA_BYTE_AT(specifier, 3) == 105 { if SLA_BYTE_AT(specifier, 4) == 98 {
-        let path = "/node_modules/tslib/tslib.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; }; }; };
-    };
-    if specifier_len == 5 {
-        if SLA_BYTE_AT(specifier, 0) == 114 { if SLA_BYTE_AT(specifier, 1) == 101 { if SLA_BYTE_AT(specifier, 2) == 97 { if SLA_BYTE_AT(specifier, 3) == 99 { if SLA_BYTE_AT(specifier, 4) == 116 {
-        let path = "/node_modules/react/index.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; }; }; };
-    };
-    if specifier_len == 5 {
-        if SLA_BYTE_AT(specifier, 0) == 114 { if SLA_BYTE_AT(specifier, 1) == 101 { if SLA_BYTE_AT(specifier, 2) == 100 { if SLA_BYTE_AT(specifier, 3) == 117 { if SLA_BYTE_AT(specifier, 4) == 120 {
-        let path = "/node_modules/redux/index.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; }; }; };
-    };
-    if specifier_len == 11 {
-        if SLA_BYTE_AT(specifier, 0) == 114 { if SLA_BYTE_AT(specifier, 1) == 101 { if SLA_BYTE_AT(specifier, 2) == 97 { if SLA_BYTE_AT(specifier, 3) == 99 { if SLA_BYTE_AT(specifier, 4) == 116 { if SLA_BYTE_AT(specifier, 5) == 45 { if SLA_BYTE_AT(specifier, 6) == 114 { if SLA_BYTE_AT(specifier, 7) == 101 { if SLA_BYTE_AT(specifier, 8) == 100 { if SLA_BYTE_AT(specifier, 9) == 117 { if SLA_BYTE_AT(specifier, 10) == 120 {
-        let path = "/node_modules/react-redux/index.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; }; }; }; }; }; }; }; }; };
-    };
-    if specifier_len == 3 {
-        if SLA_BYTE_AT(specifier, 0) == 98 { if SLA_BYTE_AT(specifier, 1) == 97 { if SLA_BYTE_AT(specifier, 2) == 114 {
-        let path = "/node_modules/bar/index.d.ts";
-        return resolution_ok(resolved_module_valid(STR_PTR(path), STR_LEN(path), EXT_DTS));
-    }; }; };
-    };
-    return resolution_not_found();
+    let subpath = resolver_make_subpath(specifier, specifier_len, pkg_len);
+    return resolve_node_modules_walk_subpath(current_dir, current_dir_len, specifier, pkg_len, subpath.ptr, subpath.len);
 }
 
 fn resolve_bare_package(specifier: ptr, specifier_len: int, containing_dir: ptr, dir_len: int) -> ResolutionResult {
@@ -374,73 +476,12 @@ fn is_relative_path(specifier: ptr, len: int) -> bool {
 
 // Check if a module specifier is a node builtin
 fn is_node_builtin(specifier: ptr, len: int) -> bool {
-    if len == 2 {
-        let b0 = SLA_BYTE_AT(specifier, 0);
-        let b1 = SLA_BYTE_AT(specifier, 1);
-        // "fs": f=102, s=115
-        if b0 == 102 { if b1 == 115 { return true; }; };
-        // "os": o=111, s=115
-        if b0 == 111 { if b1 == 115 { return true; }; };
-    };
-    if len == 3 {
-        let b0 = SLA_BYTE_AT(specifier, 0);
-        let b1 = SLA_BYTE_AT(specifier, 1);
-        let b2 = SLA_BYTE_AT(specifier, 2);
-        // "net": n=110, e=101, t=116
-        if b0 == 110 { if b1 == 101 { if b2 == 116 { return true; }; }; };
-        // "url": u=117, r=114, l=108
-        if b0 == 117 { if b1 == 114 { if b2 == 108 { return true; }; }; };
-        // "zlib": 4 chars, skip
-        // "http": 4 chars, skip
-    };
-    if len == 4 {
-        let b0 = SLA_BYTE_AT(specifier, 0);
-        let b1 = SLA_BYTE_AT(specifier, 1);
-        let b2 = SLA_BYTE_AT(specifier, 2);
-        let b3 = SLA_BYTE_AT(specifier, 3);
-        // "path": p=112, a=97, t=116, h=104
-        if b0 == 112 { if b1 == 97 { if b2 == 116 { if b3 == 104 { return true; }; }; }; };
-        // "http": h=104, t=116, t=116, p=112
-        if b0 == 104 { if b1 == 116 { if b2 == 116 { if b3 == 112 { return true; }; }; }; };
-        // "util": u=117, t=116, i=105, l=108
-        if b0 == 117 { if b1 == 116 { if b2 == 105 { if b3 == 108 { return true; }; }; }; };
-        // "zlib": z=122, l=108, i=105, b=98
-        if b0 == 122 { if b1 == 108 { if b2 == 105 { if b3 == 98 { return true; }; }; }; };
-    };
-    if len == 5 {
-        let b0 = SLA_BYTE_AT(specifier, 0);
-        // "https": h=104
-        if b0 == 104 {
-            let b1 = SLA_BYTE_AT(specifier, 1);
-            let b2 = SLA_BYTE_AT(specifier, 2);
-            let b3 = SLA_BYTE_AT(specifier, 3);
-            let b4 = SLA_BYTE_AT(specifier, 4);
-            // t=116, t=116, p=112, s=115
-            if b1 == 116 { if b2 == 116 { if b3 == 112 { if b4 == 115 { return true; }; }; }; };
-        };
-        // "crypto": 6 chars, skip
-        // "events": 6 chars, skip
-        // "stream": 6 chars, skip
-        // "buffer": 6 chars, skip
-    };
-    if len == 6 {
-        let b0 = SLA_BYTE_AT(specifier, 0);
-        let b1 = SLA_BYTE_AT(specifier, 1);
-        let b2 = SLA_BYTE_AT(specifier, 2);
-        let b3 = SLA_BYTE_AT(specifier, 3);
-        let b4 = SLA_BYTE_AT(specifier, 4);
-        let b5 = SLA_BYTE_AT(specifier, 5);
-        // "crypto": c=99, r=114, y=121, p=112, t=116, o=111
-        if b0 == 99 { if b1 == 114 { if b2 == 121 { if b3 == 112 { if b4 == 116 { if b5 == 111 { return true; }; }; }; }; }; };
-        // "events": e=101, v=118, e=101, n=110, t=116, s=115
-        if b0 == 101 { if b1 == 118 { if b2 == 101 { if b3 == 110 { if b4 == 116 { if b5 == 115 { return true; }; }; }; }; }; };
-        // "stream": s=115, t=116, r=114, e=101, a=97, m=109
-        if b0 == 115 { if b1 == 116 { if b2 == 114 { if b3 == 101 { if b4 == 97 { if b5 == 109 { return true; }; }; }; }; }; };
-        // "buffer": b=98, u=117, f=102, f=102, e=101, r=114
-        if b0 == 98 { if b1 == 117 { if b2 == 102 { if b3 == 102 { if b4 == 101 { if b5 == 114 { return true; }; }; }; }; }; };
-        // "assert": a=97, s=115, s=115, e=101, r=114, t=116
-        if b0 == 97 { if b1 == 115 { if b2 == 115 { if b3 == 101 { if b4 == 114 { if b5 == 116 { return true; }; }; }; }; }; };
-    };
+    if resolver_bytes_eq(specifier, len, STR_PTR("fs"), STR_LEN("fs")) { return true; };
+    if resolver_bytes_eq(specifier, len, STR_PTR("path"), STR_LEN("path")) { return true; };
+    if resolver_bytes_eq(specifier, len, STR_PTR("os"), STR_LEN("os")) { return true; };
+    if resolver_bytes_eq(specifier, len, STR_PTR("util"), STR_LEN("util")) { return true; };
+    if resolver_bytes_eq(specifier, len, STR_PTR("node:fs"), STR_LEN("node:fs")) { return true; };
+    if resolver_bytes_eq(specifier, len, STR_PTR("node:path"), STR_LEN("node:path")) { return true; };
     return false;
 }
 
@@ -450,19 +491,36 @@ fn resolve_relative(specifier: ptr, specifier_len: int, containing_dir: ptr, dir
         return resolution_not_found();
     };
     let candidate = path_to_path(specifier, specifier_len, containing_dir, dir_len, true);
-    return resolve_existing_path(candidate.ptr, candidate.len, EXT_TS);
+    return resolve_path_candidates(candidate.ptr, candidate.len);
 }
 
 fn resolve_url(specifier: ptr, specifier_len: int) -> ResolutionResult {
-    if specifier_len < 8 { return resolution_not_found(); };
-    let b0 = SLA_BYTE_AT(specifier, 0);
-    let b1 = SLA_BYTE_AT(specifier, 1);
-    let b2 = SLA_BYTE_AT(specifier, 2);
-    let b3 = SLA_BYTE_AT(specifier, 3);
-    let b4 = SLA_BYTE_AT(specifier, 4);
-    let b5 = SLA_BYTE_AT(specifier, 5);
-    let b6 = SLA_BYTE_AT(specifier, 6);
-    if b0 == 104 { if b1 == 116 { if b2 == 116 { if b3 == 112 { if b4 == 115 { if b5 == 58 { if b6 == 47 { return resolution_ok(resolved_module_valid(specifier, specifier_len, EXT_TS)); }; }; }; }; }; }; };
+    let is_url = false;
+    if resolver_starts_with_bytes(specifier, specifier_len, STR_PTR("https://"), STR_LEN("https://")) {
+        is_url = true;
+    };
+    if resolver_starts_with_bytes(specifier, specifier_len, STR_PTR("http://"), STR_LEN("http://")) {
+        is_url = true;
+    };
+    if resolver_starts_with_bytes(specifier, specifier_len, STR_PTR("file://"), STR_LEN("file://")) {
+        is_url = true;
+    };
+    if is_url != true {
+        return resolution_not_found();
+    };
+    let ext_tag = path_extension_kind_len(specifier, specifier_len);
+    if ext_tag != EXT_NONE {
+        return resolution_ok(resolved_module_valid(specifier, specifier_len, ext_tag));
+    };
+    return resolution_ok(resolved_module_valid(specifier, specifier_len, EXT_NONE));
+}
+
+fn resolve_url_or_absolute(specifier: ptr, specifier_len: int) -> ResolutionResult {
+    let url = resolve_url(specifier, specifier_len);
+    if url.status == RESOLVE_OK { return url; };
+    if path_is_absolute(specifier, specifier_len) {
+        return resolve_path_candidates(specifier, specifier_len);
+    };
     return resolution_not_found();
 }
 
@@ -477,34 +535,12 @@ fn is_hash_import(specifier: ptr, len: int) -> bool {
 // `imports` map, then join the resolved target to `<dir>` and probe it. Mirrors
 // node's subpath-imports resolution (exact key wins, then wildcard).
 fn resolve_hash_import_in_dir(specifier: ptr, specifier_len: int, dir: ptr, dir_len: int) -> ResolutionResult {
-    let pj = "/package.json";
-    let pj_total = dir_len + 13;
-    let pj_buf = SLA_BUF_ALLOC(pj_total);
-    let po = 0;
-    po = buf_append(pj_buf, po, dir, dir_len);
-    po = buf_append(pj_buf, po, STR_PTR(pj), 13);
-    let entry = package_json_imports_entry_from_path(pj_buf, pj_total, specifier, specifier_len);
-    if entry.present != true { return resolution_not_found(); };
-    let target = buf_clone(entry.entry_ptr, entry.entry_len);
-    // strip a leading "./" from the target for clean joining to <dir>
-    let estart = 0;
-    if target.len >= 2 {
-        if SLA_BYTE_AT(target.ptr, 0) == 46 { if SLA_BYTE_AT(target.ptr, 1) == 47 { estart = 2; }; };
+    let pkg_json = resolver_join_dir_path(dir, dir_len, STR_PTR("package.json"), STR_LEN("package.json"));
+    let entry = package_json_imports_entry_from_path(pkg_json.ptr, pkg_json.len, specifier, specifier_len);
+    if entry.present != true {
+        return resolution_not_found();
     };
-    let eff_len = target.len - estart;
-    let total = dir_len + 1 + eff_len;
-    let out = SLA_BUF_ALLOC(total);
-    let wo = 0;
-    wo = buf_append(out, wo, dir, dir_len);
-    wo = buf_append(out, wo, STR_PTR("/"), 1);
-    let esrc = SLA_PTR_ADD(target.ptr, estart);
-    wo = buf_append(out, wo, esrc, eff_len);
-    let probe = buf_clone(out, total);
-    let ex2 = SLA_FS_EXISTS(probe.ptr, probe.len);
-    if ex2 != 1 { return resolution_not_found(); };
-    let ext_tag = path_extension_kind_len(out, total);
-    if ext_tag == EXT_NONE { ext_tag = EXT_DTS; };
-    return resolution_ok(resolved_module_valid(out, total, ext_tag));
+    return resolver_probe_package_entry(PathSlice { ptr: dir, len: dir_len }, entry.entry_ptr, entry.entry_len);
 }
 
 // Resolve a `#`-import by walking up the directory tree: try the package.json in
@@ -512,30 +548,22 @@ fn resolve_hash_import_in_dir(specifier: ptr, specifier_len: int, dir: ptr, dir_
 // node's rule that a `#` specifier resolves against the nearest ancestor
 // package.json that defines an `imports` map.
 fn resolve_hash_import(specifier: ptr, specifier_len: int, dir: ptr, dir_len: int) -> ResolutionResult {
-    let cur = dir_len;
-    let mi = 64;
-    let ii = 0;
-    while ii < mi {
-        let r = resolve_hash_import_in_dir(specifier, specifier_len, dir, cur);
-        if r.status == RESOLVE_OK { return r; };
-        if cur <= 0 { return resolution_not_found(); };
-        // trim trailing slash(es)
-        while cur > 0 { if SLA_BYTE_AT(dir, cur - 1) == 47 { cur = cur - 1; } else { break; }; }
-        if cur <= 0 { return resolution_not_found(); };
-        // trim the last path segment
-        while cur > 0 { if SLA_BYTE_AT(dir, cur - 1) == 47 { break; } else { cur = cur - 1; }; }
-        ii = ii + 1;
+    let current = PathSlice { ptr: dir, len: dir_len };
+    while current.len > 0 {
+        let resolved = resolve_hash_import_in_dir(specifier, specifier_len, current.ptr, current.len);
+        if resolved.status == RESOLVE_OK { return resolved; };
+        let parent = resolver_parent_dir(current.ptr, current.len);
+        if parent.len == 0 { break; };
+        if parent.len == current.len { break; };
+        current = parent;
     }
     return resolution_not_found();
 }
 
 // Resolve a module name (non-relative)
 fn resolve_module_name_with_dir(specifier: ptr, specifier_len: int, containing_dir: ptr, dir_len: int, mode: int) -> ResolutionResult {
-    if path_is_absolute(specifier, specifier_len) {
-        return resolve_path_candidates(specifier, specifier_len);
-    };
-    let url = resolve_url(specifier, specifier_len);
-    if url.status == RESOLVE_OK { return url; };
+    let absolute_or_url = resolve_url_or_absolute(specifier, specifier_len);
+    if absolute_or_url.status == RESOLVE_OK { return absolute_or_url; };
     if is_node_builtin(specifier, specifier_len) {
         return resolution_ok(resolved_module_valid(specifier, specifier_len, EXT_NONE));
     };

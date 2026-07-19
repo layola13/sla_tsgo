@@ -1,0 +1,114 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 25: Go-aligned candidate-list builder surface (members/modulespecifiers/
+// specifiers.go getAllModulePathsWorker + computeModuleSpecifiers shape).
+// SLA lists are fixed-capacity; the builder collects the primary imported-file
+// path candidate and any host-supplied redirect-target count. Symlink and
+// project-reference-output alternatives are absent stubs on the host, so the
+// builder does not fabricate candidates (no-fake-coupling). The builder route
+// is deliberately separated from module_specifier_local_options_summary (which
+// carries the pre-existingPhiStateConflict left alone as its own task).
+
+@test "generation info default zero shape"() {
+    let info = module_specifier_generation_info_default();
+    if info.use_case_sensitive_file_names != true { panic(8300); };
+    if info.importing_source_file_name_len != 0 { panic(8301); };
+    if info.source_directory_len != 0 { panic(8302); };
+}
+
+@test "generation info lifts host scalar accessors"() {
+    let host = module_specifier_host_from_program(false, 6, 9);
+    let info = module_specifier_generation_info_from_host(&host, 18, 7);
+    if info.use_case_sensitive_file_names != false { panic(8310); };
+    if info.importing_source_file_name_len != 18 { panic(8311); };
+    if info.source_directory_len != 7 { panic(8312); };
+}
+
+@test "path candidate list empty produces zero count"() {
+    let list = module_specifier_path_candidate_list_empty();
+    if list.valid_count != 0 { panic(8320); };
+    if list.has_any_redirect != false { panic(8321); };
+    let out_of_range = module_specifier_path_candidate_at(&list, 0);
+    if out_of_range.file_name_len != 0 { panic(8322); };
+    if out_of_range.is_in_node_modules != false { panic(8323); };
+    if out_of_range.is_redirect != false { panic(8324); };
+}
+
+@test "all module paths worker straight-line single target"() {
+    let host = module_specifier_host_default();
+    let info = module_specifier_generation_info_default();
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths(info, 17,&host,options);
+    if list.valid_count != 1 { panic(8330); };
+    if list.has_any_redirect != false { panic(8331); };
+    let first = module_specifier_path_candidate_at(&list, 0);
+    if first.file_name_len != 17 { panic(8332); };
+    if first.is_in_node_modules != false { panic(8333); };
+    if first.is_redirect != false { panic(8334); };
+}
+
+@test "compute module specifiers empty list yields ResultKindNone"() {
+    let list = module_specifier_path_candidate_list_empty();
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers(list,prefs,options);
+    if result.result_kind != SPECIFIER_NONE { panic(8340); };
+    if result.candidate_count != 0 { panic(8341); };
+}
+
+@test "compute module specifiers single target yields ResultKindRelative"() {
+    let host = module_specifier_host_default();
+    let info = module_specifier_generation_info_default();
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths(info, 25,&host,options);
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(),options);
+    let result = module_specifier_compute_module_specifiers(list,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8350); };
+    if result.candidate_count != 1 { panic(8351); };
+    if result.first_candidate_len != 25 { panic(8352); };
+}
+
+@test "compute module specifiers node modules kind when a candidate is in node_modules"() {
+    let list = module_specifier_path_candidate_list_with_first(module_specifier_path_candidate_list_empty(), module_specifier_module_path(13, true, false));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers(list,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8360); };
+    if result.candidate_count != 1 { panic(8361); };
+    // second slot is not yet installed via the worker, but the multi-target
+    // node_modules classification is only exercised with valid_count > 1; the
+    // straight-line single-target case explicitly takes the SPECIFIER_RELATIVE
+    // kind independent of node_modules flags (mirrors upstream).
+}
+
+@test "compute module specifiers network multi-target sorts into ResultKindNodeModules"() {
+    let list = module_specifier_path_candidate_list_empty();
+    list = module_specifier_path_candidate_list_with_first(list, module_specifier_module_path(11, true, false));
+    list = module_specifier_path_candidate_list_with_second(list, module_specifier_module_path(9, true, false));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers(list,prefs,options);
+    if result.result_kind != SPECIFIER_NODE_MODULES { panic(8370); };
+    if result.candidate_count != 2 { panic(8371); };
+}
+
+@test "compute module specifiers redirect target uses ResultKindRedirect"() {
+    let list = module_specifier_path_candidate_list_empty();
+    list = module_specifier_path_candidate_list_with_first(list, module_specifier_module_path(11, false, true));
+    list = module_specifier_path_candidate_list_with_second(list, module_specifier_module_path(9, false, false));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers(list,prefs,options);
+    if result.result_kind != SPECIFIER_REDIRECT { panic(8380); };
+    if result.candidate_count != 2 { panic(8381); };
+}
+
+@test "get module specifiers for file orchestrates info -> paths -> compute"() {
+    let host = module_specifier_host_default();
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_get_module_specifiers_for_file(8, 4, 17,&host,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8390); };
+    if result.candidate_count != 1 { panic(8391); };
+    if result.first_candidate_len != 17 { panic(8392); };
+}

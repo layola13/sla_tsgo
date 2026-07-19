@@ -1,0 +1,103 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 39: single SLA entry point mirroring downstream Go
+// `GetModuleSpecifiersForFileWithInfo` (`internal/modulespecifiers/specifiers.go`)
+// that runs the Pass-38 cascade ctor + Pass-37 multi-worker + byte compute on
+// one call: this is the outermost caller edge that the import-resolver /
+// LS auto-import path reaches for. The caller passes the Program-backed
+// `ModuleSpecifierHost` (carrying BOTH the Pass-34 source-to-project-reference
+// map AND the Pass-36 redirect-targets map via `_with_both_maps`) plus an
+// already-normalized `imported_path` byte slice the caller lifted off the
+// retained Program, plus up to 4 Program-owned source-file-name byte slices +
+// the source-directory prefix. No fabricated state: every absent map lookup
+// short-circuits absent (no-fake-coupling honored). Stays structurally
+// separated from `module_specifier_local_options_summary` (pre-existing SAB
+// PhiStateConflict on `tests/test_modulespecifiers_contract.sla`, left alone).
+
+fn _prefs() -> ModuleSpecifierPreferences {
+    return module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+}
+
+@test "single entry stage 1 candidate + no maps yields Relative"() {
+    // No-map host: both dispatchers short-circuit absent, no redirect threaded.
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"), source_output_and_project_reference_map_empty(), module_specifier_redirect_targets_map_empty());
+    let options = module_specifier_options_default();
+    let result = module_specifier_get_module_specifiers_for_file_with_info_multi(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"), 1, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR(""), 0, STR_PTR(""), 0, STR_PTR(""), 0, _prefs(),options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(9600); };
+    if result.candidate_count != 1 { panic(9601); };
+    if result.first_candidate_len != STR_LEN("/foo/a.ts") { panic(9602); };
+}
+
+@test "single entry stages 2 candidates byte-identical as manual cascade"() {
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"), source_output_and_project_reference_map_empty(), module_specifier_redirect_targets_map_empty());
+    let options = module_specifier_options_default();
+    let result = module_specifier_get_module_specifiers_for_file_with_info_multi(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"), 2, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), STR_PTR(""), 0, STR_PTR(""), 0, _prefs(),options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(9610); };
+    if result.candidate_count != 2 { panic(9611); };
+    if result.first_candidate_len != STR_LEN("/foo/a.ts") { panic(9612); };
+    if result.second_candidate_len != STR_LEN("/foo/b.ts") { panic(9613); };
+}
+
+@test "single entry with imported_path mismatch threads neither redirect (no source dir fast path)"() {
+    // Project-ref map keyed on /foo/a.ts; imported_path /foo/b.ts does NOT match.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/a.lt.ts"), STR_LEN("/foo/a.lt.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),pr_map,rt_map);
+    let options = module_specifier_options_default();
+    // No source dir fast path; imported_path byte-eq miss on both maps.
+    let result = module_specifier_get_module_specifiers_for_file_with_info_multi(msh, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"),false, STR_PTR(""), 0, 1, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR(""), 0, STR_PTR(""), 0, STR_PTR(""), 0, _prefs(),options);
+    // 1 candidate, no redirect threaded, Relative.
+    if result.result_kind != SPECIFIER_RELATIVE { panic(9620); };
+    if result.candidate_count != 1 { panic(9621); };
+}
+
+@test "single entry end-to-end threads reference_redirect + redirect_target"() {
+    // Project-ref map: /foo/a.ts -> OutputDts /out/a.d.ts (referenceRedirect).
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    // Redirect-targets map: /foo/a.ts -> ["/foo/symlink.ts"].
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,pr_map,rt_map);
+    let options = module_specifier_options_default();
+    // imported_path byte-eq matches both maps. No source dir fast path.
+    let result = module_specifier_get_module_specifiers_for_file_with_info_multi(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0, 1, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR(""), 0, STR_PTR(""), 0, STR_PTR(""), 0, _prefs(),options);
+    // effective 1 refRedirect + 1 host + 1 redirect_target = 3 candidates.
+    if result.result_kind != SPECIFIER_REDIRECT { panic(9630); };
+    if result.candidate_count != 3 { panic(9631); };
+    if result.first_candidate_len != STR_LEN("/out/a.d.ts") { panic(9632); };
+    if result.second_candidate_len != STR_LEN("/foo/a.ts") { panic(9633); };
+    if result.third_candidate_len != STR_LEN("/foo/symlink.ts") { panic(9634); };
+}
+
+@test "single variant entry end-to-end returns same ResultKind + count"() {
+    // 1-candidate convenience entry yields the same ResultKind as the multi
+    // helper when the same cascade inputs are staged.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,pr_map,rt_map);
+    let options = module_specifier_options_default();
+    let result_single = module_specifier_get_module_specifiers_for_file_with_info_single(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(),options);
+    if result_single.result_kind != SPECIFIER_REDIRECT { panic(9640); };
+    if result_single.candidate_count != 3 { panic(9641); };
+    if result_single.first_candidate_len != STR_LEN("/out/a.d.ts") { panic(9642); };
+}
+
+@test "not-yet-wired host with no primary source-file name returns NONE candidate_count 0"() {
+    // The single variant returns NONE when no primary source-file name is
+    // staged (mirrors upstream Go "
+    //   modulePaths := getAllModulePathsWorker(getInfo(...), moduleFileName, host, ...)"
+    // returning an empty list when no primary candidate is supplied).
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,false, STR_PTR(""), 0,false, STR_PTR(""), 0, source_output_and_project_reference_map_empty(), module_specifier_redirect_targets_map_empty());
+    let options = module_specifier_options_default();
+    let result = module_specifier_get_module_specifiers_for_file_with_info_single(msh, STR_PTR("/foo/x.ts"), STR_LEN("/foo/x.ts"),false, STR_PTR(""), 0, STR_PTR(""), 0, _prefs(),options);
+    if result.result_kind != SPECIFIER_NONE { panic(9650); };
+    if result.candidate_count != 0 { panic(9651); };
+}

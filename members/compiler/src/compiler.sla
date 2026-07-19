@@ -7,10 +7,12 @@
 @import "../../checker/src/checker.sla"
 @import "../../emitter/src/emitter.sla"
 @import "../../tsoptions/src/options.sla"
+@import "../../tsoptions/src/parsedcommandline.sla"
 @import "../../module/src/resolver.sla"
 @import "../../packagejson/src/packagejson.sla"
 @import "../../syntax/src/tsconfig.sla"
 @import "../../tspath/src/path.sla"
+@import "../../modulespecifiers/src/modulespecifiers.sla"
 @import "../../platform/src/ptr_helpers.sa"
 
 // Compiler phase tags
@@ -212,6 +214,35 @@ struct CompileEmitTextResult {
     text: ptr,
 }
 
+struct CompileSourceMapTextResult {
+    phase: int,
+    status: int,
+    emit_files: int,
+    diagnostics_count: int,
+    js_file_name_len: int,
+    js_file_name: ptr,
+    source_map_file_name_len: int,
+    source_map_file_name: ptr,
+    js_text_len: int,
+    js_text: ptr,
+    source_map_text_len: int,
+    source_map_text: ptr,
+    source_map_mappings: int,
+}
+
+struct CompileDiagnosticsSummary {
+    phase: int,
+    status: int,
+    diagnostics_count: int,
+    syntactic_diagnostics_count: int,
+    bind_diagnostics_count: int,
+    semantic_diagnostics_count: int,
+    first_code: int,
+    type_assignability_count: int,
+    implicit_any_count: int,
+    checked_declarations: int,
+}
+
 struct ProgramEmitCaptureResult {
     phase: int,
     status: int,
@@ -259,6 +290,10 @@ struct Program {
     secondary_source_file: ProgramSourceFile,
     processed_files: ProgramProcessedFilesRetained,
     checker_pool: ProgramCheckerPoolState,
+    has_parsed_command_line: bool,
+    parsed_command_line: ParsedCommandLine,
+    has_redirect_targets_map: bool,
+    redirect_targets_map: ModuleSpecifierRedirectTargetsMap,
 }
 
 struct ProgramModuleResolutionResult {
@@ -269,6 +304,15 @@ struct ProgramModuleResolutionResult {
 struct ProgramPackageJsonCacheResult {
     program: Program,
     info: PackageJsonInfo,
+}
+
+struct ProgramProjectReferenceRedirect {
+    has_redirect: bool,
+    redirect: ptr,
+    redirect_len: int,
+    resolved_id: int,
+    from_source: bool,
+    from_output_dts: bool,
 }
 
 fn program_empty_source_file() -> ProgramSourceFile {
@@ -329,6 +373,16 @@ fn program_empty_package_json_cache_entry() -> ProgramPackageJsonCacheEntry {
 
 fn program_package_json_cache_entry(package_json_path: ptr, package_json_path_len: int, package_directory: ptr, package_directory_len: int, package_type: int, has_exports: bool, has_imports: bool, has_types: bool) -> ProgramPackageJsonCacheEntry {
     return ProgramPackageJsonCacheEntry { package_json_path: package_json_path, package_json_path_len: package_json_path_len, package_directory: package_directory, package_directory_len: package_directory_len, package_type: package_type, has_exports: has_exports, has_imports: has_imports, has_types: has_types, exists: true };
+}
+
+// Borrow-copy variant for `ProgramPackageJsonCacheEntry`, mirrors the
+// modulespecifiers `_copy_borrow` pattern: reads each scalar field from `&entry`
+// (no move) and rebuilds a fresh owned copy so the LS helper can read both the
+// primary and the secondary cache entries from the same `Program`-owned
+// `processed_files` without `UseAfterMove`-ing the program or its processed-files
+// struct when the second field is still needed.
+fn program_package_json_cache_entry_copy_borrow(entry: &ProgramPackageJsonCacheEntry) -> ProgramPackageJsonCacheEntry {
+    return program_package_json_cache_entry(entry.package_json_path, entry.package_json_path_len, entry.package_directory, entry.package_directory_len, entry.package_type, entry.has_exports, entry.has_imports, entry.has_types);
 }
 
 fn program_package_json_cache_lookup_missing() -> ProgramPackageJsonCacheLookup {
@@ -685,22 +739,8 @@ fn program_package_json_cache_entry_matches(entry: ProgramPackageJsonCacheEntry,
 }
 
 fn program_with_processed_files(program: Program, processed_files: ProgramProcessedFilesRetained) -> Program {
-    return Program {
-        opts: program.opts,
-        state: program.state,
-        processed_file_count: program.processed_file_count,
-        source_file_count: program.source_file_count,
-        has_checker_pool: program.has_checker_pool,
-        has_module_resolver: program.has_module_resolver,
-        has_package_json_cache: processed_files.resolver.package_json_cache_entry_count > 0,
-        uses_uri_style_node_core_modules: program.uses_uri_style_node_core_modules,
-        has_primary_source_file: program.has_primary_source_file,
-        primary_source_file: program.primary_source_file,
-        has_secondary_source_file: program.has_secondary_source_file,
-        secondary_source_file: program.secondary_source_file,
-        processed_files: processed_files,
-        checker_pool: program.checker_pool,
-    };
+    let has_package_json_cache = processed_files.resolver.package_json_cache_entry_count > 0;
+    return Program { has_package_json_cache: has_package_json_cache, processed_files: processed_files, ..program };
 }
 
 fn file_state_new(file_index: int) -> FileState {
@@ -789,6 +829,10 @@ fn program_options_with_case_sensitivity(opts: ProgramOptions, use_case_sensitiv
     };
 }
 
+fn program_options_with_source_of_project_reference(opts: ProgramOptions, use_source_of_project_reference: bool) -> ProgramOptions {
+    return ProgramOptions { use_source_of_project_reference: use_source_of_project_reference, ..opts };
+}
+
 fn program_new(opts: ProgramOptions, state: ProgramState) -> Program {
     return Program {
         opts: opts,
@@ -805,6 +849,10 @@ fn program_new(opts: ProgramOptions, state: ProgramState) -> Program {
         secondary_source_file: program_empty_source_file(),
         processed_files: program_processed_files_empty(),
         checker_pool: program_checker_pool_new(),
+        has_parsed_command_line: false,
+        parsed_command_line: parsed_command_line_default(),
+        has_redirect_targets_map: false,
+        redirect_targets_map: module_specifier_redirect_targets_map_empty(),
     };
 }
 
@@ -823,8 +871,25 @@ fn program_state_from_counts(file_count: int, total_errors: int, options: Compil
     };
 }
 
+fn program_file_name_is_tsx(file_name: ptr, file_name_len: int) -> bool {
+    if file_name_len < STR_LEN(".tsx") { return false; };
+    let start = file_name_len - STR_LEN(".tsx");
+    if SLA_BYTE_AT(file_name, start) != 46 { return false; };
+    if program_ascii_lower_byte(SLA_BYTE_AT(file_name, start + 1)) != 116 { return false; };
+    if program_ascii_lower_byte(SLA_BYTE_AT(file_name, start + 2)) != 115 { return false; };
+    if program_ascii_lower_byte(SLA_BYTE_AT(file_name, start + 3)) != 120 { return false; };
+    return true;
+}
+
+fn program_parse_file_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> ParseResult {
+    if program_file_name_is_tsx(file_name, file_name_len) {
+        return parse_tokens_tsx(text, text_len);
+    };
+    return parse_tokens(text, text_len);
+}
+
 fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: int, text: ptr, text_len: int) -> Program {
-    let parse = parse_tokens(text, text_len);
+    let parse = program_parse_file_text(file_name, file_name_len, text, text_len);
     let imports = parse_import_specifiers(text, text_len);
     let source = program_source_file_from_parse(file_name, file_name_len, file_name, file_name_len, text, text_len, parse);
     let state = ProgramState { file_count: 1, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: parse.error_count, total_warnings: 0, options: opts.options, has_errors: parse.error_count > 0 };
@@ -843,37 +908,110 @@ fn program_new_single_file(opts: ProgramOptions, file_name: ptr, file_name_len: 
         secondary_source_file: program_empty_source_file(),
         processed_files: program_processed_files_empty(),
         checker_pool: program_checker_pool_new(),
+        has_parsed_command_line: false,
+        parsed_command_line: parsed_command_line_default(),
+        has_redirect_targets_map: false,
+        redirect_targets_map: module_specifier_redirect_targets_map_empty(),
     };
     return program_resolve_import_scan_for_file(program, file_name, file_name_len, imports);
 }
 
 fn program_new_two_files(opts: ProgramOptions, first_file_name: ptr, first_file_name_len: int, first_text: ptr, first_text_len: int, second_file_name: ptr, second_file_name_len: int, second_text: ptr, second_text_len: int) -> Program {
-    let first_parse = parse_tokens(first_text, first_text_len);
-    let second_parse = parse_tokens(second_text, second_text_len);
+    let first_parse = program_parse_file_text(first_file_name, first_file_name_len, first_text, first_text_len);
+    let second_parse = program_parse_file_text(second_file_name, second_file_name_len, second_text, second_text_len);
     let first_imports = parse_import_specifiers(first_text, first_text_len);
     let second_imports = parse_import_specifiers(second_text, second_text_len);
     let first_source = program_source_file_from_parse(first_file_name, first_file_name_len, first_file_name, first_file_name_len, first_text, first_text_len, first_parse);
     let second_source = program_source_file_from_parse(second_file_name, second_file_name_len, second_file_name, second_file_name_len, second_text, second_text_len, second_parse);
     let total_errors = first_parse.error_count + second_parse.error_count;
     let state = ProgramState { file_count: 2, current_phase: PHASE_PARSE, total_symbols: 0, total_flow_nodes: 0, total_types: 0, total_errors: total_errors, total_warnings: 0, options: opts.options, has_errors: total_errors > 0 };
-    let program = Program {
-        opts: opts,
-        state: state,
-        processed_file_count: 2,
-        source_file_count: 2,
-        has_checker_pool: true,
-        has_module_resolver: true,
-        has_package_json_cache: false,
-        uses_uri_style_node_core_modules: 0,
-        has_primary_source_file: true,
-        primary_source_file: first_source,
-        has_secondary_source_file: true,
-        secondary_source_file: second_source,
-        processed_files: program_processed_files_empty(),
-        checker_pool: program_checker_pool_new(),
-    };
-    let first_resolved = program_resolve_import_scan_for_file(program, first_file_name, first_file_name_len, first_imports);
+    let first_resolved = program_resolve_import_scan_for_file(
+        Program {
+            opts: opts,
+            state: state,
+            processed_file_count: 2,
+            source_file_count: 2,
+            has_checker_pool: true,
+            has_module_resolver: true,
+            has_package_json_cache: false,
+            uses_uri_style_node_core_modules: 0,
+            has_primary_source_file: true,
+            primary_source_file: first_source,
+            has_secondary_source_file: true,
+            secondary_source_file: second_source,
+            processed_files: program_processed_files_empty(),
+            checker_pool: program_checker_pool_new(),
+            has_parsed_command_line: false,
+            parsed_command_line: parsed_command_line_default(),
+            has_redirect_targets_map: false,
+            redirect_targets_map: module_specifier_redirect_targets_map_empty(),
+        },
+        first_file_name, first_file_name_len, first_imports);
     return program_resolve_import_scan_for_file(first_resolved, second_file_name, second_file_name_len, second_imports);
+}
+
+fn program_with_parsed_command_line(program: Program, parsed: ParsedCommandLine) -> Program {
+    return Program { has_parsed_command_line: true, parsed_command_line: parsed, ..program };
+}
+
+fn program_parsed_command_line(program: Program) -> ParsedCommandLine {
+    return program.parsed_command_line;
+}
+
+fn program_has_parsed_command_line(program: Program) -> bool {
+    return program.has_parsed_command_line;
+}
+
+fn program_get_project_reference_from_source(program: Program, path: ptr, path_len: int) -> SourceOutputAndProjectReferenceHandle {
+    if program.has_parsed_command_line != true { return source_output_and_project_reference_handle_absent(); };
+    return parsed_command_line_source_to_project_reference_at(program.parsed_command_line, path, path_len);
+}
+
+fn program_get_project_reference_from_output_dts(program: Program, path: ptr, path_len: int) -> SourceOutputAndProjectReferenceHandle {
+    if program.has_parsed_command_line != true { return source_output_and_project_reference_handle_absent(); };
+    return parsed_command_line_output_dts_to_project_reference_at(program.parsed_command_line, path, path_len);
+}
+
+fn program_is_source_from_project_reference(program: Program, path: ptr, path_len: int) -> bool {
+    if program.opts.use_source_of_project_reference != true { return false; };
+    let h = program_get_project_reference_from_source(program, path, path_len);
+    return h.found;
+}
+
+fn program_project_reference_redirect_absent(file_name: ptr, file_name_len: int) -> ProgramProjectReferenceRedirect {
+    return ProgramProjectReferenceRedirect { has_redirect: false, redirect: file_name, redirect_len: file_name_len, resolved_id: 0, from_source: false, from_output_dts: false };
+}
+
+fn program_get_parse_file_redirect(program: Program, file_name: ptr, file_name_len: int) -> ProgramProjectReferenceRedirect {
+    if program.has_parsed_command_line != true { return program_project_reference_redirect_absent(file_name, file_name_len); };
+    if program.opts.use_source_of_project_reference {
+        let from_output = program_get_project_reference_from_output_dts(program, file_name, file_name_len);
+        if from_output.found {
+            if from_output.ref.has_source {
+                return ProgramProjectReferenceRedirect { has_redirect: true, redirect: from_output.ref.source, redirect_len: from_output.ref.source_len, resolved_id: from_output.ref.resolved_id, from_source: false, from_output_dts: true };
+            };
+        };
+    } else {
+        let from_source = program_get_project_reference_from_source(program, file_name, file_name_len);
+        if from_source.found {
+            if from_source.ref.has_output_dts {
+                return ProgramProjectReferenceRedirect { has_redirect: true, redirect: from_source.ref.output_dts, redirect_len: from_source.ref.output_dts_len, resolved_id: from_source.ref.resolved_id, from_source: true, from_output_dts: false };
+            };
+        };
+    };
+    return program_project_reference_redirect_absent(file_name, file_name_len);
+}
+
+fn program_redirect_targets_map(program: Program) -> ModuleSpecifierRedirectTargetsMap {
+    return program.redirect_targets_map;
+}
+
+fn program_has_redirect_targets_map(program: Program) -> bool {
+    return program.has_redirect_targets_map;
+}
+
+fn program_with_redirect_targets_map(program: Program, redirect_targets_map: ModuleSpecifierRedirectTargetsMap) -> Program {
+    return Program { has_redirect_targets_map: true, redirect_targets_map: redirect_targets_map, ..program };
 }
 
 fn program_state_view(program: Program) -> ProgramState {
@@ -881,22 +1019,7 @@ fn program_state_view(program: Program) -> ProgramState {
 }
 
 fn program_with_checker_pool(program: Program, checker_pool: ProgramCheckerPoolState) -> Program {
-    return Program {
-        opts: program.opts,
-        state: program.state,
-        processed_file_count: program.processed_file_count,
-        source_file_count: program.source_file_count,
-        has_checker_pool: true,
-        has_module_resolver: program.has_module_resolver,
-        has_package_json_cache: program.has_package_json_cache,
-        uses_uri_style_node_core_modules: program.uses_uri_style_node_core_modules,
-        has_primary_source_file: program.has_primary_source_file,
-        primary_source_file: program.primary_source_file,
-        has_secondary_source_file: program.has_secondary_source_file,
-        secondary_source_file: program.secondary_source_file,
-        processed_files: program.processed_files,
-        checker_pool: checker_pool,
-    };
+    return Program { has_checker_pool: true, checker_pool: checker_pool, ..program };
 }
 
 fn program_get_api_checker(program: Program) -> ProgramCheckerLease {
@@ -1106,6 +1229,14 @@ fn program_type_resolution_count(program: Program) -> int {
     return program.processed_files.resolver.type_resolution_count;
 }
 
+// Combined auto-import candidate count from retained resolver state:
+// retained resolved modules + retained type resolutions. Reads the Program pool counts
+// in a single call so callers do not double-consume the owning struct.
+fn program_auto_import_candidate_count(program: Program) -> int {
+    return program.processed_files.resolver.resolved_module_count + program.processed_files.resolver.type_resolution_count;
+}
+
+
 fn program_package_json_cache_entry_count(program: Program) -> int {
     return program.processed_files.resolver.package_json_cache_entry_count;
 }
@@ -1158,12 +1289,14 @@ fn program_with_package_json_cache_entry(program: Program, entry: ProgramPackage
     let processed = program.processed_files;
     if processed.has_primary_package_json_cache_entry != true {
         let resolver = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count, type_resolution_count: processed.resolver.type_resolution_count, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count + 1, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
-        let next = ProgramProcessedFilesRetained { resolver: resolver, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: true, primary_package_json_cache_entry: entry, has_secondary_package_json_cache_entry: processed.has_secondary_package_json_cache_entry, secondary_package_json_cache_entry: processed.secondary_package_json_cache_entry };
+        let with_resolver = ProgramProcessedFilesRetained { resolver: resolver, ..processed };
+        let next = ProgramProcessedFilesRetained { has_primary_package_json_cache_entry: true, primary_package_json_cache_entry: entry, ..with_resolver };
         return program_with_processed_files(program, next);
     };
     if processed.has_secondary_package_json_cache_entry != true {
         let resolver2 = ProgramResolverState { has_resolver: true, resolved_module_count: processed.resolver.resolved_module_count, type_resolution_count: processed.resolver.type_resolution_count, package_json_cache_entry_count: processed.resolver.package_json_cache_entry_count + 1, package_json_cache_hit_count: processed.resolver.package_json_cache_hit_count };
-        let next2 = ProgramProcessedFilesRetained { resolver: resolver2, has_primary_resolved_module: processed.has_primary_resolved_module, primary_resolved_module: processed.primary_resolved_module, has_secondary_resolved_module: processed.has_secondary_resolved_module, secondary_resolved_module: processed.secondary_resolved_module, has_primary_type_resolution: processed.has_primary_type_resolution, primary_type_resolution: processed.primary_type_resolution, has_secondary_type_resolution: processed.has_secondary_type_resolution, secondary_type_resolution: processed.secondary_type_resolution, has_primary_package_json_cache_entry: processed.has_primary_package_json_cache_entry, primary_package_json_cache_entry: processed.primary_package_json_cache_entry, has_secondary_package_json_cache_entry: true, secondary_package_json_cache_entry: entry };
+        let with_resolver2 = ProgramProcessedFilesRetained { resolver: resolver2, ..processed };
+        let next2 = ProgramProcessedFilesRetained { has_secondary_package_json_cache_entry: true, secondary_package_json_cache_entry: entry, ..with_resolver2 };
         return program_with_processed_files(program, next2);
     };
     return program;
@@ -1266,6 +1399,42 @@ fn program_has_resolved_module(program: Program, containing_file_path: ptr, cont
     return lookup.found;
 }
 
+// Return the first retained resolved-module entry whose containing file matches the query.
+// Mirrors the Go getReferenceAtPosition path that consults program.GetResolvedModuleFromModuleSpecifier
+// for imports belonging to a source file; dual fixed slots are scanned primary-then-secondary.
+fn program_get_resolved_module_for_containing_file(program: Program, containing_file_path: ptr, containing_file_path_len: int) -> ProgramResolvedModuleLookup {
+    let processed = program.processed_files;
+    if processed.has_primary_resolved_module {
+        if program_path_eq(processed.primary_resolved_module.containing_file_path, processed.primary_resolved_module.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            return program_resolved_module_lookup_found(processed.primary_resolved_module);
+        };
+    };
+    if processed.has_secondary_resolved_module {
+        if program_path_eq(processed.secondary_resolved_module.containing_file_path, processed.secondary_resolved_module.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            return program_resolved_module_lookup_found(processed.secondary_resolved_module);
+        };
+    };
+    return program_resolved_module_lookup_missing();
+}
+
+// Count retained resolved-module entries whose containing file matches the query.
+fn program_resolved_module_count_for_containing_file(program: Program, containing_file_path: ptr, containing_file_path_len: int) -> int {
+    let count = 0;
+    let processed = program.processed_files;
+    if processed.has_primary_resolved_module {
+        if program_path_eq(processed.primary_resolved_module.containing_file_path, processed.primary_resolved_module.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            count = count + 1;
+        };
+    };
+    if processed.has_secondary_resolved_module {
+        if program_path_eq(processed.secondary_resolved_module.containing_file_path, processed.secondary_resolved_module.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            count = count + 1;
+        };
+    };
+    return count;
+}
+
+
 fn program_get_type_resolution(program: Program, containing_file_path: ptr, containing_file_path_len: int, type_name: ptr, type_name_len: int, resolution_mode: int) -> ProgramTypeResolutionLookup {
     let processed = program.processed_files;
     if processed.has_primary_type_resolution {
@@ -1285,6 +1454,40 @@ fn program_has_type_resolution(program: Program, containing_file_path: ptr, cont
     let lookup = program_get_type_resolution(program, containing_file_path, containing_file_path_len, type_name, type_name_len, resolution_mode);
     return lookup.found;
 }
+
+// Return the first retained type-resolution entry whose containing file matches the query.
+// Mirrors Go type-reference directive / type-resolution consult paths for a source file.
+fn program_get_type_resolution_for_containing_file(program: Program, containing_file_path: ptr, containing_file_path_len: int) -> ProgramTypeResolutionLookup {
+    let processed = program.processed_files;
+    if processed.has_primary_type_resolution {
+        if program_path_eq(processed.primary_type_resolution.containing_file_path, processed.primary_type_resolution.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            return program_type_resolution_lookup_found(processed.primary_type_resolution);
+        };
+    };
+    if processed.has_secondary_type_resolution {
+        if program_path_eq(processed.secondary_type_resolution.containing_file_path, processed.secondary_type_resolution.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            return program_type_resolution_lookup_found(processed.secondary_type_resolution);
+        };
+    };
+    return program_type_resolution_lookup_missing();
+}
+
+fn program_type_resolution_count_for_containing_file(program: Program, containing_file_path: ptr, containing_file_path_len: int) -> int {
+    let count = 0;
+    let processed = program.processed_files;
+    if processed.has_primary_type_resolution {
+        if program_path_eq(processed.primary_type_resolution.containing_file_path, processed.primary_type_resolution.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            count = count + 1;
+        };
+    };
+    if processed.has_secondary_type_resolution {
+        if program_path_eq(processed.secondary_type_resolution.containing_file_path, processed.secondary_type_resolution.containing_file_path_len, containing_file_path, containing_file_path_len, program.opts.use_case_sensitive_file_names) {
+            count = count + 1;
+        };
+    };
+    return count;
+}
+
 
 fn program_get_package_json_cache_entry(program: Program, package_json_path: ptr, package_json_path_len: int) -> ProgramPackageJsonCacheLookup {
     let processed = program.processed_files;
@@ -1478,6 +1681,87 @@ fn compile_ts_to_js_text(file_name: ptr, file_name_len: int, text: ptr, text_len
     let opts = program_options_with_project(STR_PTR("."), STR_LEN("."), STR_PTR("compile"), STR_LEN("compile"), 1, options);
     let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
     return program_emit_to_text(program, EMIT_JS);
+}
+
+fn compile_ts_to_dts_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileEmitTextResult {
+    let opts = program_options_with_project(STR_PTR("."), STR_LEN("."), STR_PTR("compile"), STR_LEN("compile"), 1, options);
+    let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
+    return program_emit_to_text(program, EMIT_DTS);
+}
+
+fn program_emit_to_js_source_map_text(program: Program) -> CompileSourceMapTextResult {
+    if program.has_primary_source_file != true {
+        return CompileSourceMapTextResult { phase: PHASE_DONE, status: STATUS_EMIT_ERROR, emit_files: 0, diagnostics_count: 1, js_file_name_len: 0, js_file_name: "", source_map_file_name_len: 0, source_map_file_name: "", js_text_len: 0, js_text: "", source_map_text_len: 0, source_map_text: "", source_map_mappings: 0 };
+    };
+    let source = program.primary_source_file;
+    let emitted = emit_source_text_with_source_map(source.file_name, source.file_name_len, source.text, source.text_len);
+    let status = STATUS_OK;
+    if emitted.success != true { status = STATUS_EMIT_ERROR; };
+    return CompileSourceMapTextResult {
+        phase: PHASE_DONE,
+        status: status,
+        emit_files: emitted.files_written,
+        diagnostics_count: program.state.total_errors + emitted.diagnostics_count,
+        js_file_name_len: emitted.js_file_name_len,
+        js_file_name: emitted.js_file_name,
+        source_map_file_name_len: emitted.source_map_file_name_len,
+        source_map_file_name: emitted.source_map_file_name,
+        js_text_len: emitted.js_text_len,
+        js_text: emitted.js_text,
+        source_map_text_len: emitted.source_map_text_len,
+        source_map_text: emitted.source_map_text,
+        source_map_mappings: emitted.source_map_mappings,
+    };
+}
+
+fn compile_ts_to_js_source_map_text(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileSourceMapTextResult {
+    let opts = program_options_with_project(STR_PTR("."), STR_LEN("."), STR_PTR("compile"), STR_LEN("compile"), 1, options);
+    let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
+    return program_emit_to_js_source_map_text(program);
+}
+
+fn program_get_diagnostics_summary(program: Program) -> CompileDiagnosticsSummary {
+    if program.has_primary_source_file != true {
+        return CompileDiagnosticsSummary { phase: PHASE_DONE, status: STATUS_EMIT_ERROR, diagnostics_count: 1, syntactic_diagnostics_count: 0, bind_diagnostics_count: 0, semantic_diagnostics_count: 0, first_code: DIAG_CODE_UNKNOWN, type_assignability_count: 0, implicit_any_count: 0, checked_declarations: 0 };
+    };
+    let source = program.primary_source_file;
+    let parse = parse_tokens(source.text, source.text_len);
+    let bind = bind_source(parse, parse.error_count == 0);
+    let semantic_text = checker_text_semantic_diagnostics(source.text, source.text_len, program.opts.options.no_implicit_any);
+    let syntactic_count = parse.error_count;
+    let bind_count = bind.error_count;
+    let semantic_count = semantic_text.error_count;
+    let total = syntactic_count + bind_count + semantic_count;
+    let first = DIAG_CODE_UNKNOWN;
+    if syntactic_count > 0 {
+        first = DIAG_CODE_UNEXPECTED_TOKEN;
+    } else {
+        if bind_count > 0 {
+            first = DIAG_CODE_CANNOT_REDECLARE;
+        } else {
+            if semantic_text.first_code != 0 { first = semantic_text.first_code; };
+        };
+    };
+    let status = STATUS_OK;
+    if total > 0 { status = STATUS_CHECK_ERROR; };
+    return CompileDiagnosticsSummary {
+        phase: PHASE_DONE,
+        status: status,
+        diagnostics_count: total,
+        syntactic_diagnostics_count: syntactic_count,
+        bind_diagnostics_count: bind_count,
+        semantic_diagnostics_count: semantic_count,
+        first_code: first,
+        type_assignability_count: semantic_text.type_assignability_count,
+        implicit_any_count: semantic_text.implicit_any_count,
+        checked_declarations: semantic_text.checked_declarations,
+    };
+}
+
+fn compile_ts_diagnostics_summary(file_name: ptr, file_name_len: int, text: ptr, text_len: int, options: CompilerOptions) -> CompileDiagnosticsSummary {
+    let opts = program_options_with_project(STR_PTR("."), STR_LEN("."), STR_PTR("diagnostics"), STR_LEN("diagnostics"), 1, options);
+    let program = program_new_single_file(opts, file_name, file_name_len, text, text_len);
+    return program_get_diagnostics_summary(program);
 }
 
 // Run full compilation pipeline on a program

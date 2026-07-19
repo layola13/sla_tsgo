@@ -79,3 +79,32 @@ fn semantic_tokens_for_range(parse: ParseResult, range_token_limit: int, support
     if range_token_limit >= 0 { if count > range_token_limit { count = range_token_limit; }; };
     return semantic_tokens_from_counts(count, 0, 1, supported_token_types, supported_token_modifiers, semantic_tokens_primary_kind(parse));
 }
+
+// Full semantic tokens driven by retained resolved-module entries for a containing file.
+// Mirrors Go ProvideSemanticTokensFull where the classifier walks program-derived symbol
+// sources: each retained resolved module contributes classifiable symbols (here one primary
+// token per module until full checker classifier is retained), so the full request token
+// count is the resolved-module count and primary kind reflects resolved symbol provenance.
+fn semantic_tokens_for_file_from_resolved_modules(resolved_module_count: int, type_resolution_count: int, supported_token_types: int, supported_token_modifiers: int) -> SemanticTokensResult {
+    if resolved_module_count <= 0 { if type_resolution_count <= 0 { return semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE); }; };
+    let total = resolved_module_count + type_resolution_count;
+    if total <= 0 { return semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE); };
+    let primary_kind = SEMANTIC_TOKEN_KIND_TYPE;
+    if resolved_module_count > 0 { primary_kind = SEMANTIC_TOKEN_KIND_VARIABLE; };
+    return semantic_tokens_from_counts(total, 1, 0, supported_token_types, supported_token_modifiers, primary_kind);
+}
+
+// Range semantic tokens driven by retained resolved-module entries for a containing file.
+// Mirrors Go ProvideSemanticTokensRange where the classifier range-bounded walk still starts
+// from program symbol sources; the resolved-module count bounds the range token count and
+// the range request counter increments while the full request counter stays zero.
+fn semantic_tokens_for_range_from_resolved_modules(resolved_module_count: int, type_resolution_count: int, range_token_limit: int, supported_token_types: int, supported_token_modifiers: int) -> SemanticTokensResult {
+    if resolved_module_count <= 0 { if type_resolution_count <= 0 { return semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE); }; };
+    let total = resolved_module_count + type_resolution_count;
+    if total <= 0 { return semantic_tokens_none(SEMANTIC_TOKENS_NO_SOURCE); };
+    let count = total;
+    if range_token_limit >= 0 { if count > range_token_limit { count = range_token_limit; }; };
+    let primary_kind = SEMANTIC_TOKEN_KIND_TYPE;
+    if resolved_module_count > 0 { primary_kind = SEMANTIC_TOKEN_KIND_VARIABLE; };
+    return semantic_tokens_from_counts(count, 0, 1, supported_token_types, supported_token_modifiers, primary_kind);
+}

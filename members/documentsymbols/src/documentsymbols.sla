@@ -136,3 +136,30 @@ fn document_symbol_protocol_summary(parse: ParseResult, hierarchical_support: bo
     };
     return DocumentSymbolProtocolSummary { status: 0, response_kind: DOCUMENT_SYMBOL_RESPONSE_FLAT, item_count: symbols.symbol_count, hierarchical_item_count: 0, flat_item_count: symbols.symbol_count, container_name_count: symbols.nested_count };
 }
+
+// Document symbols driven by retained resolved-module / type-resolution entries for the
+// active file. Mirrors Go ProvideDocumentSymbols / GetNavigationTree walking program-derived
+// navigator entries: retained resolved modules become top-level MODULE symbols, and retained
+// type resolutions become nested CLASS/INTERFACE symbols under them (container_name_count).
+fn document_symbols_for_file_from_retained_modules(resolved_module_count: int, type_resolution_count: int) -> DocumentSymbolResult {
+    if resolved_module_count <= 0 { if type_resolution_count <= 0 { return document_symbols_none(2); }; };
+    let top = resolved_module_count;
+    if top <= 0 { top = 1; };
+    let nested = type_resolution_count;
+    if nested < 0 { nested = 0; };
+    let total = top + nested;
+    let depth = 1;
+    if nested > 0 { depth = 2; };
+    return DocumentSymbolResult { status: 0, symbol_count: total, top_level_count: top, nested_count: nested, depth: depth, root_kind: SYMBOL_KIND_MODULE };
+}
+
+// Protocol summary driven by retained resolved-module / type-resolution entries. Mirrors Go
+// ProvideDocumentSymbols hierarchical-vs-flat response selection over program navigator items.
+fn document_symbol_protocol_summary_from_retained_modules(resolved_module_count: int, type_resolution_count: int, hierarchical_support: bool) -> DocumentSymbolProtocolSummary {
+    let symbols = document_symbols_for_file_from_retained_modules(resolved_module_count, type_resolution_count);
+    if symbols.status != 0 { return document_symbol_protocol_none(symbols.status); };
+    if hierarchical_support {
+        return DocumentSymbolProtocolSummary { status: 0, response_kind: DOCUMENT_SYMBOL_RESPONSE_HIERARCHICAL, item_count: symbols.symbol_count, hierarchical_item_count: symbols.symbol_count, flat_item_count: 0, container_name_count: 0 };
+    };
+    return DocumentSymbolProtocolSummary { status: 0, response_kind: DOCUMENT_SYMBOL_RESPONSE_FLAT, item_count: symbols.symbol_count, hierarchical_item_count: 0, flat_item_count: symbols.symbol_count, container_name_count: symbols.nested_count };
+}

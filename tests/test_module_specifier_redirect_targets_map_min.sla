@@ -1,0 +1,106 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 36: byte-keyed fixed-capacity RedirectTargetsMap mirroring upstream
+// Go `Program.redirectTargetsMap map[tspath.Path][]string`
+// (read site `internal/compiler/program.go::GetRedirectTargets(path)`:
+// `return p.redirectTargetsMap[path]`; populated by the package-deduplication
+// CollectFiles path in `internal/compiler/filesparser.go`). The map is hosted
+// entirely inside `members/modulespecifiers` (no `members/compiler` import) —
+// the install ctor takes Program-owned byte slices the caller already lifted
+// off the retained Program's `redirectTargetsMap`. The dispatcher
+// `module_specifier_host_get_redirect_targets(&host,path,path_len)` consults
+// the embedded map; when `has_redirect_targets_map == false` (no map on the
+// host) or the lookup misses, returns the absent handle (`found=false`,
+// `redirect_target_count=0`) — mirroring Go's zero `[]string`. Stays
+// structurally separated from `module_specifier_local_options_summary`
+// (pre-existing SAB `PhiStateConflict` on `tests/test_modulespecifiers_contract.sla`,
+// left alone as its own task — the Pass 36 route stays entirely within
+// the map-install / dispatcher / host-embedding path, never descending into
+// `module_specifier_local_options_summary`).
+
+@test "redirect_targets_map empty + install + lookup"() {
+    let m0 = module_specifier_redirect_targets_map_empty();
+    if m0.count != 0 { panic(9400); };
+    // Install a 1-target entry keyed by /p/a.ts -> target /p/dup/a.ts.
+    let m1 = module_specifier_redirect_targets_map_with(m0, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"), 1, STR_PTR("/p/dup/a.ts"), STR_LEN("/p/dup/a.ts"), STR_PTR(""), 0);
+    if m1.count != 1 { panic(9401); };
+    let h_found = module_specifier_redirect_targets_map_at(m1, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"));
+    if h_found.found != true { panic(9402); };
+    if h_found.entry.target_count != 1 { panic(9403); };
+    if h_found.entry.target0_len != STR_LEN("/p/dup/a.ts") { panic(9404); };
+    // byte-eq of target0
+    if module_specifier_redirect_targets_map_byte_eq(h_found.entry.target0, h_found.entry.target0_len, STR_PTR("/p/dup/a.ts"), STR_LEN("/p/dup/a.ts")) != true { panic(9405); };
+    // miss on a different path
+    let h_miss = module_specifier_redirect_targets_map_at(m1, STR_PTR("/p/b.ts"), STR_LEN("/p/b.ts"));
+    if h_miss.found != false { panic(9406); };
+}
+
+@test "redirect_targets_map capacity-2 target slots + cap-4 keys"() {
+    // Two targets under one key.
+    let m0 = module_specifier_redirect_targets_map_empty();
+    let m1 = module_specifier_redirect_targets_map_with(m0, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"), 2, STR_PTR("/p/dup0/a.ts"), STR_LEN("/p/dup0/a.ts"), STR_PTR("/p/dup1/a.ts"), STR_LEN("/p/dup1/a.ts"));
+    let h = module_specifier_redirect_targets_map_at(m1, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"));
+    if h.found != true { panic(9410); };
+    if h.entry.target_count != 2 { panic(9411); };
+    if module_specifier_redirect_targets_map_byte_eq(h.entry.target0, h.entry.target0_len, STR_PTR("/p/dup0/a.ts"), STR_LEN("/p/dup0/a.ts")) != true { panic(9412); };
+    if module_specifier_redirect_targets_map_byte_eq(h.entry.target1, h.entry.target1_len, STR_PTR("/p/dup1/a.ts"), STR_LEN("/p/dup1/a.ts")) != true { panic(9413); };
+    // Install 4 distinct keys (the capacity-4 cap).
+    let m2 = module_specifier_redirect_targets_map_with(m1, STR_PTR("/p/b.ts"), STR_LEN("/p/b.ts"), 1, STR_PTR("/p/dup0/b.ts"), STR_LEN("/p/dup0/b.ts"), STR_PTR(""), 0);
+    let m3 = module_specifier_redirect_targets_map_with(m2, STR_PTR("/p/c.ts"), STR_LEN("/p/c.ts"), 1, STR_PTR("/p/dup0/c.ts"), STR_LEN("/p/dup0/c.ts"), STR_PTR(""), 0);
+    let m4 = module_specifier_redirect_targets_map_with(m3, STR_PTR("/p/d.ts"), STR_LEN("/p/d.ts"), 1, STR_PTR("/p/dup0/d.ts"), STR_LEN("/p/dup0/d.ts"), STR_PTR(""), 0);
+    if m4.count != 4 { panic(9414); };
+    // 5th key is dropped (cap reached).
+    let m5 = module_specifier_redirect_targets_map_with(m4, STR_PTR("/p/e.ts"), STR_LEN("/p/e.ts"), 1, STR_PTR("/p/dup0/e.ts"), STR_LEN("/p/dup0/e.ts"), STR_PTR(""), 0);
+    if m5.count != 4 { panic(9415); };
+    // All 4 keys resolve.
+    if module_specifier_redirect_targets_map_at(m4, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts")).found != true { panic(9416); };
+    if module_specifier_redirect_targets_map_at(m4, STR_PTR("/p/b.ts"), STR_LEN("/p/b.ts")).found != true { panic(9417); };
+    if module_specifier_redirect_targets_map_at(m4, STR_PTR("/p/c.ts"), STR_LEN("/p/c.ts")).found != true { panic(9418); };
+    if module_specifier_redirect_targets_map_at(m4, STR_PTR("/p/d.ts"), STR_LEN("/p/d.ts")).found != true { panic(9419); };
+    // 5th key absent.
+    if module_specifier_redirect_targets_map_at(m4, STR_PTR("/p/e.ts"), STR_LEN("/p/e.ts")).found != false { panic(9420); };
+}
+
+@test "host_without_map -> dispatcher returns absent"() {
+    let host = module_specifier_host_default();
+    let r = module_specifier_host_get_redirect_targets(&host, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"));
+    if r.found != false { panic(9430); };
+    if r.redirect_target_count != 0 { panic(9431); };
+    if r.target0_len != 0 { panic(9432); };
+}
+
+@test "host_with_empty_map -> dispatcher returns absent (has_map=false)"() {
+    // An empty map -> ctor derives has_map=false -> dispatcher short-circuits.
+    let empty_map = module_specifier_redirect_targets_map_empty();
+    let host = module_specifier_host_from_program_with_redirect_targets_map(true, 1, 1,false, STR_PTR(""), 0,false, STR_PTR(""), 0,empty_map);
+    if host.has_redirect_targets_map != false { panic(9440); };
+    let r = module_specifier_host_get_redirect_targets(&host, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"));
+    if r.found != false { panic(9441); };
+    if r.redirect_target_count != 0 { panic(9442); };
+}
+
+@test "host_with_1_target_map -> dispatcher returns present carrying target bytes"() {
+    let m_empty = module_specifier_redirect_targets_map_empty();
+    let m1 = module_specifier_redirect_targets_map_with(m_empty, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"), 1, STR_PTR("/p/dup/a.ts"), STR_LEN("/p/dup/a.ts"), STR_PTR(""), 0);
+    let host = module_specifier_host_from_program_with_redirect_targets_map(true, 1, 1,false, STR_PTR(""), 0,false, STR_PTR(""), 0,m1);
+    if host.has_redirect_targets_map != true { panic(9450); };
+    let r = module_specifier_host_get_redirect_targets(&host, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"));
+    if r.found != true { panic(9451); };
+    if r.redirect_target_count != 1 { panic(9452); };
+    if module_specifier_redirect_targets_map_byte_eq(r.target0, r.target0_len, STR_PTR("/p/dup/a.ts"), STR_LEN("/p/dup/a.ts")) != true { panic(9453); };
+    // miss on another path
+    let rmiss = module_specifier_host_get_redirect_targets(&host, STR_PTR("/p/b.ts"), STR_LEN("/p/b.ts"));
+    if rmiss.found != false { panic(9454); };
+    if rmiss.redirect_target_count != 0 { panic(9455); };
+}
+
+@test "host_with_2_target_map -> dispatcher carries both target bytes"() {
+    let m_empty = module_specifier_redirect_targets_map_empty();
+    let m1 = module_specifier_redirect_targets_map_with(m_empty, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"), 2, STR_PTR("/p/dup0/a.ts"), STR_LEN("/p/dup0/a.ts"), STR_PTR("/p/dup1/a.ts"), STR_LEN("/p/dup1/a.ts"));
+    let host = module_specifier_host_from_program_with_redirect_targets_map(true, 1, 1,false, STR_PTR(""), 0,false, STR_PTR(""), 0,m1);
+    let r = module_specifier_host_get_redirect_targets(&host, STR_PTR("/p/a.ts"), STR_LEN("/p/a.ts"));
+    if r.found != true { panic(9460); };
+    if r.redirect_target_count != 2 { panic(9461); };
+    if module_specifier_redirect_targets_map_byte_eq(r.target0, r.target0_len, STR_PTR("/p/dup0/a.ts"), STR_LEN("/p/dup0/a.ts")) != true { panic(9462); };
+    if module_specifier_redirect_targets_map_byte_eq(r.target1, r.target1_len, STR_PTR("/p/dup1/a.ts"), STR_LEN("/p/dup1/a.ts")) != true { panic(9463); };
+}

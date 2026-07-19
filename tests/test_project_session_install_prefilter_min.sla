@@ -1,0 +1,101 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "caller-prefiltered dual open slots build inferred then session install"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let seeded = project_collection_with_open_overlay_slots(
+        snapshot.collection, 2,
+        true, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), true, STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), 1,
+        true, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), true, STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"), 1
+    );
+    let with_open = project_snapshot_with_collection(snapshot, seeded);
+    let session = project_session_from_snapshot(empty_state, with_open);
+    // Caller supplies configured flags; no collection Program lookups in prefilter helper.
+    let roots = project_inferred_open_roots_from_caller_slots(
+        with_open.collection.open_file, with_open.collection.open_file_len,
+        with_open.collection.open_file_text, with_open.collection.open_file_text_len,
+        false,
+        with_open.collection.secondary_open_file, with_open.collection.secondary_open_file_len,
+        with_open.collection.secondary_open_file_text, with_open.collection.secondary_open_file_text_len,
+        false
+    );
+    if roots.count != 2 { panic(3500); };
+    if roots.has_secondary != true { panic(3501); };
+    let project = project_inferred_project_from_open_roots(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), roots, with_open.snapshot_id
+    );
+    let installed = project_session_install_inferred_project(session, project);
+    if installed.current_snapshot.collection.has_inferred_project != true { panic(3502); };
+    if installed.current_snapshot.collection.has_open_file != true { panic(3503); };
+    if installed.current_snapshot.collection.open_file_text_len != STR_LEN("let o1 = 1;") { panic(3504); };
+    if installed.current_snapshot.collection.inferred_project.program.has_primary_source_file != true { panic(3505); };
+    if installed.current_snapshot.collection.inferred_project.program.has_secondary_source_file != true { panic(3506); };
+    if installed.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(3507); };
+    if installed.current_snapshot.collection.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(3508); };
+    let ls = project_session_get_language_service(installed, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(3509); };
+}
+
+@test "caller-prefilter drops configured primary and keeps orphan secondary"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let seeded = project_collection_with_open_overlay_slots(
+        snapshot.collection, 2,
+        true, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), true, STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1,
+        true, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), true, STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1
+    );
+    let with_open = project_snapshot_with_collection(snapshot, seeded);
+    let session = project_session_from_snapshot(empty_state, with_open);
+    // Primary is configured (caller flag true); secondary orphan remains.
+    let roots = project_inferred_open_roots_from_caller_slots(
+        with_open.collection.open_file, with_open.collection.open_file_len,
+        with_open.collection.open_file_text, with_open.collection.open_file_text_len,
+        true,
+        with_open.collection.secondary_open_file, with_open.collection.secondary_open_file_len,
+        with_open.collection.secondary_open_file_text, with_open.collection.secondary_open_file_text_len,
+        false
+    );
+    if roots.count != 1 { panic(3510); };
+    if roots.has_primary != true { panic(3511); };
+    if roots.primary_file_len != STR_LEN("/repo/orphan.ts") { panic(3512); };
+    let project = project_inferred_project_from_open_roots(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), roots, with_open.snapshot_id
+    );
+    let installed = project_session_install_inferred_project(session, project);
+    if installed.current_snapshot.collection.has_inferred_project != true { panic(3513); };
+    if installed.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(3514); };
+    let configured = project_snapshot_get_default_project(installed.current_snapshot, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if configured.found != true { panic(3515); };
+    if configured.project.kind != PROJECT_KIND_CONFIGURED { panic(3516); };
+    let orphan = project_snapshot_get_default_project(installed.current_snapshot, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if orphan.found != true { panic(3517); };
+    if orphan.project.kind != PROJECT_KIND_INFERRED { panic(3518); };
+}
+
+@test "snapshot install prebuilt inferred preserves open overlay slots"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let seeded = project_collection_with_open_overlay_slots(
+        snapshot.collection, 1,
+        true, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), true, STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1,
+        false, "", 0, false, "", 0, 0
+    );
+    let with_open = project_snapshot_with_collection(snapshot, seeded);
+    let project = project_inferred_project_from_open_root_texts(
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0, with_open.snapshot_id
+    );
+    let installed = project_snapshot_install_inferred_project(with_open, project);
+    if installed.collection.has_inferred_project != true { panic(3520); };
+    if installed.collection.has_open_file != true { panic(3521); };
+    if installed.collection.open_file_text_len != STR_LEN("let orphan = 1;") { panic(3522); };
+    if installed.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(3523); };
+}

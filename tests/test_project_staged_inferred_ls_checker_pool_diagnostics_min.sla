@@ -1,0 +1,132 @@
+@import "../members/project/src/snapshot.sla"
+@import "../members/ls/src/ls.sla"
+@import "sa_std/string.sa"
+
+@test "staged inferred LS checker-pool diagnostics acquire/release without globals"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f() { return 1; }"), STR_LEN("function f() { return 1; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4900); };
+    if language_service_has_program_checker_pool(ls.service) != true { panic(4901); };
+    if language_service_program_global_diagnostic_count(ls.service) != 0 { panic(4902); };
+    if language_service_program_global_diagnostic_changed(ls.service) { panic(4903); };
+
+    let result = language_service_get_checker_pool_diagnostics(ls.service);
+    if result.status != LS_OK { panic(4904); };
+    if result.diagnostic_count != 0 { panic(4905); };
+    if result.service.program.checker_pool.diagnostics_acquire_count != 1 { panic(4906); };
+    if result.service.program.checker_pool.diagnostics_release_count != 1 { panic(4907); };
+    if result.service.program.checker_pool.diagnostics_held { panic(4908); };
+    if language_service_program_global_diagnostic_count(result.service) != 0 { panic(4909); };
+}
+
+@test "staged inferred LS merges checker-observed globals into pool diagnostics"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function g() { return 2; }"), STR_LEN("function g() { return 2; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4910); };
+
+    let merged = language_service_merge_checker_pool_diagnostics_global(ls.service, 3);
+    if merged.status != LS_OK { panic(4911); };
+    if merged.diagnostic_count != 3 { panic(4912); };
+    if language_service_program_global_diagnostic_count(merged.service) != 3 { panic(4913); };
+    if language_service_program_global_diagnostic_changed(merged.service) != true { panic(4914); };
+    if merged.service.program.checker_pool.diagnostics_acquire_count != 1 { panic(4915); };
+    if merged.service.program.checker_pool.diagnostics_release_count != 1 { panic(4916); };
+    if merged.service.program.checker_pool.diagnostics_held { panic(4917); };
+    if merged.service.program.checker_pool.diagnostics_global_seen_count != 3 { panic(4918); };
+
+    let read = language_service_get_checker_pool_diagnostics(merged.service);
+    if read.status != LS_OK { panic(4919); };
+    if read.diagnostic_count != 3 { panic(4920); };
+    if read.service.program.checker_pool.diagnostics_acquire_count != 2 { panic(4921); };
+    if read.service.program.checker_pool.diagnostics_release_count != 2 { panic(4922); };
+    if language_service_program_global_diagnostic_count(read.service) != 3 { panic(4923); };
+}
+
+@test "staged inferred LS take-new-global-diagnostics clears changed flag"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function h() { return 3; }"), STR_LEN("function h() { return 3; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4930); };
+
+    let merged = language_service_merge_checker_pool_diagnostics_global(ls.service, 2);
+    if merged.diagnostic_count != 2 { panic(4931); };
+    if language_service_program_global_diagnostic_changed(merged.service) != true { panic(4932); };
+
+    let take = language_service_take_new_program_global_diagnostics(merged.service);
+    if take.changed != true { panic(4933); };
+    if take.diagnostic_count != 2 { panic(4934); };
+    if language_service_program_global_diagnostic_changed(take.service) { panic(4935); };
+    if language_service_program_global_diagnostic_count(take.service) != 2 { panic(4936); };
+
+    let take_again = language_service_take_new_program_global_diagnostics(take.service);
+    if take_again.changed { panic(4937); };
+    if take_again.diagnostic_count != 2 { panic(4938); };
+}
+
+
+@test "staged inferred LS get_diagnostics consumes checker-pool globals"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function k() { return 4; }"), STR_LEN("function k() { return 4; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4940); };
+
+    let baseline = language_service_get_diagnostics(ls.service);
+    if baseline.status != LS_OK { panic(4941); };
+    if baseline.diagnostic_count != 0 { panic(4942); };
+
+    let merged = language_service_merge_checker_pool_diagnostics_global(ls.service, 4);
+    if merged.diagnostic_count != 4 { panic(4943); };
+    let with_pool = language_service_get_diagnostics(merged.service);
+    if with_pool.status != LS_OK { panic(4944); };
+    if with_pool.diagnostic_count != 4 { panic(4945); };
+}

@@ -1,0 +1,58 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 23: Go-shaped ModuleSpecifierOptions / UserPreferences /
+// ModuleSpecifierPreferences surface alignment. Verifies the structured
+// header-shaped surface upstream modulespecifiers/types.go +
+// preferences.go declare (ModuleSpecifierOptions.OverrideImportMode,
+// UserPreferences { ImportModuleSpecifierPreference, Ending,
+// AutoImportSpecifierExcludeRegexes }, ModuleSpecifierPreferences {
+// RelativePreference, AllowedEndingsPlan, ExcludeRegexCount }) round-trips
+// through the existing Summary bridge.
+
+@test "module specifier options default zeros override import mode"() {
+    let opts = module_specifier_options_default();
+    if opts.override_import_mode != RESOLUTION_MODE_NONE { panic(8100); };
+}
+
+@test "user preferences default matches Go zero preferences"() {
+    let prefs = module_specifier_user_preferences_default();
+    if prefs.import_module_specifier_preference != IMPORT_PREF_NONE { panic(8110); };
+    if prefs.import_module_specifier_ending != ENDING_PREF_NONE { panic(8111); };
+    if prefs.auto_import_specifier_exclude_regex_count != 0 { panic(8112); };
+}
+
+@test "module specifier user ending preference maps to resolved ending"() {
+    if module_specifier_user_ending_from_preference(ENDING_PREF_MINIMAL) != ENDING_MINIMAL { panic(8120); };
+    if module_specifier_user_ending_from_preference(ENDING_PREF_INDEX) != ENDING_INDEX { panic(8121); };
+    if module_specifier_user_ending_from_preference(ENDING_PREF_JS) != ENDING_JS { panic(8122); };
+    if module_specifier_user_ending_from_preference(ENDING_PREF_NONE) != ENDING_AUTO { panic(8123); };
+}
+
+@test "module specifier relative preference resolved from user preference"() {
+    if module_specifier_relative_preference_from_user(IMPORT_PREF_RELATIVE) != RELATIVE_PREF_RELATIVE { panic(8130); };
+    if module_specifier_relative_preference_from_user(IMPORT_PREF_NON_RELATIVE) != RELATIVE_PREF_NON_RELATIVE { panic(8131); };
+    if module_specifier_relative_preference_from_user(IMPORT_PREF_SHORTEST) != RELATIVE_PREF_SHORTEST { panic(8132); };
+    if module_specifier_relative_preference_from_user(IMPORT_PREF_EXTERNAL_NON_RELATIVE) != RELATIVE_PREF_EXTERNAL_NON_RELATIVE { panic(8133); };
+}
+
+@test "module specifier preferences derive from user + options"() {
+    let user = ModuleSpecifierUserPreferences { import_module_specifier_preference: IMPORT_PREF_RELATIVE, import_module_specifier_ending: ENDING_PREF_JS, auto_import_specifier_exclude_regex_count: 2 };
+    let opts = module_specifier_options_default();
+    let prefs = module_specifier_preferences_from_user_preferences(user,opts);
+    if prefs.relative_preference != RELATIVE_PREF_RELATIVE { panic(8140); };
+    if prefs.allowed_endings_plan_kind != ENDING_JS { panic(8141); };
+    if prefs.exclude_regex_count != 2 { panic(8142); };
+}
+
+@test "module specifier preferences summarize to existing summary surface"() {
+    let user = ModuleSpecifierUserPreferences { import_module_specifier_preference: IMPORT_PREF_NON_RELATIVE, import_module_specifier_ending: ENDING_PREF_INDEX, auto_import_specifier_exclude_regex_count: 3 };
+    let opts = module_specifier_options_default();
+    let prefs = module_specifier_preferences_from_user_preferences(user,opts);
+    let summary = module_specifier_preferences_summary_from_preferences(&prefs);
+    if summary.relative_preference != RELATIVE_PREF_NON_RELATIVE { panic(8150); };
+    if summary.source != MODULE_PREF_SOURCE_USER_NON_RELATIVE { panic(8151); };
+    if summary.user_preference != RELATIVE_PREF_NON_RELATIVE { panic(8152); };
+    if summary.exclude_regex_count != 3 { panic(8153); };
+    if summary.has_excludes != true { panic(8154); };
+    if summary.uses_old_import != false { panic(8155); };
+}

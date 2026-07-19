@@ -1,0 +1,120 @@
+@import "../members/ls/src/ls.sla"
+@import "../members/compiler/src/compiler.sla"
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 42: Program-owned `redirect_targets_map` field on the `Program` struct
+// (mirrors upstream Go `internal/compiler/program.go::Program.redirectTargetsMap`
+// populated by `internal/compiler/filesparser.go:415` as
+// `redirectTargetsMap[packageIdFile.Path()] = append(...)`). The LS entry
+// `ls_get_module_specifier_program` now reads `program.has_redirect_targets_map`
+// + `program.redirect_targets_map` and embeds the real map into the
+// `ModuleSpecifierHost` via `module_specifier_host_from_program_with_both_maps`
+// rather than passing an explicit-empty `ModuleSpecifierRedirectTargetsMap`
+// (the Pass-41 no-fake-coupling stance is upgraded to real retained state).
+// New compiler helpers: `program_with_redirect_targets_map`,
+// `program_has_redirect_targets_map`, `program_redirect_targets_map`.
+// Upstream mapping: this closes the gap where the Pass-41 helper deliberately
+// passed an empty RedirectTargetsMap (the empty-map branch is now a real read
+// off retained Program state when `has_redirect_targets_map` is true).
+
+fn _prefs() -> ModuleSpecifierPreferences {
+    return module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+}
+
+fn _program_with_pr_map(pr_map: SourceOutputAndProjectReferenceMap) -> Program {
+    let opts = program_options_default();
+    let program = program_new_single_file(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let parsed = parsed_command_line_from_maps(pr_map, source_output_and_project_reference_map_empty(), STR_PTR("/proj"), STR_LEN("/proj"), true);
+    return program_with_parsed_command_line(program, parsed);
+}
+
+// Build a Program carrying both a project-reference map (for referenceRedirect)
+// AND a redirect_targets_map (for redirect targets) typed on
+// `/foo/a.ts` carrying two target bytes `/foo/r1.ts` + `/foo/r2.ts`.
+fn _program_with_pr_map_and_rt_map(pr_map: SourceOutputAndProjectReferenceMap, rt_map: ModuleSpecifierRedirectTargetsMap) -> Program {
+    let program = _program_with_pr_map(pr_map);
+    return program_with_redirect_targets_map(program, rt_map);
+}
+
+@test "Program has_redirect_targets_map false by default"() {
+    // A fresh single-file Program has no redirect_targets_map.
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    if program.has_redirect_targets_map != false { panic(10000); };
+    let rt = program.redirect_targets_map;
+    if rt.count != 0 { panic(10001); };
+}
+
+@test "program_with_redirect_targets_map retains the map"() {
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program2 = program_with_redirect_targets_map(program, rt_map);
+    if program2.has_redirect_targets_map != true { panic(10010); };
+    if program2.redirect_targets_map.count != 1 { panic(10011); };
+    // Accessor reads the retained map.
+    if program_has_redirect_targets_map(program2) != true { panic(10012); };
+    let read = program_redirect_targets_map(program2);
+    if read.count != 1 { panic(10013); };
+    // Other Program fields preserved.
+    if program2.has_primary_source_file != true { panic(10014); };
+    if program2.has_parsed_command_line != false { panic(10015); };
+}
+
+@test "Program-owned redirect_targets_map with no pr-map yields Relative count 3"() {
+    // No project-reference map (so no referenceRedirect). Program carries a
+    // redirect_targets_map keyed on /foo/a.ts with two targets /foo/r1.ts and
+    // /foo/r2.ts. Cascade: 1 host candidate + 2 redirect targets = 3 total.
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program2 = program_with_redirect_targets_map(program, rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program2, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    // No referenceRedirect (no pr-map). host candidate /foo/a.ts + 2 redirect
+    // targets = 3 candidates. Kind is Relative (no referenceRedirect).
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(10020); };
+    if r.module_specifier_candidate_count != 3 { panic(10021); };
+}
+
+@test "Program-owned pr_map + redirect_targets_map end-to-end yields Redirect count 4"() {
+    // Both maps present: pr_map keyed on /foo/a.ts (OutputDts /out/a.d.ts ->
+    // referenceRedirect) + rt_map keyed on /foo/a.ts with two targets.
+    // Cascade: referenceRedirect + 1 host + 2 redirect targets = 4 total.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program = _program_with_pr_map_and_rt_map(pr_map, rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    // referenceRedirect present (SPECIFIER_REDIRECT). 1 refRedirect + 1 host
+    // + 2 redirect targets = 4 candidates (capped at 4, fits).
+    if r.module_specifier_kind != SPECIFIER_REDIRECT { panic(10030); };
+    if r.module_specifier_candidate_count != 4 { panic(10031); };
+}
+
+@test "Program-owned redirect_targets_map mismatch yields Relative count 1"() {
+    // rt_map keyed on /foo/a.ts; import_file_name /foo/b.ts canonicalizes to a
+    // different byte string so the map lookup misses and no redirect targets
+    // are staged. Cascade: 1 host candidate only -> Relative count 1.
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program2 = program_with_redirect_targets_map(program, rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program2, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(10040); };
+    if r.module_specifier_candidate_count != 1 { panic(10041); };
+}
+
+@test "Program without redirect_targets_map preserves Pass-41 behavior (Relative count 1)"() {
+    // A Program with no redirect_targets_map (has_redirect_targets_map=false)
+    // and no parsed_command_line: the Pass-42 branch stays absent -> empty
+    // rt_map threaded (honors no-fake-coupling) -> single host candidate.
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(10050); };
+    if r.module_specifier_candidate_count != 1 { panic(10051); };
+}

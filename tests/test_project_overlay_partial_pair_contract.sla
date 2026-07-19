@@ -1,0 +1,64 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "pair partial text applies sequential splices"() {
+    let text = "let a = 1;";
+    // first: replace 'a' with "value" -> "let value = 1;"
+    // second on updated text: replace "1" with "2" at line 0 char 12..13
+    let applied = project_text_apply_lsp_partial_change_pair(
+        STR_PTR(text), STR_LEN(text),
+        0, 4, 0, 5, STR_PTR("value"), STR_LEN("value"),
+        0, 12, 0, 13, STR_PTR("2"), STR_LEN("2")
+    );
+    if applied.found != true { panic(1800); };
+    if applied.text_len != STR_LEN("let value = 2;") { panic(1801); };
+    if SLA_BYTE_AT(applied.text, 4) != 118 { panic(1802); };
+    if SLA_BYTE_AT(applied.text, 12) != 50 { panic(1803); };
+}
+
+@test "pair partial did change updates overlay and program once"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let changed = project_session_did_change_file_with_partial_text_pair(
+        opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"),
+        0, 4, 0, 5, STR_PTR("value"), STR_LEN("value"),
+        0, 12, 0, 13, STR_PTR("2"), STR_LEN("2"),
+        2
+    );
+    if changed.current_snapshot.collection.open_file_matches_disk_text != false { panic(1810); };
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let value = 2;") { panic(1811); };
+    if changed.current_snapshot.collection.open_file_version != 2 { panic(1812); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("let value = 2;") { panic(1813); };
+}
+
+@test "pair insert then replace on secondary open overlay slot"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened_a = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let opened_b = project_session_did_open_file_with_text(opened_a, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"), STR_PTR("let b = 1;"), STR_LEN("let b = 1;"), 1);
+    if opened_b.current_snapshot.collection.has_secondary_open_file != true { panic(1820); };
+    // change secondary open b with pair: append "x" then change b->c; offsets after first edit
+    let changed = project_session_did_change_file_with_partial_text_pair(
+        opened_b, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"),
+        0, 10, 0, 10, STR_PTR("x"), STR_LEN("x"),
+        0, 4, 0, 5, STR_PTR("c"), STR_LEN("c"),
+        2
+    );
+    let overlay_b = project_collection_get_open_file_overlay_text(changed.current_snapshot.collection, STR_PTR("/repo/b.ts"), STR_LEN("/repo/b.ts"));
+    if overlay_b.found != true { panic(1821); };
+    if overlay_b.text_len != STR_LEN("let c = 1;x") { panic(1822); };
+    if SLA_BYTE_AT(overlay_b.text, 4) != 99 { panic(1823); };
+    if overlay_b.version != 2 { panic(1824); };
+    if overlay_b.matches_disk_text != false { panic(1825); };
+    // primary a overlay remains unchanged
+    let overlay_a = project_collection_get_open_file_overlay_text(changed.current_snapshot.collection, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if overlay_a.found != true { panic(1826); };
+    if overlay_a.text_len != STR_LEN("let a = 1;") { panic(1827); };
+}

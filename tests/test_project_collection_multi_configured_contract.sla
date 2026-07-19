@@ -1,0 +1,163 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "project collection retains two configured projects and ordered projects list"() {
+    let text_a = "let a = 1;";
+    let text_b = "let b = 2;";
+    let state = session_parse_file(empty_session(), STR_PTR(text_a), STR_LEN(text_a));
+    let opts_a = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("a"), STR_LEN("a"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/a/tsconfig.json"), STR_LEN("/repo/a/tsconfig.json"), opts_a, STR_PTR("/repo/a/a.ts"), STR_LEN("/repo/a/a.ts"), STR_PTR(text_a), STR_LEN(text_a));
+    let opts_b = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("b"), STR_LEN("b"), 1, default_compiler_options());
+    let program_b = program_new_single_file(opts_b, STR_PTR("/repo/b/b.ts"), STR_LEN("/repo/b/b.ts"), STR_PTR(text_b), STR_LEN(text_b));
+    let project_b = configured_project_new(STR_PTR("/repo/b/tsconfig.json"), STR_LEN("/repo/b/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), program_b, snapshot.snapshot_id);
+    let multi = project_snapshot_with_secondary_configured(snapshot, project_b);
+    if multi.collection.configured_project_count != 2 { panic(600); };
+    if multi.collection.has_secondary_configured_project != true { panic(601); };
+    if multi.project_count != 2 { panic(602); };
+    let by_a = project_collection_get_project_by_path(multi.collection, STR_PTR("/repo/a/tsconfig.json"), STR_LEN("/repo/a/tsconfig.json"));
+    if by_a.found != true { panic(603); };
+    let by_b = project_collection_get_project_by_path(multi.collection, STR_PTR("/repo/b/tsconfig.json"), STR_LEN("/repo/b/tsconfig.json"));
+    if by_b.found != true { panic(605); };
+    let projects = project_collection_projects(multi.collection);
+    if projects.count != 2 { panic(607); };
+    if projects.has_secondary != true { panic(609); };
+    if projects.primary.config_file_path_len != STR_LEN("/repo/a/tsconfig.json") { panic(611); };
+    if projects.secondary.config_file_path_len != STR_LEN("/repo/b/tsconfig.json") { panic(612); };
+    let default_a = project_collection_get_default_project(multi.collection, STR_PTR("/repo/a/a.ts"), STR_LEN("/repo/a/a.ts"));
+    if default_a.found != true { panic(613); };
+    let default_b = project_collection_get_default_project(multi.collection, STR_PTR("/repo/b/b.ts"), STR_LEN("/repo/b/b.ts"));
+    if default_b.found != true { panic(615); };
+}
+
+@test "project collection multi configured containing and open projects"() {
+    let text = "let shared = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts_a = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("a"), STR_LEN("a"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/a/tsconfig.json"), STR_LEN("/repo/a/tsconfig.json"), opts_a, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR(text), STR_LEN(text));
+    let opts_b = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("b"), STR_LEN("b"), 1, default_compiler_options());
+    let program_b = program_new_single_file(opts_b, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR(text), STR_LEN(text));
+    let project_b = configured_project_new(STR_PTR("/repo/b/tsconfig.json"), STR_LEN("/repo/b/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), program_b, snapshot.snapshot_id);
+    let multi = project_snapshot_with_secondary_configured(snapshot, project_b);
+    let collection = project_collection_from_configured(multi.collection.primary_configured_project, 1, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"));
+    collection = project_collection_with_secondary_configured_project(collection, multi.collection.secondary_configured_project);
+    let containing = project_collection_get_projects_containing_file(collection, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"));
+    if containing.count != 2 { panic(620); };
+    if containing.secondary.config_file_path_len != STR_LEN("/repo/b/tsconfig.json") { panic(624); };
+    let open_projects = project_collection_get_open_configured_projects(collection);
+    if open_projects.count != 2 { panic(625); };
+    if open_projects.has_secondary != true { panic(627); };
+    if open_projects.secondary_project_path_len != STR_LEN("/repo/b/tsconfig.json") { panic(629); };
+    let cached = project_collection_with_file_default_project(collection, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"), STR_PTR("/repo/b/tsconfig.json"), STR_LEN("/repo/b/tsconfig.json"));
+    let default_project = project_collection_get_default_project(cached, STR_PTR("/repo/shared.ts"), STR_LEN("/repo/shared.ts"));
+    if default_project.found != true { panic(630); };
+    if default_project.project.config_file_path_len != STR_LEN("/repo/b/tsconfig.json") { panic(631); };
+}
+
+@test "project collection multi configured with inferred tertiary projects list"() {
+    let text_a = "let a = 1;";
+    let text_b = "let b = 2;";
+    let text_loose = "let loose = 3;";
+    let state = session_parse_file(empty_session(), STR_PTR(text_a), STR_LEN(text_a));
+    let opts_a = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("a"), STR_LEN("a"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/a/tsconfig.json"), STR_LEN("/repo/a/tsconfig.json"), opts_a, STR_PTR("/repo/a/a.ts"), STR_LEN("/repo/a/a.ts"), STR_PTR(text_a), STR_LEN(text_a));
+    let opts_b = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("b"), STR_LEN("b"), 1, default_compiler_options());
+    let program_b = program_new_single_file(opts_b, STR_PTR("/repo/b/b.ts"), STR_LEN("/repo/b/b.ts"), STR_PTR(text_b), STR_LEN(text_b));
+    let project_b = configured_project_new(STR_PTR("/repo/b/tsconfig.json"), STR_LEN("/repo/b/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), program_b, snapshot.snapshot_id);
+    let multi = project_snapshot_with_secondary_configured(snapshot, project_b);
+    let inferred_opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("inferred"), STR_LEN("inferred"), 1, default_compiler_options());
+    let inferred_program = program_new_single_file(inferred_opts, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR(text_loose), STR_LEN(text_loose));
+    let with_inferred = project_snapshot_with_inferred(multi, inferred_program);
+    if with_inferred.project_count != 3 { panic(640); };
+    let projects = project_collection_projects(with_inferred.collection);
+    if projects.count != 3 { panic(641); };
+    if projects.has_tertiary != true { panic(644); };
+    if projects.tertiary.kind != PROJECT_KIND_INFERRED { panic(647); };
+    let session = project_session_from_snapshot(state, with_inferred);
+    let services = project_session_get_language_services_for_documents(session, STR_PTR("/repo/a/a.ts"), STR_LEN("/repo/a/a.ts"));
+    if services.count != 3 { panic(648); };
+    if services.has_tertiary != true { panic(651); };
+
+
+
+
+    let base_collection = multi.collection;
+    if base_collection.has_inferred_project != false { panic(770); };
+    let empty_options = CompilerOptions {
+        target: 0,
+        module_system: 0,
+        strict: false,
+        out_dir: "",
+        out_dir_len: 0,
+        declaration: false,
+        source_map: false,
+        skip_lib_check: false,
+        no_emit: false,
+        no_implicit_any: false,
+        strict_null_checks: false,
+        allow_js: false,
+        composite: false,
+        incremental: false,
+        remove_comments: false,
+        preserve_const_enums: false,
+        isolated_modules: false,
+        error_count: 0,
+    };
+    let opened_loose = project_collection_add_open_file(base_collection, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    let with_inferred_roots = project_collection_update_inferred_project_roots(opened_loose, false, empty_options, multi.snapshot_id + 1);
+    if with_inferred_roots.has_inferred_project != true { panic(771); };
+    if with_inferred_roots.inferred_project.kind != PROJECT_KIND_INFERRED { panic(772); };
+    if with_inferred_roots.inferred_project.program_last_update != multi.snapshot_id + 1 { panic(773); };
+    if project_collection_inferred_root_count(with_inferred_roots) != 1 { panic(774); };
+    if project_collection_inferred_contains_file(with_inferred_roots, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts")) != true { panic(775); };
+    let retained = project_collection_set_file_default_for_open_file(with_inferred_roots, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"));
+    let default_loose = project_collection_get_default_project(retained, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    if default_loose.found != true { panic(778); };
+    if default_loose.project.kind != PROJECT_KIND_INFERRED { panic(779); };
+    let closed = project_collection_apply_close_file_change(retained, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    let after_close = project_collection_update_inferred_project_roots(closed, false, empty_options, multi.snapshot_id + 2);
+    if after_close.has_inferred_project != false { panic(785); };
+    if project_collection_inferred_root_count(after_close) != 0 { panic(784); };
+
+    let configured_only = project_session_from_snapshot(state, multi);
+    if configured_only.current_snapshot.collection.has_inferred_project != false { panic(786); };
+    let open_loose = project_session_did_open_file(configured_only, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    if open_loose.current_snapshot.collection.has_inferred_project != true { panic(787); };
+    if project_collection_inferred_root_count(open_loose.current_snapshot.collection) != 1 { panic(789); };
+    if project_collection_inferred_contains_file(open_loose.current_snapshot.collection, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts")) != true { panic(790); };
+    let default_open = project_collection_get_default_project(open_loose.current_snapshot.collection, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    if default_open.found != true { panic(791); };
+    if default_open.project.kind != PROJECT_KIND_INFERRED { panic(792); };
+    let closed_loose = project_session_did_close_file(open_loose, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    let after_close_loose = project_session_update_snapshot_from_pending(closed_loose, PROJECT_UPDATE_REASON_DID_CLOSE_FILE);
+    if after_close_loose.current_snapshot.collection.has_inferred_project != false { panic(788); };
+    if project_collection_inferred_root_count(after_close_loose.current_snapshot.collection) != 0 { panic(783); };
+
+    let open_a = project_session_did_open_file(configured_only, STR_PTR("/repo/a/a.ts"), STR_LEN("/repo/a/a.ts"));
+    if open_a.current_snapshot.collection.has_inferred_project != false { panic(793); };
+    let open_loose2 = project_session_did_open_file(open_a, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    if open_loose2.current_snapshot.collection.has_inferred_project != true { panic(794); };
+    if project_collection_inferred_root_count(open_loose2.current_snapshot.collection) != 1 { panic(795); };
+    if project_collection_inferred_contains_file(open_loose2.current_snapshot.collection, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts")) != true { panic(796); };
+    if project_collection_inferred_contains_file(open_loose2.current_snapshot.collection, STR_PTR("/repo/a/a.ts"), STR_LEN("/repo/a/a.ts")) != false { panic(797); };
+
+    let clean_opens = project_collection_with_open_files(base_collection, 0, false, "", 0, false, "", 0);
+    let dual1 = project_collection_add_open_file(clean_opens, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"));
+    let dual2 = project_collection_add_open_file(dual1, STR_PTR("/repo/loose2.ts"), STR_LEN("/repo/loose2.ts"));
+    let dual_inferred = project_collection_update_inferred_project_roots(dual2, false, empty_options, multi.snapshot_id + 3);
+    if dual_inferred.has_inferred_project != true { panic(798); };
+    if dual_inferred.open_file_count != 2 { panic(810); };
+    if dual_inferred.has_secondary_open_file != true { panic(811); };
+    if project_collection_inferred_root_count(dual_inferred) != 2 { panic(799); };
+    if project_collection_inferred_contains_file(dual_inferred, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts")) != true { panic(800); };
+    if project_collection_inferred_contains_file(dual_inferred, STR_PTR("/repo/loose2.ts"), STR_LEN("/repo/loose2.ts")) != true { panic(801); };
+    let dual_defaults = project_collection_set_file_default_for_open_file(dual_inferred, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts"), STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"));
+    let dual_defaults2 = project_collection_set_file_default_for_open_file(dual_defaults, STR_PTR("/repo/loose2.ts"), STR_LEN("/repo/loose2.ts"), STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"));
+    let default_loose2 = project_collection_get_default_project(dual_defaults2, STR_PTR("/repo/loose2.ts"), STR_LEN("/repo/loose2.ts"));
+    if default_loose2.found != true { panic(802); };
+    if default_loose2.project.kind != PROJECT_KIND_INFERRED { panic(803); };
+    let closed_one = project_collection_apply_close_file_change(dual_defaults2, STR_PTR("/repo/loose2.ts"), STR_LEN("/repo/loose2.ts"));
+    let after_one = project_collection_update_inferred_project_roots(closed_one, false, empty_options, multi.snapshot_id + 4);
+    if after_one.has_inferred_project != true { panic(804); };
+    if project_collection_inferred_root_count(after_one) != 1 { panic(805); };
+    if project_collection_inferred_contains_file(after_one, STR_PTR("/repo/loose.ts"), STR_LEN("/repo/loose.ts")) != true { panic(806); };
+}

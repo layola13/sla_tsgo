@@ -1,0 +1,81 @@
+@import "../members/ls/src/ls.sla"
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 40: wire the Pass-39 cascade entry `module_specifier_get_module_specifiers_for_file_with_info_*`
+// into the LS surface (`ls_get_module_specifier_with_info`) and surface both
+// `module_specifier_kind` + `module_specifier_candidate_count` on
+// `LanguageServiceResult`. The candidate count reflects the number of
+// `importedFileNames` the cascade dispatched (referenceRedirect + importFileName +
+// redirects), mirroring upstream Go `GetModuleSpecifiersForFileWithInfo`'s
+// `[]string` candidate-list length. The existing lightweight
+// `ls_get_module_specifier` keeps its existing `SPECIFIER_*` contract but now
+// surfaces `module_specifier_candidate_count = 1` (the path-only variant implies
+// a single ModulePath candidate). No fabricated state: every absent map lookup
+// short-circuits absent, a zero-length primary yields SPECIFIER_NONE + count 0
+// (mirrors upstream Go returning an empty `[]string`).
+
+fn _prefs() -> ModuleSpecifierPreferences {
+    return module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+}
+
+@test "LanguageServiceResult carries module_specifier_candidate_count field"() {
+    let r = ls_get_module_specifier(10, false, true);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(9700); };
+    // Pass 40: candidate count exposes that this lightweight path emits 1 candidate.
+    if r.module_specifier_candidate_count != 1 { panic(9701); };
+}
+
+@test "ls_get_module_specifier node_modules path surfaces candidate_count 1"() {
+    let r = ls_get_module_specifier(10, true, false);
+    if r.module_specifier_kind != SPECIFIER_NODE_MODULES { panic(9710); };
+    if r.module_specifier_candidate_count != 1 { panic(9711); };
+}
+
+@test "ls_get_module_specifier_with_info empty host yields NONE + count 0"() {
+    // No map host + zero-length primary: cascade short-circuits to NONE / 0.
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,false, STR_PTR(""), 0,false, STR_PTR(""), 0, source_output_and_project_reference_map_empty(), module_specifier_redirect_targets_map_empty());
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_with_info(msh, STR_PTR("/foo/x.ts"), STR_LEN("/foo/x.ts"), false, STR_PTR(""), 0, STR_PTR(""), 0, _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_NONE { panic(9720); };
+    if r.module_specifier_candidate_count != 0 { panic(9721); };
+}
+
+@test "ls_get_module_specifier_with_info end-to-end yields SPECIFIER_REDIRECT + count 3"() {
+    // Project-ref map: /foo/a.ts -> OutputDts /out/a.d.ts (referenceRedirect).
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    // Redirect-targets map: /foo/a.ts -> ["/foo/symlink.ts"].
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0,pr_map,rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_with_info(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), false, STR_PTR(""), 0, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_REDIRECT { panic(9730); };
+    // 1 refRedirect + 1 host + 1 redirect_target = 3 candidates.
+    if r.module_specifier_candidate_count != 3 { panic(9731); };
+}
+
+@test "ls_get_module_specifier_with_info imported_path mismatch threads neither (RELATIVE count 1)"() {
+    // Both maps keyed on /foo/a.ts; imported_path /foo/b.ts is a byte-eq miss.
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 1, STR_PTR("/foo/symlink.ts"), STR_LEN("/foo/symlink.ts"), STR_PTR(""), 0);
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"),pr_map,rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_with_info(msh, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), true, STR_PTR("/foo/"), STR_LEN("/foo/"), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    // No source dir here actually we set has_source_directory=true so worker runs ancestor-walk.
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(9740); };
+    if r.module_specifier_candidate_count != 1 { panic(9741); };
+}
+
+@test "ls_get_module_specifier_with_info single primary no maps yields Relative count 1"() {
+    // Cascade over host carrying neither map; single primary candidate staged.
+    let msh = module_specifier_host_from_program_with_both_maps(true, 4, 4,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"), source_output_and_project_reference_map_empty(), module_specifier_redirect_targets_map_empty());
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_with_info(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), true, STR_PTR("/foo/"), STR_LEN("/foo/"), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(9750); };
+    if r.module_specifier_candidate_count != 1 { panic(9751); };
+}

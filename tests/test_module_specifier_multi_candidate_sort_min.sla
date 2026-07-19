@@ -1,0 +1,82 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 30: real per-directory `comparePathsByRedirect` sort loop in the multi-
+// candidate worker. Mirrors upstream `internal/modulespecifiers/specifiers.go
+// getAllModulePathsWorker`: the SLA worker drives the ancestor-walk slash-
+// prefix grouping (`EnsureTrailingDirectorySeparator` + `HasPrefix`) and a per-
+// directory `comparePathsByRedirect` sort (redirects-first, then by directory
+// separator count, then byte lexicographic). Stays structurally separated from
+// `module_specifier_local_options_summary` (pre-existing SAB `PhiStateConflict`
+// on `tests/test_modulespecifiers_contract.sla`, left alone as its own task).
+
+@test "ensure trailing directory separator buf appends slash"() {
+    let d = module_specifier_ensure_trailing_directory_separator_buf(STR_PTR("/foo"), STR_LEN("/foo"));
+    if d.len != STR_LEN("/foo/") { panic(8800); };
+    if SLA_BYTE_AT(d.ptr, d.len - 1) != 47 { panic(8801); };
+    // Already-trailing slash preserved as-is.
+    let d2 = module_specifier_ensure_trailing_directory_separator_buf(STR_PTR("/foo/"), STR_LEN("/foo/"));
+    if d2.len != STR_LEN("/foo/") { panic(8802); };
+    // Empty dir -> single slash.
+    let d3 = module_specifier_ensure_trailing_directory_separator_buf(STR_PTR(""), 0);
+    if d3.len != 1 { panic(8803); };
+    if SLA_BYTE_AT(d3.ptr, 0) != 47 { panic(8804); };
+}
+
+@test "buf4 sort sorts candidates by redirects separators then lexicographic"() {
+    let buf = module_specifier_path_candidate_byte_buf4_empty();
+    // a=/foo/a.ts (no redirect, 2 seps), b=/foo/d.ts (no redirect, 2 seps),
+    // c=/foo/sub/c.ts (no redirect, 3 seps, lexicographically > under same bucket).
+    let p_a = module_specifier_module_path_bytes(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false,false);
+    let p_d = module_specifier_module_path_bytes(STR_PTR("/foo/d.ts"), STR_LEN("/foo/d.ts"),false,false);
+    let p_sub = module_specifier_module_path_bytes(STR_PTR("/foo/sub/c.ts"), STR_LEN("/foo/sub/c.ts"),false,false);
+    buf = module_specifier_path_candidate_byte_buf4_set(buf, 0,p_d);
+    buf = ModuleSpecifierPathCandidateByteBuf4 { count: 1, p0: buf.p0, p1: buf.p1, p2: buf.p2, p3: buf.p3 };
+    buf = module_specifier_path_candidate_byte_buf4_set(buf, 1,p_sub);
+    buf = ModuleSpecifierPathCandidateByteBuf4 { count: 2, p0: buf.p0, p1: buf.p1, p2: buf.p2, p3: buf.p3 };
+    buf = module_specifier_path_candidate_byte_buf4_set(buf, 2,p_a);
+    buf = ModuleSpecifierPathCandidateByteBuf4 { count: 3, p0: buf.p0, p1: buf.p1, p2: buf.p2, p3: buf.p3 };
+    let sorted = module_specifier_path_candidate_byte_buf4_sort(buf,true);
+    // Expected: 2-seps first then 3-seps, lexicographic within ties:
+    // /foo/a.ts (seps 2) < /foo/d.ts (seps 2) < /foo/sub/c.ts (seps 3).
+    if module_specifier_path_candidate_byte_buf4_at(&sorted, 0).file_name_len != STR_LEN("/foo/a.ts") { panic(8810); };
+    if module_specifier_path_candidate_byte_buf4_at(&sorted, 1).file_name_len != STR_LEN("/foo/d.ts") { panic(8811); };
+    if module_specifier_path_candidate_byte_buf4_at(&sorted, 2).file_name_len != STR_LEN("/foo/sub/c.ts") { panic(8812); };
+}
+
+@test "multi worker per-directory sort groups source-dir first then ancestors"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    // Source directory `/foo/`; candidates installed out of order:
+    // slot 0 = /bar/baz/d.ts (other subtree, not under /foo ancestors)
+    // slot 1 = /foo/d.ts (under /foo/, 2 separators)
+    // slot 2 = /foo/a.ts (under /foo/, 2 separators, lexicographically earlier)
+    // slot 3 = /foo/sub/c.ts (under /foo/, 3 separators)
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/bar/baz/d.ts"), STR_LEN("/bar/baz/d.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/d.ts"), STR_LEN("/foo/d.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_third(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_fourth(host, STR_PTR("/foo/sub/c.ts"), STR_LEN("/foo/sub/c.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_source_directory(host, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    if list.valid_count != 4 { panic(8820); };
+    // Walk 1 directoryStart=/foo/ consumes /foo/d.ts, /foo/a.ts, /foo/sub/c.ts.
+    // Sort: 2-seps first then 3-seps, lexicographic within ties:
+    //   /foo/a.ts (seps 2), /foo/d.ts (seps 2), /foo/sub/c.ts (seps 3).
+    // Walk 2 directory=/ (root), directoryStart=/ consumes /bar/baz/d.ts.
+    // Final sortedPaths: [/foo/a.ts, /foo/d.ts, /foo/sub/c.ts, /bar/baz/d.ts].
+    if module_specifier_path_candidate_byte_at(&list, 0).file_name_len != STR_LEN("/foo/a.ts") { panic(8821); };
+    if module_specifier_path_candidate_byte_at(&list, 1).file_name_len != STR_LEN("/foo/d.ts") { panic(8822); };
+    if module_specifier_path_candidate_byte_at(&list, 2).file_name_len != STR_LEN("/foo/sub/c.ts") { panic(8823); };
+    if module_specifier_path_candidate_byte_at(&list, 3).file_name_len != STR_LEN("/bar/baz/d.ts") { panic(8824); };
+}
+
+@test "multi worker without source directory preserves fill order"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    // No source directory; install out of order. Worker must preserve fill order.
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/d.ts"), STR_LEN("/foo/d.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    if list.valid_count != 2 { panic(8830); };
+    if module_specifier_path_candidate_byte_at(&list, 0).file_name_len != STR_LEN("/foo/d.ts") { panic(8831); };
+    if module_specifier_path_candidate_byte_at(&list, 1).file_name_len != STR_LEN("/foo/a.ts") { panic(8832); };
+}

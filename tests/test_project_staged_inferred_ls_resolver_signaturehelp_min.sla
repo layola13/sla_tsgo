@@ -1,0 +1,108 @@
+@import "../members/project/src/snapshot.sla"
+@import "../members/ls/src/ls.sla"
+@import "sa_std/string.sa"
+
+@test "staged inferred LS signature help prefers retained resolved modules"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function orphan() { return 1; }"), STR_LEN("function orphan() { return 1; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6000); };
+
+    let with_one = language_service_with_resolved_module(
+        ls.service,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./dep"), STR_LEN("./dep"),
+        0,
+        STR_PTR("/repo/dep.ts"), STR_LEN("/repo/dep.ts"),
+        3,
+        false
+    );
+    let with_two = language_service_with_resolved_module(
+        with_one,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("./other"), STR_LEN("./other"),
+        1,
+        STR_PTR("/repo/other.ts"), STR_LEN("/repo/other.ts"),
+        3,
+        false
+    );
+    let after = language_service_get_signature_help(with_two, 1, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
+    if after.status != LS_OK { panic(6001); };
+    if after.signature_help_signature_count != 2 { panic(6002); };
+    if after.signature_help_parameter_count != 2 { panic(6003); };
+    if after.signature_help_active_parameter != 1 { panic(6004); };
+    if after.signature_help_trigger_character_count != SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT { panic(6005); };
+    if after.signature_help_trigger_kind != SIGNATURE_HELP_TRIGGER_INVOKED { panic(6006); };
+    if after.signature_help_label_count != 4 { panic(6007); };
+    if after.signature_help_documentation_count != 2 { panic(6008); };
+}
+
+@test "staged inferred LS signature help prefers retained type resolutions"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function orphan() { return 2; }"), STR_LEN("function orphan() { return 2; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6010); };
+
+    let with_type_a = language_service_with_type_resolution(
+        ls.service,
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"),
+        STR_PTR("node"), STR_LEN("node"),
+        0,
+        STR_PTR("/repo/node_modules/@types/node/index.d.ts"), STR_LEN("/repo/node_modules/@types/node/index.d.ts")
+    );
+    let after = language_service_get_signature_help(with_type_a, 0, SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED, false, false, false);
+    if after.status != LS_OK { panic(6011); };
+    if after.signature_help_signature_count != 1 { panic(6012); };
+    if after.signature_help_trigger_kind != SIGNATURE_HELP_TRIGGER_CHARACTER_TYPED { panic(6013); };
+    if after.signature_help_label_count != 1 { panic(6014); };
+    if after.signature_help_documentation_count != 0 { panic(6015); };
+}
+
+@test "staged inferred LS signature help falls back without retained state"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function orphan() { return 3; }"), STR_LEN("function orphan() { return 3; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(6020); };
+    let after = language_service_get_signature_help(ls.service, 1, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
+    if after.status != LS_OK { panic(6021); };
+    if after.signature_help_signature_count < 1 { panic(6022); };
+    let retrigger = language_service_get_signature_help(ls.service, 0, SIGNATURE_HELP_TRIGGER_INVOKED, true, false, false);
+    if retrigger.status != LS_OK { panic(6023); };
+    if retrigger.signature_help_trigger_kind != SIGNATURE_HELP_TRIGGER_RETRIGGERED { panic(6024); };
+}

@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "target": "es2020", "strict": true },
+  "files": ["a.ts", "b.ts"]
+}

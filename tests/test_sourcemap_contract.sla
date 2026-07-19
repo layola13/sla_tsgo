@@ -1,5 +1,14 @@
 @import "../members/sourcemap/src/sourcemap.sla"
 
+fn source_map_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+    if actual_len != want_len { panic(code); };
+    let i = 0;
+    while i < actual_len {
+        if SLA_BYTE_AT(actual, i) != SLA_BYTE_AT(want, i) { panic(code); };
+        i = i + 1;
+    }
+}
+
 @test "source map state initializes"() {
     let s = source_map_state_new();
     if s.mapping_count != 0 { panic(1); };
@@ -60,4 +69,23 @@
 @test "vlq encoded length handles larger values"() {
     if vlq_encoded_length(1024) < 2 { panic(80); };
     if vlq_encoded_length(-1024) < 2 { panic(81); };
+}
+
+@test "source map v3 text includes file sources and mappings"() {
+    let m = source_map_v3_text_for_files(STR_PTR("src/flow.js"), STR_LEN("src/flow.js"), STR_PTR("src/flow.ts"), STR_LEN("src/flow.ts"), 1);
+    let want = "{\"version\":3,\"file\":\"flow.js\",\"sourceRoot\":\"\",\"sources\":[\"flow.ts\"],\"names\":[],\"mappings\":\"AAAA\"}";
+    if m.source_count != 1 { panic(90); };
+    if m.mapping_count != 1 { panic(91); };
+    source_map_text_check(m.ptr, m.len, STR_PTR(want), STR_LEN(want), 92);
+    let text = m.ptr;
+    !text;
+}
+
+@test "source map v3 text can represent an empty mapping set"() {
+    let m = source_map_v3_text_for_files(STR_PTR("empty.js"), STR_LEN("empty.js"), STR_PTR("empty.ts"), STR_LEN("empty.ts"), 0);
+    let want = "{\"version\":3,\"file\":\"empty.js\",\"sourceRoot\":\"\",\"sources\":[\"empty.ts\"],\"names\":[],\"mappings\":\"\"}";
+    if m.mapping_count != 0 { panic(100); };
+    source_map_text_check(m.ptr, m.len, STR_PTR(want), STR_LEN(want), 101);
+    let text = m.ptr;
+    !text;
 }

@@ -1289,6 +1289,13 @@
     if r.error_count != 0 { panic(421); };
 }
 
+@test "parser testdata function overload signatures without semicolons"() {
+    let t = "export default interface Foo {}\nexport default function foo(value: number): number\nexport default function foo(value: string): string\nexport default function foo(value: string | number): string | number { return value; }";
+    let r = parse_tokens(STR_PTR(t), STR_LEN(t));
+    if r.error_count != 0 { panic(4211); };
+    if r.declaration_count != 4 { panic(4212); };
+}
+
 @test "parser testdata asserts predicate return type"() {
     let t = "function a(x: boolean): asserts x { }";
     let r = parse_tokens(STR_PTR(t), STR_LEN(t));

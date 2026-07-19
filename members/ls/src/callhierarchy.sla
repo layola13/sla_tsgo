@@ -7,7 +7,7 @@
 
 fn ls_result_with_call_hierarchy(result: CallHierarchyResult) -> LanguageServiceResult {
     if result.status != CALL_HIERARCHY_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
-    return LanguageServiceResult { status: LS_OK, symbol_count: result.item_count, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: result.item_count, call_hierarchy_incoming_count: result.incoming_call_count, call_hierarchy_outgoing_count: result.outgoing_call_count, call_hierarchy_range_count: result.from_range_count, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
+    return LanguageServiceResult { status: LS_OK, symbol_count: result.item_count, type_kind: TYPE_ANY, diagnostic_count: 0, text_change_count: 0, highlight_count: 0, module_specifier_kind: SPECIFIER_NONE, module_specifier_candidate_count: 0, module_specifier_first_candidate_len: 0, module_specifier_second_candidate_len: 0, module_specifier_third_candidate_len: 0, module_specifier_fourth_candidate_len: 0, code_action_kind: CODE_ACTION_NONE, code_action_count: 0, call_hierarchy_item_count: result.item_count, call_hierarchy_incoming_count: result.incoming_call_count, call_hierarchy_outgoing_count: result.outgoing_call_count, call_hierarchy_range_count: result.from_range_count, navigation_result_count: 0, navigation_file_count: 0, navigation_kind: NAV_KIND_NONE, navigation_link_count: 0, document_symbol_response_kind: DOCUMENT_SYMBOL_RESPONSE_NONE, document_symbol_container_name_count: 0, selection_range_count: 0, selection_range_parent_count: 0, selection_range_position_count: 0, linked_editing_range_count: 0, linked_editing_word_pattern_kind: LINKED_EDITING_WORD_PATTERN_NONE, folding_range_count: 0, folding_node_range_count: 0, folding_import_range_count: 0, folding_comment_range_count: 0, folding_region_range_count: 0, folding_adjusted_end_count: 0, folding_collapsed_text_count: 0, code_lens_count: 0, code_lens_reference_count: 0, code_lens_implementation_count: 0, code_lens_resolved_count: 0, code_lens_command_count: 0, code_lens_location_count: 0, inlay_hint_count: 0, inlay_hint_type_count: 0, inlay_hint_parameter_count: 0, inlay_hint_enum_value_count: 0, inlay_hint_label_part_count: 0, inlay_hint_padding_left_count: 0, inlay_hint_padding_right_count: 0, semantic_token_count: 0, semantic_token_data_count: 0, semantic_token_legend_type_count: 0, semantic_token_legend_modifier_count: 0, semantic_token_full_request_count: 0, semantic_token_range_request_count: 0, rename_edit_count: 0, rename_file_count: 0, rename_range_count: 0, rename_placeholder_count: 0, rename_rename_file_count: 0, rename_prepare_count: 0, signature_help_signature_count: 0, signature_help_parameter_count: 0, signature_help_active_signature: 0, signature_help_active_parameter: 0, signature_help_label_count: 0, signature_help_documentation_count: 0, signature_help_trigger_character_count: 0, signature_help_retrigger_character_count: 0, signature_help_trigger_kind: SIGNATURE_HELP_TRIGGER_NONE, hover_count: 0, hover_contents_kind: HOVER_MARKUP_NONE, hover_quick_info_count: 0, hover_documentation_count: 0, hover_range_count: 0, hover_can_increase_verbosity: 0, hover_truncated_count: 0, hover_verbosity_level: 0, hover_content_format_count: 0, auto_insert_edit_count: 0, auto_insert_range_count: 0, auto_insert_snippet_format_count: 0, auto_insert_trigger_character_count: 0, auto_insert_closing_text_kind: AUTO_INSERT_CLOSING_NONE, auto_insert_snippet_prefix_count: 0, completion_resolve_count: 0, completion_resolve_detail_count: 0, completion_resolve_documentation_count: 0, completion_resolve_additional_text_edit_count: 0, completion_resolve_data_file_count: 0, completion_resolve_data_position_count: 0 };
 }
 
 fn ls_prepare_call_hierarchy(parse: ParseResult, position: int) -> LanguageServiceResult {
@@ -20,4 +20,72 @@ fn ls_get_call_hierarchy_incoming(parse: ParseResult, position: int, file_count:
 
 fn ls_get_call_hierarchy_outgoing(parse: ParseResult, position: int) -> LanguageServiceResult {
     return ls_result_with_call_hierarchy(call_hierarchy_outgoing_calls(parse, position));
+}
+
+// Service-owned call hierarchy entrypoints over active ProgramSourceFile.
+fn language_service_prepare_call_hierarchy(service: LanguageService, position: int) -> LanguageServiceResult {
+    let retained = language_service_try_prepare_call_hierarchy_from_resolved_modules(service);
+    if retained.status == LS_OK {
+        return retained;
+    };
+    let lookup = language_service_try_active_parse(service);
+    if language_service_active_source_missing(lookup) {
+        return ls_result_error(LS_NO_SOURCE_FILE);
+    };
+    let parse = language_service_parse_result_from_source_file(lookup.file);
+    return ls_prepare_call_hierarchy(parse, position);
+}
+
+fn language_service_get_call_hierarchy_incoming(service: LanguageService, position: int, file_count: int) -> LanguageServiceResult {
+    let retained = language_service_try_call_hierarchy_incoming_from_resolved_modules(service, file_count);
+    if retained.status == LS_OK {
+        return retained;
+    };
+    let lookup = language_service_try_active_parse(service);
+    if language_service_active_source_missing(lookup) {
+        return ls_result_error(LS_NO_SOURCE_FILE);
+    };
+    let parse = language_service_parse_result_from_source_file(lookup.file);
+    return ls_get_call_hierarchy_incoming(parse, position, file_count);
+}
+
+fn language_service_get_call_hierarchy_outgoing(service: LanguageService, position: int) -> LanguageServiceResult {
+    let retained = language_service_try_call_hierarchy_outgoing_from_resolved_modules(service);
+    if retained.status == LS_OK {
+        return retained;
+    };
+    let lookup = language_service_try_active_parse(service);
+    if language_service_active_source_missing(lookup) {
+        return ls_result_error(LS_NO_SOURCE_FILE);
+    };
+    let parse = language_service_parse_result_from_source_file(lookup.file);
+    return ls_get_call_hierarchy_outgoing(parse, position);
+}
+
+// Retained-state resolver consumers for LS call hierarchy.
+// Each prefers Program-owned resolved-module entries for the active file (Go
+// call hierarchy attribute edge callers/callees from program resolution); each
+// retained resolved module contributes one incoming/outgoing edge and one range.
+// Falls back to temporary parse-summary call hierarchy only when no retained
+// resolved modules are installed.
+
+fn language_service_try_prepare_call_hierarchy_from_resolved_modules(service: LanguageService) -> LanguageServiceResult {
+    let mod_count = language_service_active_resolved_module_count(service);
+    let result = call_hierarchy_prepare_from_retained_modules(mod_count);
+    if result.status != CALL_HIERARCHY_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_with_call_hierarchy(result);
+}
+
+fn language_service_try_call_hierarchy_incoming_from_resolved_modules(service: LanguageService, file_count: int) -> LanguageServiceResult {
+    let mod_count = language_service_active_resolved_module_count(service);
+    let result = call_hierarchy_incoming_calls_from_retained_modules(mod_count, file_count);
+    if result.status != CALL_HIERARCHY_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_with_call_hierarchy(result);
+}
+
+fn language_service_try_call_hierarchy_outgoing_from_resolved_modules(service: LanguageService) -> LanguageServiceResult {
+    let mod_count = language_service_active_resolved_module_count(service);
+    let result = call_hierarchy_outgoing_calls_from_retained_modules(mod_count);
+    if result.status != CALL_HIERARCHY_OK { return ls_result_error(LS_NO_TOKEN_AT_POSITION); };
+    return ls_result_with_call_hierarchy(result);
 }

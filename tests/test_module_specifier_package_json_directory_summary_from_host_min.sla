@@ -1,0 +1,80 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 46: consume `module_specifier_host_get_package_json_info` at the
+// package-json candidate edge. Mirrors upstream `tryDirectoryWithPackageJson`:
+//   host.GetPackageJsonInfo(CombinePaths(packageRootPath, "package.json"))
+// drives `has_package_json`/`has_exports`/`package_type_is_module` at the
+// builder, reading real retained cache state instead of caller-fabricated
+// flags. This contract proves the byte-combine + host-dispatch projection
+// and the no-package-json fallback (no-fake-coupling when the cache misses).
+
+@test "combine paths bytes joins parent root and package.json leaf"() {
+    let combined = module_specifier_combine_paths_bytes(STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"), STR_PTR("package.json"), STR_LEN("package.json"));
+    if combined.len != STR_LEN("/repo/pkg/package.json") { panic(10400); };
+    let i = 0;
+    while i < combined.len {
+        if SLA_BYTE_AT(combined.ptr, i) != SLA_BYTE_AT(STR_PTR("/repo/pkg/package.json"), i) { panic(10401); };
+        i = i + 1;
+    }
+}
+
+@test "combine paths bytes no double separator when parent already trailing"() {
+    let combined = module_specifier_combine_paths_bytes(STR_PTR("/repo/pkg/"), STR_LEN("/repo/pkg/"), STR_PTR("package.json"), STR_LEN("package.json"));
+    if combined.len != STR_LEN("/repo/pkg/package.json") { panic(10405); };
+    let i = 0;
+    while i < combined.len {
+        if SLA_BYTE_AT(combined.ptr, i) != SLA_BYTE_AT(STR_PTR("/repo/pkg/package.json"), i) { panic(10406); };
+        i = i + 1;
+    }
+}
+
+@test "directory summary from host routes to no package json on cache miss"() {
+    let host = module_specifier_host_default();
+    let summary = module_specifier_package_json_directory_summary_from_host(&host, STR_LEN("/repo/pkg/index.js"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"),false,false,false,false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK { panic(10410); };
+    if summary.package_root_selected != false { panic(10411); };
+}
+
+@test "directory summary from host reads retained exports flag from cache"() {
+    let m0 = module_specifier_package_json_cache_map_empty();
+    let e = module_specifier_package_json_cache_entry(STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"), 0,true,false,false);
+    let m = module_specifier_package_json_cache_map_with(m0,e);
+    let host = module_specifier_host_default();
+    host = module_specifier_host_with_package_json_cache_map(host,m);
+    // resolve_exports disabled -> exports does not gate; main-field fallback.
+    let summary = module_specifier_package_json_directory_summary_from_host(&host, STR_LEN("/repo/pkg/index.js"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"),false,false,false,false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK { panic(10415); };
+}
+
+@test "directory summary from host with exports gate routes blocked when exports present and no match"() {
+    let m0 = module_specifier_package_json_cache_map_empty();
+    let e = module_specifier_package_json_cache_entry(STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"), 0,true,false,false);
+    let m = module_specifier_package_json_cache_map_with(m0,e);
+    let host = module_specifier_host_default();
+    host = module_specifier_host_with_package_json_cache_map(host,m);
+    let summary = module_specifier_package_json_directory_summary_from_host(&host, STR_LEN("/repo/pkg/index.js"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"),false,true,false,false);
+    // resolve_exports true + has_exports true + exports_result_len 0 -> blocked.
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_EXPORTS_BLOCKED { panic(10420); };
+    if summary.blocked_by_exports != true { panic(10421); };
+}
+
+@test "directory summary from host package root index selected on no package json index"() {
+    let host = module_specifier_host_default();
+    // file_is_package_index true and no cache -> NO_PACKAGE_JSON_INDEX source.
+    let summary = module_specifier_package_json_directory_summary_from_host(&host, STR_LEN("/repo/pkg/index.js"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"),true,false,false,false);
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_NO_PACKAGE_JSON_INDEX { panic(10425); };
+    if summary.package_root_selected != true { panic(10426); };
+}
+
+@test "directory summary from host package type module maps from cache entry"() {
+    let m0 = module_specifier_package_json_cache_map_empty();
+    let e = module_specifier_package_json_cache_entry(STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"), 1,false,false,false);
+    let m = module_specifier_package_json_cache_map_with(m0,e);
+    let host = module_specifier_host_default();
+    host = module_specifier_host_with_package_json_cache_map(host,m);
+    // resolve_exports true + has_exports false -> falls through to main/match.
+    let summary = module_specifier_package_json_directory_summary_from_host(&host, STR_LEN("/repo/pkg/lib/index.js"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"),false,true,false,false);
+    // module_file_matches_main false + package_type_is_module true -> the
+    // deprecated-directory-main-index branch is gated off; falls to file fallback.
+    if summary.source != PKG_DIR_ATTEMPT_SOURCE_FILE_FALLBACK { panic(10430); };
+}

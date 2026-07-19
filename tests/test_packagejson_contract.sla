@@ -179,6 +179,14 @@
 }
 
 // exports subpath wildcard patterns: "./feature/*" maps to a target with `*`.
+@test "exports subpath exact condition object"() {
+    let json = "{ \"exports\": { \"./feature\": { \"types\": \"./types/feature.d.ts\", \"default\": \"./feature.js\" } } }";
+    let sp = "./feature";
+    let e = package_json_exports_subpath_from_text(STR_PTR(json), STR_LEN(json), STR_PTR(sp), STR_LEN(sp));
+    if e.present != true { panic(298); };
+    if e.entry_len != STR_LEN("./types/feature.d.ts") { panic(299); };
+}
+
 @test "exports subpath pattern string target"() {
     let json = "{ \"exports\": { \"./feature/*\": \"./src/feature/*.js\" } }";
     let sp = "./feature/button";

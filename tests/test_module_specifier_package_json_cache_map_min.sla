@@ -1,0 +1,88 @@
+@import "../members/ls/src/ls.sla"
+@import "../members/compiler/src/compiler.sla"
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 45: project Program-owned package-json cache entries into
+// ModuleSpecifierHost and dispatch GetPackageJsonInfo over the projected map.
+// This is the retained-state read edge needed before package-json import/export
+// option selection can use the builder without fabricating cache entries.
+
+@test "package json cache map inserts and probes by byte path"() {
+    let m = module_specifier_package_json_cache_map_empty();
+    let e = module_specifier_package_json_cache_entry(STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"), 2,true,false,true);
+    m = module_specifier_package_json_cache_map_with(m,e);
+    if m.count != 1 { panic(10300); };
+    let hit = module_specifier_package_json_cache_map_at(m, STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"));
+    if hit.found != true { panic(10301); };
+    if hit.entry.package_directory_len != STR_LEN("/repo/pkg") { panic(10302); };
+    if hit.entry.has_exports != true { panic(10303); };
+    let miss = module_specifier_package_json_cache_map_at(m, STR_PTR("/repo/other/package.json"), STR_LEN("/repo/other/package.json"));
+    if miss.found != false { panic(10304); };
+}
+
+@test "host get package json info reads projected cache map"() {
+    let host = module_specifier_host_default();
+    let empty = module_specifier_host_get_package_json_info(&host, STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"));
+    if empty.has_info != false { panic(10310); };
+    let m = module_specifier_package_json_cache_map_empty();
+    let e = module_specifier_package_json_cache_entry(STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"), STR_PTR("/repo/pkg"), STR_LEN("/repo/pkg"), 2,true,true,false);
+    m = module_specifier_package_json_cache_map_with(m,e);
+    host = module_specifier_host_with_package_json_cache_map(host,m);
+    if host.has_package_json_cache_map != true { panic(10311); };
+    let info = module_specifier_host_get_package_json_info(&host, STR_PTR("/repo/pkg/package.json"), STR_LEN("/repo/pkg/package.json"));
+    if info.has_info != true { panic(10312); };
+    if info.package_type != 2 { panic(10313); };
+    if info.has_exports != true { panic(10314); };
+    if info.has_imports != true { panic(10315); };
+    if info.has_types != false { panic(10316); };
+}
+
+@test "ls helper projects Program package json cache entries"() {
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("let x = 1;"), STR_LEN("let x = 1;"));
+    let program = program_with_package_json_cache(base, STR_PTR("/repo/node_modules/pkg/package.json"), STR_LEN("/repo/node_modules/pkg/package.json"), STR_PTR("/repo/node_modules/pkg"), STR_LEN("/repo/node_modules/pkg"), 2, true, false, true);
+    let m = ls_module_specifier_package_json_cache_map_from_program(&program);
+    if m.count != 1 { panic(10320); };
+    let hit = module_specifier_package_json_cache_map_at(m, STR_PTR("/repo/node_modules/pkg/package.json"), STR_LEN("/repo/node_modules/pkg/package.json"));
+    if hit.found != true { panic(10321); };
+    if hit.entry.package_type != 2 { panic(10322); };
+    if hit.entry.has_exports != true { panic(10323); };
+    if hit.entry.has_types != true { panic(10324); };
+}
+
+@test "ls-projected Program cache map feeds host dispatcher"() {
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let base = program_new_single_file(opts, STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("let x = 1;"), STR_LEN("let x = 1;"));
+    let program = program_with_package_json_cache(base, STR_PTR("/repo/node_modules/pkg/package.json"), STR_LEN("/repo/node_modules/pkg/package.json"), STR_PTR("/repo/node_modules/pkg"), STR_LEN("/repo/node_modules/pkg"), 2, true, false, true);
+    let m = ls_module_specifier_package_json_cache_map_from_program(&program);
+    let host = module_specifier_host_from_program(true, 0, 0);
+    host = module_specifier_host_with_package_json_cache_map(host,m);
+    let info = module_specifier_host_get_package_json_info(&host, STR_PTR("/repo/node_modules/pkg/package.json"), STR_LEN("/repo/node_modules/pkg/package.json"));
+    if info.has_info != true { panic(10330); };
+    if info.has_exports != true { panic(10331); };
+    if info.has_imports != false { panic(10332); };
+    if info.has_types != true { panic(10333); };
+    let miss = module_specifier_host_get_package_json_info(&host, STR_PTR("/repo/node_modules/other/package.json"), STR_LEN("/repo/node_modules/other/package.json"));
+    if miss.has_info != false { panic(10334); };
+}
+
+@test "map capacity stays fixed at two entries"() {
+    let m = module_specifier_package_json_cache_map_empty();
+    let e0 = module_specifier_package_json_cache_entry(STR_PTR("/p0/package.json"), STR_LEN("/p0/package.json"), STR_PTR("/p0"), STR_LEN("/p0"), 0,false,false,false);
+    let e1 = module_specifier_package_json_cache_entry(STR_PTR("/p1/package.json"), STR_LEN("/p1/package.json"), STR_PTR("/p1"), STR_LEN("/p1"), 1,false,true,false);
+    let e2 = module_specifier_package_json_cache_entry(STR_PTR("/p2/package.json"), STR_LEN("/p2/package.json"), STR_PTR("/p2"), STR_LEN("/p2"), 2,true,false,true);
+    m = module_specifier_package_json_cache_map_with(m,e0);
+    m = module_specifier_package_json_cache_map_with(m,e1);
+    m = module_specifier_package_json_cache_map_with(m,e2);
+    if m.count != MODULE_SPECIFIER_PACKAGE_JSON_CACHE_CAPACITY { panic(10340); };
+    let miss = module_specifier_package_json_cache_map_at(m, STR_PTR("/p2/package.json"), STR_LEN("/p2/package.json"));
+    if miss.found != false { panic(10341); };
+}
+
+@test "absent Program cache projects empty map"() {
+    let program = program_new_single_file(program_options_default(), STR_PTR("/repo/src/a.ts"), STR_LEN("/repo/src/a.ts"), STR_PTR("let x = 1;"), STR_LEN("let x = 1;"));
+    let m = ls_module_specifier_package_json_cache_map_from_program(&program);
+    if m.count != 0 { panic(10350); };
+    let host = module_specifier_host_with_package_json_cache_map(module_specifier_host_default(),m);
+    if host.has_package_json_cache_map != false { panic(10351); };
+}

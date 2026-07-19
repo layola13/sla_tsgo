@@ -1,0 +1,67 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "text bytes equality helper"() {
+    if project_text_bytes_eq(STR_PTR("abc"), 3, STR_PTR("abc"), 3) != true { panic(2000); };
+    if project_text_bytes_eq(STR_PTR("abc"), 3, STR_PTR("abd"), 3) != false { panic(2001); };
+    if project_text_bytes_eq(STR_PTR("abc"), 3, STR_PTR("ab"), 2) != false { panic(2002); };
+}
+
+@test "recompute marks matches when overlay equals disk file"() {
+    let path = "/tmp/sla_tsgo_overlay_watch_eq.ts";
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR(path), STR_LEN(path), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR(path), STR_LEN(path), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    if opened.current_snapshot.collection.open_file_matches_disk_text != false { panic(2010); };
+    let recomputed = project_collection_recompute_open_file_matches_disk_from_fs(opened.current_snapshot.collection, STR_PTR(path), STR_LEN(path));
+    if recomputed.open_file_matches_disk_text != true { panic(2011); };
+    if recomputed.open_file_text_len != STR_LEN("let a = 1;") { panic(2012); };
+}
+
+@test "recompute keeps false when overlay differs from disk file"() {
+    let path = "/tmp/sla_tsgo_overlay_watch_ne.ts";
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR(path), STR_LEN(path), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR(path), STR_LEN(path), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let recomputed = project_collection_recompute_open_file_matches_disk_from_fs(opened.current_snapshot.collection, STR_PTR(path), STR_LEN(path));
+    if recomputed.open_file_matches_disk_text != false { panic(2020); };
+}
+
+@test "recompute false when disk file missing"() {
+    let path = "/tmp/sla_tsgo_overlay_watch_missing.ts";
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR(path), STR_LEN(path), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR(path), STR_LEN(path), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    // force true then recompute missing should clear
+    let forced = project_collection_set_open_file_matches_disk_text(opened.current_snapshot.collection, STR_PTR(path), STR_LEN(path), true);
+    let recomputed = project_collection_recompute_open_file_matches_disk_from_fs(forced, STR_PTR(path), STR_LEN(path));
+    if recomputed.open_file_matches_disk_text != false { panic(2030); };
+}
+
+@test "watch change pending flushes recompute matches disk on prepare"() {
+    let path = "/tmp/sla_tsgo_overlay_watch_eq.ts";
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR(path), STR_LEN(path), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR(path), STR_LEN(path), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    if opened.current_snapshot.collection.open_file_matches_disk_text != false { panic(2040); };
+    let watched = project_session_did_change_watched_file(opened, STR_PTR(path), STR_LEN(path), PROJECT_FILE_CHANGE_KIND_WATCH_CHANGE);
+    if watched.pending_file_change_count != 1 { panic(2041); };
+    if watched.pending_file_changes.has_watch_file != true { panic(2042); };
+    if watched.pending_file_changes.watch_file_len != STR_LEN(path) { panic(2043); };
+    let prepared = project_session_prepare_language_service(watched, STR_PTR(path), STR_LEN(path));
+    if prepared.pending_file_change_count != 0 { panic(2044); };
+    if prepared.current_snapshot.collection.open_file_matches_disk_text != true { panic(2045); };
+    if prepared.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 1;") { panic(2046); };
+}

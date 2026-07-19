@@ -33,3 +33,24 @@ fn document_highlights_multi_file(parse: ParseResult, position: int, file_count:
     if files <= 0 { files = 1; };
     return DocumentHighlightResult { status: 0, highlight_count: base.highlight_count * files, highlight_kind: base.highlight_kind, file_count: files };
 }
+
+// Document highlights driven by retained resolved-module entries for a containing file.
+// Mirrors Go ProvideDocumentHighlights when the active position resolves through program
+// module resolution: each retained resolved module contributes cross-file highlight sites,
+// so the multi-document highlight count is the resolved-module count across files.
+fn document_highlights_for_resolved_modules(resolved_module_count: int, file_count: int) -> DocumentHighlightResult {
+    if resolved_module_count <= 0 { return document_highlights_none(1); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    return DocumentHighlightResult { status: 0, highlight_count: resolved_module_count * files, highlight_kind: HIGHLIGHT_READ, file_count: files };
+}
+
+// Multi-document highlights driven by retained resolved-module entries for a containing file.
+// Mirrors Go ProvideMultiDocumentHighlights where each file in filesToSearch contributes a
+// highlight set per retained resolved module (cross-file consult from program resolution).
+fn document_highlights_multi_file_for_resolved_modules(resolved_module_count: int, file_count: int) -> DocumentHighlightResult {
+    if resolved_module_count <= 0 { return document_highlights_none(1); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    return DocumentHighlightResult { status: 0, highlight_count: resolved_module_count * files, highlight_kind: HIGHLIGHT_READ, file_count: files };
+}

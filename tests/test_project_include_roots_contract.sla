@@ -1,0 +1,66 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "parse include entries from static text"() {
+    let json = "{\"include\":[\"src\",\"lib\"]}";
+    let includes = project_parse_tsconfig_include_from_text(STR_PTR(json), STR_LEN(json));
+    if includes.parse_ok != true { panic(950); };
+    if includes.has_primary_file != true { panic(951); };
+    if includes.primary_file_len != 3 { panic(952); };
+    if includes.has_secondary_file != true { panic(953); };
+    if includes.secondary_file_len != 3 { panic(954); };
+}
+
+@test "project collection loads literal include file roots with text parse"() {
+    let empty = project_collection_empty();
+    let config = STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_files/tsconfig.json");
+    let config_len = STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_files/tsconfig.json");
+    let roots = project_disk_root_paths_from_config(config, config_len);
+    if roots.count != 2 { panic(960); };
+    if roots.has_primary != true { panic(961); };
+    if roots.has_secondary != true { panic(962); };
+    let loaded = project_collection_create_configured_project_from_disk(empty, config, config_len, 4);
+    if loaded.has_primary_configured_project != true { panic(963); };
+    if loaded.primary_configured_project.program.source_file_count != 2 { panic(964); };
+    if loaded.primary_configured_project.program.primary_source_file.text_len <= 0 { panic(965); };
+    if loaded.primary_configured_project.program.secondary_source_file.text_len <= 0 { panic(966); };
+    if loaded.primary_configured_project.program.primary_source_file.parse_ok != true { panic(967); };
+    if loaded.primary_configured_project.program.secondary_source_file.parse_ok != true { panic(968); };
+    if project_contains_file(loaded.primary_configured_project, STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_files/src/a.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_files/src/a.ts")) != true { panic(969); };
+    if project_contains_file(loaded.primary_configured_project, STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_files/src/b.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_files/src/b.ts")) != true { panic(970); };
+}
+
+@test "project include directory without files falls back empty roots"() {
+    let config = STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include/tsconfig.json");
+    let config_len = STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include/tsconfig.json");
+    let roots = project_disk_root_paths_from_config(config, config_len);
+    if roots.count != 0 { panic(980); };
+    if roots.has_primary != false { panic(981); };
+}
+
+@test "parse exclude entries from static text"() {
+    let json = "{\"exclude\":[\"node_modules\",\"dist\"]}";
+    let excludes = project_parse_tsconfig_exclude_from_text(STR_PTR(json), STR_LEN(json));
+    if excludes.parse_ok != true { panic(1100); };
+    if excludes.has_primary_file != true { panic(1101); };
+    if excludes.primary_file_len != 12 { panic(1102); };
+    if excludes.has_secondary_file != true { panic(1103); };
+    if excludes.secondary_file_len != 4 { panic(1104); };
+}
+
+@test "project exclude filters secondary include root"() {
+    let empty = project_collection_empty();
+    let config = STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_exclude/tsconfig.json");
+    let config_len = STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_exclude/tsconfig.json");
+    let roots = project_disk_root_paths_from_config(config, config_len);
+    if roots.count != 1 { panic(1110); };
+    if roots.has_primary != true { panic(1111); };
+    if roots.has_secondary != false { panic(1112); };
+    let loaded = project_collection_create_configured_project_from_disk(empty, config, config_len, 5);
+    if loaded.has_primary_configured_project != true { panic(1113); };
+    if loaded.primary_configured_project.program.source_file_count != 1 { panic(1114); };
+    if project_contains_file(loaded.primary_configured_project, STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_exclude/src/a.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_exclude/src/a.ts")) != true { panic(1115); };
+    if project_contains_file(loaded.primary_configured_project, STR_PTR("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_exclude/src/b.ts"), STR_LEN("/mnt/volume_blr1_1781692923399/sla_tsgo/testdata/tests/cases/project/disk_include_exclude/src/b.ts")) != false { panic(1116); };
+    if loaded.primary_configured_project.program.primary_source_file.text_len <= 0 { panic(1117); };
+    if loaded.primary_configured_project.program.primary_source_file.parse_ok != true { panic(1118); };
+}

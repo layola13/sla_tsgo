@@ -1,0 +1,144 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "close primary promotes secondary then restage single remaining root"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened1 = project_session_did_open_file_with_text(session, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), 1);
+    let opened2 = project_session_did_open_file_with_text(opened1, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened2,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened2.current_snapshot.collection.open_file, opened2.current_snapshot.collection.open_file_len,
+        opened2.current_snapshot.collection.open_file_text, opened2.current_snapshot.collection.open_file_text_len,
+        false,
+        opened2.current_snapshot.collection.secondary_open_file, opened2.current_snapshot.collection.secondary_open_file_len,
+        opened2.current_snapshot.collection.secondary_open_file_text, opened2.current_snapshot.collection.secondary_open_file_text_len,
+        false
+    );
+    if staged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(4000); };
+    if staged.current_snapshot.collection.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(4001); };
+    // Close primary open slot; compaction promotes secondary to primary.
+    let closed = project_session_did_close_file(staged, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let after_close = project_session_run_scheduled_snapshot_update(closed);
+    if after_close.current_snapshot.collection.has_open_file != true { panic(4002); };
+    if after_close.current_snapshot.collection.has_secondary_open_file != false { panic(4003); };
+    if after_close.current_snapshot.collection.open_file_len != STR_LEN("/repo/o2.ts") { panic(4004); };
+    if after_close.current_snapshot.collection.open_file_text_len != STR_LEN("let o2 = 2;") { panic(4005); };
+    let restaged = project_session_stage_inferred_from_caller_slots(
+        after_close,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        after_close.current_snapshot.collection.open_file, after_close.current_snapshot.collection.open_file_len,
+        after_close.current_snapshot.collection.open_file_text, after_close.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    if restaged.current_snapshot.collection.inferred_project.program.has_primary_source_file != true { panic(4006); };
+    if restaged.current_snapshot.collection.inferred_project.program.has_secondary_source_file != false { panic(4007); };
+    if restaged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(4008); };
+    if project_contains_file(restaged.current_snapshot.collection.inferred_project, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts")) != true { panic(4009); };
+    if project_contains_file(restaged.current_snapshot.collection.inferred_project, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts")) != false { panic(4010); };
+    let ls = project_session_get_language_service(restaged, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4011); };
+}
+
+@test "reopen after primary close restages reordered dual roots"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened1 = project_session_did_open_file_with_text(session, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), 1);
+    let opened2 = project_session_did_open_file_with_text(opened1, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened2,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened2.current_snapshot.collection.open_file, opened2.current_snapshot.collection.open_file_len,
+        opened2.current_snapshot.collection.open_file_text, opened2.current_snapshot.collection.open_file_text_len,
+        false,
+        opened2.current_snapshot.collection.secondary_open_file, opened2.current_snapshot.collection.secondary_open_file_len,
+        opened2.current_snapshot.collection.secondary_open_file_text, opened2.current_snapshot.collection.secondary_open_file_text_len,
+        false
+    );
+    let closed = project_session_did_close_file(staged, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let after_close = project_session_run_scheduled_snapshot_update(closed);
+    // o2 is now primary; reopen o1 as secondary with new text.
+    let reopened = project_session_did_open_file_with_text(after_close, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 8;"), STR_LEN("let o1 = 8;"), 3);
+    if reopened.current_snapshot.collection.has_open_file != true { panic(4020); };
+    if reopened.current_snapshot.collection.has_secondary_open_file != true { panic(4021); };
+    if reopened.current_snapshot.collection.open_file_len != STR_LEN("/repo/o2.ts") { panic(4022); };
+    if reopened.current_snapshot.collection.secondary_open_file_len != STR_LEN("/repo/o1.ts") { panic(4023); };
+    // DidOpen empty-program shell only until pure-arg restage.
+    if reopened.current_snapshot.collection.inferred_project.program.has_secondary_source_file != false { panic(4024); };
+    let restaged = project_session_stage_inferred_from_caller_slots(
+        reopened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        reopened.current_snapshot.collection.open_file, reopened.current_snapshot.collection.open_file_len,
+        reopened.current_snapshot.collection.open_file_text, reopened.current_snapshot.collection.open_file_text_len,
+        false,
+        reopened.current_snapshot.collection.secondary_open_file, reopened.current_snapshot.collection.secondary_open_file_len,
+        reopened.current_snapshot.collection.secondary_open_file_text, reopened.current_snapshot.collection.secondary_open_file_text_len,
+        false
+    );
+    if restaged.current_snapshot.collection.inferred_project.program.has_secondary_source_file != true { panic(4025); };
+    // Reordered: primary root is o2, secondary is reopened o1 with new text.
+    if restaged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(4026); };
+    if restaged.current_snapshot.collection.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o1 = 8;") { panic(4027); };
+    if project_contains_file(restaged.current_snapshot.collection.inferred_project, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts")) != true { panic(4028); };
+    if project_contains_file(restaged.current_snapshot.collection.inferred_project, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts")) != true { panic(4029); };
+    let ls1 = project_session_get_language_service(restaged, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let ls2 = project_session_get_language_service(restaged, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"));
+    if ls1.status != SESSION_LANGUAGE_SERVICE_OK { panic(4030); };
+    if ls2.status != SESSION_LANGUAGE_SERVICE_OK { panic(4031); };
+}
+
+@test "close secondary then reopen as primary restages order swap"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened1 = project_session_did_open_file_with_text(session, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), 1);
+    let opened2 = project_session_did_open_file_with_text(opened1, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened2,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened2.current_snapshot.collection.open_file, opened2.current_snapshot.collection.open_file_len,
+        opened2.current_snapshot.collection.open_file_text, opened2.current_snapshot.collection.open_file_text_len,
+        false,
+        opened2.current_snapshot.collection.secondary_open_file, opened2.current_snapshot.collection.secondary_open_file_len,
+        opened2.current_snapshot.collection.secondary_open_file_text, opened2.current_snapshot.collection.secondary_open_file_text_len,
+        false
+    );
+    // Close secondary o2; primary o1 remains.
+    let closed = project_session_did_close_file(staged, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"));
+    let after_close = project_session_run_scheduled_snapshot_update(closed);
+    if after_close.current_snapshot.collection.open_file_len != STR_LEN("/repo/o1.ts") { panic(4040); };
+    if after_close.current_snapshot.collection.has_secondary_open_file != false { panic(4041); };
+    // Close remaining o1, then reopen o2 first and o1 second (full order swap).
+    let closed2 = project_session_did_close_file(after_close, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let empty_open = project_session_run_scheduled_snapshot_update(closed2);
+    let re_o2 = project_session_did_open_file_with_text(empty_open, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 20;"), STR_LEN("let o2 = 20;"), 4);
+    let re_o1 = project_session_did_open_file_with_text(re_o2, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 10;"), STR_LEN("let o1 = 10;"), 5);
+    if re_o1.current_snapshot.collection.open_file_len != STR_LEN("/repo/o2.ts") { panic(4042); };
+    if re_o1.current_snapshot.collection.secondary_open_file_len != STR_LEN("/repo/o1.ts") { panic(4043); };
+    let restaged = project_session_stage_inferred_from_caller_slots(
+        re_o1,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        re_o1.current_snapshot.collection.open_file, re_o1.current_snapshot.collection.open_file_len,
+        re_o1.current_snapshot.collection.open_file_text, re_o1.current_snapshot.collection.open_file_text_len,
+        false,
+        re_o1.current_snapshot.collection.secondary_open_file, re_o1.current_snapshot.collection.secondary_open_file_len,
+        re_o1.current_snapshot.collection.secondary_open_file_text, re_o1.current_snapshot.collection.secondary_open_file_text_len,
+        false
+    );
+    if restaged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let o2 = 20;") { panic(4044); };
+    if restaged.current_snapshot.collection.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o1 = 10;") { panic(4045); };
+    let ls1 = project_session_get_language_service(restaged, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let ls2 = project_session_get_language_service(restaged, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"));
+    if ls1.status != SESSION_LANGUAGE_SERVICE_OK { panic(4046); };
+    if ls2.status != SESSION_LANGUAGE_SERVICE_OK { panic(4047); };
+}

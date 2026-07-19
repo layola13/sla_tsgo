@@ -1,0 +1,38 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "configured root text attach works offline for single file"() {
+    let shell = project_configured_program_shell(STR_PTR("/dev/null/inferred"), STR_LEN("/dev/null/inferred"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), "", 0, "", 0);
+    if program.has_primary_source_file != true { panic(2400); };
+    if program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(2401); };
+}
+
+@test "standalone dual path text builder without collection"() {
+    let program = project_inferred_program_from_open_root_texts(STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"));
+    if program.has_primary_source_file != true { panic(2410); };
+    if program.has_secondary_source_file != true { panic(2411); };
+    if program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(2412); };
+    if program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(2413); };
+}
+
+@test "program from explicit inferred open roots summary"() {
+    let roots = ProjectInferredOpenRoots {
+        count: 2,
+        has_primary: true,
+        primary_file: STR_PTR("/repo/o1.ts"),
+        primary_file_len: STR_LEN("/repo/o1.ts"),
+        primary_text: STR_PTR("let o1 = 1;"),
+        primary_text_len: STR_LEN("let o1 = 1;"),
+        has_secondary: true,
+        secondary_file: STR_PTR("/repo/o2.ts"),
+        secondary_file_len: STR_LEN("/repo/o2.ts"),
+        secondary_text: STR_PTR("let o2 = 2;"),
+        secondary_text_len: STR_LEN("let o2 = 2;")
+    };
+    let program = project_inferred_program_from_open_roots(STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), roots);
+    if program.has_primary_source_file != true { panic(2420); };
+    if program.has_secondary_source_file != true { panic(2421); };
+    if program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(2422); };
+    if program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(2423); };
+}

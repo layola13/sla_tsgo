@@ -6,6 +6,9 @@
 @import "sa_std/string.sa"
 @import "sa_std/fs.sa"
 @import "../../platform/src/fs_helpers.sa"
+@import "../../platform/src/ptr_helpers.sa"
+@import "../../platform/src/json_helpers.sa"
+@import "sa_std/encoding/json.sa"
 
 struct FileEntry {
     path_ptr: ptr,
@@ -340,3 +343,214 @@ fn session_parse_multifile_from_path(state: SessionState, path_ptr: ptr, path_le
     if data_len == 0 { return state; };
     return session_parse_multifile(state, data, data_len);
 }
+
+fn project_parse_tsconfig_files_from_text(data: ptr, data_len: int) -> TsconfigFilesResult {
+    return parse_tsconfig_files_from_text(data, data_len);
+}
+
+fn project_parse_tsconfig_include_from_text(data: ptr, data_len: int) -> TsconfigFilesResult {
+    return parse_tsconfig_include_from_text(data, data_len);
+}
+
+struct ProjectDirNameLookup {
+    found: bool,
+    name: ptr,
+    name_len: int,
+}
+
+struct ProjectDirTsNames {
+    count: int,
+    has_primary: bool,
+    primary_name: ptr,
+    primary_name_len: int,
+    has_secondary: bool,
+    secondary_name: ptr,
+    secondary_name_len: int,
+}
+
+fn project_dir_name_missing() -> ProjectDirNameLookup {
+    return ProjectDirNameLookup { found: false, name: "", name_len: 0 };
+}
+
+fn project_dir_ts_names_empty() -> ProjectDirTsNames {
+    return ProjectDirTsNames {
+        count: 0,
+        has_primary: false,
+        primary_name: "",
+        primary_name_len: 0,
+        has_secondary: false,
+        secondary_name: "",
+        secondary_name_len: 0,
+    };
+}
+
+fn project_session_path_is_ts_like(path: ptr, path_len: int) -> bool {
+    if path_len >= 4 {
+        if SLA_BYTE_AT(path, path_len - 4) == 46 {
+            if SLA_BYTE_AT(path, path_len - 3) == 116 {
+                if SLA_BYTE_AT(path, path_len - 2) == 115 {
+                    if SLA_BYTE_AT(path, path_len - 1) == 120 {
+                        return true;
+                    };
+                };
+            };
+        };
+    };
+    if path_len >= 3 {
+        if SLA_BYTE_AT(path, path_len - 3) == 46 {
+            if SLA_BYTE_AT(path, path_len - 2) == 116 {
+                if SLA_BYTE_AT(path, path_len - 1) == 115 {
+                    return true;
+                };
+            };
+        };
+    };
+    return false;
+}
+
+fn project_clone_bytes(src: ptr, n: int) -> ProjectDirNameLookup {
+    if n <= 0 {
+        return project_dir_name_missing();
+    };
+    let out = SLA_BUF_ALLOC(n);
+    let i = 0;
+    while i < n {
+        SLA_BYTE_PUT(out, i, SLA_BYTE_AT(src, i));
+        i = i + 1;
+    }
+    return ProjectDirNameLookup { found: true, name: out, name_len: n };
+}
+
+fn project_dir_entry_ts_name_at(entries: ptr, index: int) -> ProjectDirNameLookup {
+    let entry = SLA_JSON_ARRAY_GET(entries, index);
+    let kind = JSON_KIND(entry);
+    if kind != 7 {
+        return project_dir_name_missing();
+    };
+    let name_node = SLA_JSON_OBJECT_GET(entry, STR_PTR("name"), STR_LEN("name"));
+    if JSON_KIND(name_node) != 5 {
+        return project_dir_name_missing();
+    };
+    let name_ptr = SLA_JSON_STRING_PTR(name_node);
+    let name_len = SLA_JSON_STRING_LEN(name_node);
+    if name_len <= 0 {
+        return project_dir_name_missing();
+    };
+    if project_session_path_is_ts_like(name_ptr, name_len) != true {
+        return project_dir_name_missing();
+    };
+    return project_clone_bytes(name_ptr, name_len);
+}
+
+fn project_list_ts_names_in_dir(dir: ptr, dir_len: int) -> ProjectDirTsNames {
+    let dir_status = 0;
+    let dir_buf = 0;
+    SLA_FS_READ_DIR_JSON(dir_status, dir_buf, dir, dir_len, 32);
+    if dir_status != 0 {
+        return project_dir_ts_names_empty();
+    };
+    let data = SLA_FS_BUFFER_DATA(dir_buf);
+    let data_len = SLA_FS_BUFFER_LEN(dir_buf);
+    if data_len == 0 {
+        return project_dir_ts_names_empty();
+    };
+    let root = JSON_PARSE(data, data_len);
+    if JSON_KIND(root) != 7 {
+        return project_dir_ts_names_empty();
+    };
+    let entries = SLA_JSON_OBJECT_GET(root, STR_PTR("entries"), STR_LEN("entries"));
+    if JSON_KIND(entries) != 6 {
+        return project_dir_ts_names_empty();
+    };
+    let e0 = project_dir_entry_ts_name_at(entries, 0);
+    let e1 = project_dir_entry_ts_name_at(entries, 1);
+    let e2 = project_dir_entry_ts_name_at(entries, 2);
+    let e3 = project_dir_entry_ts_name_at(entries, 3);
+    let e4 = project_dir_entry_ts_name_at(entries, 4);
+    let e5 = project_dir_entry_ts_name_at(entries, 5);
+    let e6 = project_dir_entry_ts_name_at(entries, 6);
+    let e7 = project_dir_entry_ts_name_at(entries, 7);
+    let p_name = "";
+    let p_len = 0;
+    let s_name = "";
+    let s_len = 0;
+    let found = 0;
+    if e0.found {
+        p_name = e0.name; p_len = e0.name_len; found = 1;
+    };
+    if e1.found {
+        if found == 0 {
+            p_name = e1.name; p_len = e1.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e1.name; s_len = e1.name_len; found = 2;
+            };
+        };
+    };
+    if e2.found {
+        if found == 0 {
+            p_name = e2.name; p_len = e2.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e2.name; s_len = e2.name_len; found = 2;
+            };
+        };
+    };
+    if e3.found {
+        if found == 0 {
+            p_name = e3.name; p_len = e3.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e3.name; s_len = e3.name_len; found = 2;
+            };
+        };
+    };
+    if e4.found {
+        if found == 0 {
+            p_name = e4.name; p_len = e4.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e4.name; s_len = e4.name_len; found = 2;
+            };
+        };
+    };
+    if e5.found {
+        if found == 0 {
+            p_name = e5.name; p_len = e5.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e5.name; s_len = e5.name_len; found = 2;
+            };
+        };
+    };
+    if e6.found {
+        if found == 0 {
+            p_name = e6.name; p_len = e6.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e6.name; s_len = e6.name_len; found = 2;
+            };
+        };
+    };
+    if e7.found {
+        if found == 0 {
+            p_name = e7.name; p_len = e7.name_len; found = 1;
+        } else {
+            if found == 1 {
+                s_name = e7.name; s_len = e7.name_len; found = 2;
+            };
+        };
+    };
+    if found == 0 {
+        return project_dir_ts_names_empty();
+    };
+    if found == 1 {
+        return ProjectDirTsNames { count: 1, has_primary: true, primary_name: p_name, primary_name_len: p_len, has_secondary: false, secondary_name: "", secondary_name_len: 0 };
+    };
+    return ProjectDirTsNames { count: 2, has_primary: true, primary_name: p_name, primary_name_len: p_len, has_secondary: true, secondary_name: s_name, secondary_name_len: s_len };
+}
+
+fn project_parse_tsconfig_exclude_from_text(data: ptr, data_len: int) -> TsconfigFilesResult {
+    return parse_tsconfig_exclude_from_text(data, data_len);
+}
+

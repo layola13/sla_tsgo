@@ -1,0 +1,96 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "staged inferred LS selection folding highlights semantic rename from active source"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f() {\n  let x = 1;\n  return x;\n}"), STR_LEN("function f() {\n  let x = 1;\n  return x;\n}"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4500); };
+    if ls.project_kind != PROJECT_KIND_INFERRED { panic(4501); };
+    let sel = language_service_get_selection_range(ls.service, 1);
+    if sel.status != LS_OK { panic(4502); };
+    if sel.selection_range_count <= 0 { panic(4503); };
+    let fold = language_service_get_folding_ranges(ls.service, false, false);
+    if fold.status != LS_OK { panic(4504); };
+    if fold.folding_range_count <= 0 { panic(4505); };
+    let hi = language_service_get_document_highlights(ls.service, 1);
+    if hi.status != LS_OK { panic(4506); };
+    let tokens = language_service_get_semantic_tokens(ls.service, 8, 4);
+    if tokens.status != LS_OK { panic(4507); };
+    if tokens.semantic_token_count <= 0 { panic(4508); };
+    let rename = language_service_prepare_rename(ls.service, 1);
+    if rename.status != LS_OK { panic(4509); };
+}
+
+@test "staged inferred LS definition navigation uses active source"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f() { return 1; }"), STR_LEN("function f() { return 1; }"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4510); };
+    let defn = language_service_get_definition(ls.service, 1, true);
+    if defn.status != LS_OK { panic(4511); };
+    if defn.navigation_result_count <= 0 { panic(4512); };
+    // Still owns inferred program active source for multi-feature consistency.
+    let hover = language_service_get_hover(ls.service, 1, true, true, true, 0, 500);
+    if hover.status != LS_OK { panic(4513); };
+    if hover.hover_count != 1 { panic(4514); };
+}
+
+@test "DidChange after stage updates multi-feature LS active source counts"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let x = 1;"), STR_LEN("let x = 1;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let before = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    let parse_before = language_service_active_parse_result(before.service);
+    let tokens_before = language_service_get_semantic_tokens(before.service, 8, 4);
+    if tokens_before.status != LS_OK { panic(4520); };
+    let changed = project_session_did_change_file_with_text(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f() {\n  let x = 1;\n  let y = 2;\n  return x + y;\n}"), STR_LEN("function f() {\n  let x = 1;\n  let y = 2;\n  return x + y;\n}"), 2);
+    let after = project_session_get_language_service(changed, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if after.status != SESSION_LANGUAGE_SERVICE_OK { panic(4521); };
+    let parse_after = language_service_active_parse_result(after.service);
+    if parse_after.node_count <= parse_before.node_count { panic(4522); };
+    let fold = language_service_get_folding_ranges(after.service, false, true);
+    if fold.status != LS_OK { panic(4523); };
+    if fold.folding_range_count <= 0 { panic(4524); };
+    let tokens_after = language_service_get_semantic_tokens(after.service, 8, 4);
+    if tokens_after.status != LS_OK { panic(4525); };
+    if tokens_after.semantic_token_count < tokens_before.semantic_token_count { panic(4526); };
+    let sel = language_service_get_selection_ranges(after.service, 2);
+    if sel.status != LS_OK { panic(4527); };
+    if sel.selection_range_count <= 0 { panic(4528); };
+}

@@ -1,0 +1,78 @@
+@import "../members/tsoptions/src/parsedcommandline.sla"
+
+// Pass 32: minimal retained-state slice `ParsedCommandLine` SLA value struct
+// over the Pass-31 `SourceOutputAndProjectReference` + byte-keyed
+// `SourceOutputAndProjectReferenceMap` primitives. Faithful slice of upstream
+// `internal/tsoptions/parsedcommandline.go ParsedCommandLine` — exposes the
+// `SourceToProjectReference` / `OutputDtsToProjectReference` map fields as
+// byte-keyed lookups + `current_directory` / `use_case_sensitive_file_names`
+// context fields that upstream `GetEachFileNameOfModule` (modulespecifiers)
+// consumes via `host.GetCurrentDirectory()` / `host.UseCaseSensitiveFileNames()`.
+// Stays structurally separated from `module_specifier_local_options_summary`
+// (pre-existing SAB `PhiStateConflict` on `tests/test_modulespecifiers_contract.sla`,
+// left alone as its own task) — no `modulespecifiers` import here.
+
+@test "parsed command line default has empty maps and default ctx"() {
+    let p = parsed_command_line_default();
+    if p.has_source_to_project_reference != false { panic(9100); };
+    if p.has_output_dts_to_project_reference != false { panic(9101); };
+    if p.has_current_directory != false { panic(9102); };
+    if p.current_directory_len != 0 { panic(9103); };
+    if p.source_to_project_reference.count != 0 { panic(9104); };
+    if p.output_dts_to_project_reference.count != 0 { panic(9105); };
+}
+
+@test "parsed command line from maps derives flags from non-empty maps"() {
+    let empty_map = source_output_and_project_reference_map_empty();
+    let nonempty_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    nonempty_map = source_output_and_project_reference_map_with(nonempty_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r);
+    let p = parsed_command_line_from_maps(nonempty_map, empty_map, STR_PTR("/proj"), STR_LEN("/proj"), true);
+    if p.has_source_to_project_reference != true { panic(9110); };
+    if p.has_output_dts_to_project_reference != false { panic(9111); };
+    if p.has_current_directory != true { panic(9112); };
+    if p.current_directory_len != STR_LEN("/proj") { panic(9113); };
+    if p.use_case_sensitive_file_names != true { panic(9114); };
+}
+
+@test "parsed command line source to project reference lookup absent when no map"() {
+    let p = parsed_command_line_default();
+    let h = parsed_command_line_source_to_project_reference_at(p, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.found != false { panic(9120); };
+}
+
+@test "parsed command line source to project reference lookup returns the ref"() {
+    let source_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 7);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r);
+    let p = parsed_command_line_from_maps(source_map, source_output_and_project_reference_map_empty(), STR_PTR("/proj"), STR_LEN("/proj"), true);
+    let h = parsed_command_line_source_to_project_reference_at(p, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.found != true { panic(9130); };
+    if h.ref.has_output_dts != true { panic(9131); };
+    if h.ref.output_dts_len != STR_LEN("/out/a.d.ts") { panic(9132); };
+    if h.ref.resolved_id != 7 { panic(9133); };
+    // Lookup of an unknown path absent.
+    let absent = parsed_command_line_source_to_project_reference_at(p, STR_PTR("/bar/b.ts"), STR_LEN("/bar/b.ts"));
+    if absent.found != false { panic(9134); };
+}
+
+@test "parsed command line output dts to project reference lookup absent when no map"() {
+    let p = parsed_command_line_default();
+    let h = parsed_command_line_output_dts_to_project_reference_at(p, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"));
+    if h.found != false { panic(9140); };
+}
+
+@test "parsed command line output dts to project reference lookup returns the ref"() {
+    let output_dts_map = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 9);
+    output_dts_map = source_output_and_project_reference_map_with(output_dts_map, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), r);
+    let p = parsed_command_line_from_maps(source_output_and_project_reference_map_empty(), output_dts_map, STR_PTR(""), 0, false);
+    // has_current_directory derives from non-zero byte len, so it is false here.
+    if p.has_current_directory != false { panic(9141); };
+    if p.use_case_sensitive_file_names != false { panic(9142); };
+    let h = parsed_command_line_output_dts_to_project_reference_at(p, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"));
+    if h.found != true { panic(9143); };
+    if h.ref.has_source != true { panic(9144); };
+    if h.ref.source_len != STR_LEN("/foo/a.ts") { panic(9145); };
+    if h.ref.resolved_id != 9 { panic(9146); };
+}

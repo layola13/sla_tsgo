@@ -86,3 +86,45 @@ fn hover_items(parse: ParseResult, position: int, markdown_support: bool, docume
     };
     return HoverResult { status: HOVER_OK, hover_count: 1, contents_kind: hover_content_kind(markdown_support), quick_info_count: quick, documentation_count: docs, range_count: 1, can_increase_verbosity: can_increase, truncated_count: truncated, verbosity_level: verbosity_level, content_format_count: HOVER_CONTENT_FORMAT_COUNT };
 }
+
+// Quick-info-style hover for a retained resolved-module reference.
+// Mirrors Go ProvideHover producing quick-info/documentation for a module import target,
+// using retained Program count fields until full AST/checker quick-info is available.
+fn hover_for_resolved_module(is_resolved: bool, markdown_support: bool, documentation_support: bool) -> HoverResult {
+    if is_resolved != true { return hover_none(HOVER_NO_POSITION); };
+    let docs = 0;
+    if documentation_support == true { docs = 1; };
+    return HoverResult {
+        status: HOVER_OK,
+        hover_count: 1,
+        contents_kind: hover_content_kind(markdown_support),
+        quick_info_count: 1,
+        documentation_count: docs,
+        range_count: 1,
+        can_increase_verbosity: 0,
+        truncated_count: 0,
+        verbosity_level: 0,
+        content_format_count: HOVER_CONTENT_FORMAT_COUNT
+    };
+}
+
+// Quick-info-style hover for a retained type-resolution directive.
+// Mirrors Go ProvideHover consult of type-reference-directive resolution.
+fn hover_for_type_resolution(is_resolved: bool, markdown_support: bool, documentation_support: bool) -> HoverResult {
+    if is_resolved != true { return hover_none(HOVER_NO_POSITION); };
+    let docs = 0;
+    if documentation_support == true { docs = 1; };
+    return HoverResult {
+        status: HOVER_OK,
+        hover_count: 1,
+        contents_kind: hover_content_kind(markdown_support),
+        quick_info_count: 1,
+        documentation_count: docs,
+        range_count: 1,
+        can_increase_verbosity: 0,
+        truncated_count: 0,
+        verbosity_level: 0,
+        content_format_count: HOVER_CONTENT_FORMAT_COUNT
+    };
+}
+

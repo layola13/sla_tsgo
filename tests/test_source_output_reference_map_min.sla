@@ -1,0 +1,106 @@
+@import "../members/tsoptions/src/parsedcommandline.sla"
+
+// Pass 31: minimal retained state slice for upstream
+// `internal/tsoptions/parsedcommandline.go` — `SourceOutputAndProjectReference`
+// value struct + the fixed-capacity byte-keyed
+// `SourceOutputAndProjectReferenceMap` mirror of upstream
+// `map[tspath.Path]*SourceOutputAndProjectReference` returned from
+// `ParsedCommandLine.SourceToProjectReference()` /
+// `OutputDtsToProjectReference()`. The recursive Go `Resolved
+// *ParsedCommandLine` self-edge collapses to a `has_resolved` flag +
+// `resolved_id` int slot (to be wired via a retained cross-project handle in
+// a later pass). Stays structurally separated from `module_specifier_local_
+// options_summary` (pre-existing SAB `PhiStateConflict` on
+// `tests/test_modulespecifiers_contract.sla`, left alone as its own task) —
+// no `modulespecifiers` import here.
+
+@test "source output reference default absent"() {
+    let d = source_output_and_project_reference_default();
+    if d.has_source != false { panic(9000); };
+    if d.has_output_dts != false { panic(9001); };
+    if d.has_resolved != false { panic(9002); };
+    if d.source_len != 0 { panic(9003); };
+    if d.output_dts_len != 0 { panic(9004); };
+}
+
+@test "source output reference ctor marks flags from bytes and resolved"() {
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 42);
+    if r.has_source != true { panic(9010); };
+    if r.has_output_dts != true { panic(9011); };
+    if r.has_resolved != true { panic(9012); };
+    if r.resolved_id != 42 { panic(9013); };
+    if r.source_len != STR_LEN("/foo/a.ts") { panic(9014); };
+    if r.output_dts_len != STR_LEN("/out/a.d.ts") { panic(9015); };
+    // ctor marking auto-derives has_* flags from non-zero byte len.
+    let r2 = source_output_and_project_reference(STR_PTR(""), 0, STR_PTR(""), 0, false, 0);
+    if r2.has_source != false { panic(9016); };
+    if r2.has_output_dts != false { panic(9017); };
+}
+
+@test "resolved project reference map empty has zero count and lookups absent"() {
+    let m = source_output_and_project_reference_map_empty();
+    if m.count != 0 { panic(9020); };
+    let h = source_output_and_project_reference_map_at(m, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h.found != false { panic(9021); };
+}
+
+@test "resolved project reference map installs and looks up by path bytes"() {
+    let m = source_output_and_project_reference_map_empty();
+    let r0 = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    let r1 = source_output_and_project_reference(STR_PTR("/bar/b.ts"), STR_LEN("/bar/b.ts"), STR_PTR("/out/b.d.ts"), STR_LEN("/out/b.d.ts"), true, 2);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r0);
+    if m.count != 1 { panic(9030); };
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/bar/b.ts"), STR_LEN("/bar/b.ts"), r1);
+    if m.count != 2 { panic(9031); };
+    // Lookup by exact path bytes returns the correct ref.
+    let h0 = source_output_and_project_reference_map_at(m, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if h0.found != true { panic(9032); };
+    if h0.ref.has_resolved != true { panic(9033); };
+    if h0.ref.resolved_id != 1 { panic(9034); };
+    let h1 = source_output_and_project_reference_map_at(m, STR_PTR("/bar/b.ts"), STR_LEN("/bar/b.ts"));
+    if h1.found != true { panic(9035); };
+    if h1.ref.resolved_id != 2 { panic(9036); };
+}
+
+@test "resolved project reference map lookup absent on unknown path"() {
+    let m = source_output_and_project_reference_map_empty();
+    let r = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), r);
+    let absent = source_output_and_project_reference_map_at(m, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    if absent.found != false { panic(9040); };
+    let absent_prefix = source_output_and_project_reference_map_at(m, STR_PTR("/foo"), STR_LEN("/foo"));
+    if absent_prefix.found != false { panic(9041); };
+}
+
+@test "resolved project reference map caps at capacity without overflow"() {
+    let m = source_output_and_project_reference_map_empty();
+    // Fill all eight capacity slots with distinct path bytes.
+    let r0 = source_output_and_project_reference(STR_PTR("/p0.ts"), STR_LEN("/p0.ts"), STR_PTR("/o0.d.ts"), STR_LEN("/o0.d.ts"), true, 0);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p0.ts"), STR_LEN("/p0.ts"), r0);
+    let r1 = source_output_and_project_reference(STR_PTR("/p1.ts"), STR_LEN("/p1.ts"), STR_PTR("/o1.d.ts"), STR_LEN("/o1.d.ts"), true, 1);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p1.ts"), STR_LEN("/p1.ts"), r1);
+    let r2 = source_output_and_project_reference(STR_PTR("/p2.ts"), STR_LEN("/p2.ts"), STR_PTR("/o2.d.ts"), STR_LEN("/o2.d.ts"), true, 2);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p2.ts"), STR_LEN("/p2.ts"), r2);
+    let r3 = source_output_and_project_reference(STR_PTR("/p3.ts"), STR_LEN("/p3.ts"), STR_PTR("/o3.d.ts"), STR_LEN("/o3.d.ts"), true, 3);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p3.ts"), STR_LEN("/p3.ts"), r3);
+    let r4 = source_output_and_project_reference(STR_PTR("/p4.ts"), STR_LEN("/p4.ts"), STR_PTR("/o4.d.ts"), STR_LEN("/o4.d.ts"), true, 4);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p4.ts"), STR_LEN("/p4.ts"), r4);
+    let r5 = source_output_and_project_reference(STR_PTR("/p5.ts"), STR_LEN("/p5.ts"), STR_PTR("/o5.d.ts"), STR_LEN("/o5.d.ts"), true, 5);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p5.ts"), STR_LEN("/p5.ts"), r5);
+    let r6 = source_output_and_project_reference(STR_PTR("/p6.ts"), STR_LEN("/p6.ts"), STR_PTR("/o6.d.ts"), STR_LEN("/o6.d.ts"), true, 6);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p6.ts"), STR_LEN("/p6.ts"), r6);
+    let r7 = source_output_and_project_reference(STR_PTR("/p7.ts"), STR_LEN("/p7.ts"), STR_PTR("/o7.d.ts"), STR_LEN("/o7.d.ts"), true, 7);
+    m = source_output_and_project_reference_map_with(m, STR_PTR("/p7.ts"), STR_LEN("/p7.ts"), r7);
+    if m.count != SOURCE_OUTPUT_REFERENCE_MAP_CAPACITY { panic(9050); };
+    // 9th insert must be ignored.
+    let r8 = source_output_and_project_reference(STR_PTR("/p8.ts"), STR_LEN("/p8.ts"), STR_PTR("/o8.d.ts"), STR_LEN("/o8.d.ts"), true, 8);
+    let m_after = source_output_and_project_reference_map_with(m, STR_PTR("/p8.ts"), STR_LEN("/p8.ts"), r8);
+    if m_after.count != SOURCE_OUTPUT_REFERENCE_MAP_CAPACITY { panic(9051); };
+    // Lookup of an installed entry still works after the ignored 9th insert.
+    let h = source_output_and_project_reference_map_at(m_after, STR_PTR("/p7.ts"), STR_LEN("/p7.ts"));
+    if h.found != true { panic(9052); };
+    if h.ref.resolved_id != 7 { panic(9053); };
+    // Lookup of the rejected 9th path is absent.
+    let absent = source_output_and_project_reference_map_at(m_after, STR_PTR("/p8.ts"), STR_LEN("/p8.ts"));
+    if absent.found != false { panic(9054); };
+}

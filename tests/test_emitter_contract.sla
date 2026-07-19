@@ -117,6 +117,13 @@ fn dts_check(r: DtsText, want: ptr, want_len: int, code: int) {
     dts_check(r, STR_PTR(want), STR_LEN(want), 255);
 }
 
+@test "emit dts matches optional parameter undefined baseline"() {
+    let src = "export function simple_primitive(foo: number | boolean | null = 2, _: string) {} export function simple_primitive_with_explicit_undefined(foo: number | boolean | null | undefined = 2, _: string) {} export function simple_nonPrimitive(foo: number | RegExp | null = 2, _: string) {} export function simple_nonPrimitive_with_explicit_undefined(foo: number | RegExp | null | undefined = 2, _: string) {} export function curry(foo: number | RegExp | null = 2, _: string) { return (bar = foo, _: string) => (buzz = bar, _: string) => {} } export function curry_with_explicit_undefined(foo: number | RegExp | null | undefined = 2, _: string) { return (bar = foo, _: string) => (buzz = bar, _: string) => {} }";
+    let want = "export declare function simple_primitive(foo: number | boolean | null | undefined, _: string): void; export declare function simple_primitive_with_explicit_undefined(foo: number | boolean | null | undefined, _: string): void; export declare function simple_nonPrimitive(foo: number | RegExp | null | undefined, _: string): void; export declare function simple_nonPrimitive_with_explicit_undefined(foo: number | RegExp | null | undefined, _: string): void; export declare function curry(foo: number | RegExp | null | undefined, _: string): (bar: number | RegExp | null | undefined, _: string) => (buzz: number | RegExp | null | undefined, _: string) => void; export declare function curry_with_explicit_undefined(foo: number | RegExp | null | undefined, _: string): (bar: number | RegExp | null | undefined, _: string) => (buzz: number | RegExp | null | undefined, _: string) => void;";
+    let r = emit_dts_text(STR_PTR(src), STR_LEN(src));
+    dts_check(r, STR_PTR(want), STR_LEN(want), 257);
+}
+
 @test "emit dts preserves export equals and umd namespace"() {
     let src = "import React = require(\"react\"); declare namespace React { type Key = string | number; } export = React; export as namespace React;";
     let want = "import React = require(\"react\"); declare namespace React { type Key = string | number; } export = React; export as namespace React;";

@@ -1,0 +1,60 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "script kind from file name extensions"() {
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts")) != PROJECT_SCRIPT_KIND_TS { panic(2100); };
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.tsx"), STR_LEN("/repo/a.tsx")) != PROJECT_SCRIPT_KIND_TSX { panic(2101); };
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.js"), STR_LEN("/repo/a.js")) != PROJECT_SCRIPT_KIND_JS { panic(2102); };
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.jsx"), STR_LEN("/repo/a.jsx")) != PROJECT_SCRIPT_KIND_JSX { panic(2103); };
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.mts"), STR_LEN("/repo/a.mts")) != PROJECT_SCRIPT_KIND_TS { panic(2104); };
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.json"), STR_LEN("/repo/a.json")) != PROJECT_SCRIPT_KIND_JSON { panic(2105); };
+    if project_script_kind_from_file_name(STR_PTR("/repo/a.txt"), STR_LEN("/repo/a.txt")) != PROJECT_SCRIPT_KIND_UNKNOWN { panic(2106); };
+}
+
+@test "language kind overrides unknown path kind"() {
+    let kind = project_script_kind_resolve(STR_PTR("untitled:1"), STR_LEN("untitled:1"), PROJECT_LANGUAGE_KIND_TYPESCRIPT_REACT);
+    if kind != PROJECT_SCRIPT_KIND_TSX { panic(2110); };
+    let kind2 = project_script_kind_resolve(STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), PROJECT_LANGUAGE_KIND_UNKNOWN);
+    if kind2 != PROJECT_SCRIPT_KIND_TS { panic(2111); };
+}
+
+@test "open with text retains path script kind on overlay"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.tsx"), STR_LEN("/repo/a.tsx"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.tsx"), STR_LEN("/repo/a.tsx"), STR_PTR("const x = <div/>;"), STR_LEN("const x = <div/>;"), 1);
+    if opened.current_snapshot.collection.open_file_script_kind != PROJECT_SCRIPT_KIND_TSX { panic(2120); };
+    let overlay = project_collection_get_open_file_overlay_text(opened.current_snapshot.collection, STR_PTR("/repo/a.tsx"), STR_LEN("/repo/a.tsx"));
+    if overlay.found != true { panic(2121); };
+    if overlay.script_kind != PROJECT_SCRIPT_KIND_TSX { panic(2122); };
+}
+
+@test "open with language kind can force js over path ts"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    // language kind overrides extension-derived TS
+    let opened = project_session_did_open_file_with_text_and_language_kind(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("const x = 1;"), STR_LEN("const x = 1;"), 1, PROJECT_LANGUAGE_KIND_JAVASCRIPT);
+    if opened.current_snapshot.collection.open_file_script_kind != PROJECT_SCRIPT_KIND_JS { panic(2130); };
+    let overlay = project_collection_get_open_file_overlay_text(opened.current_snapshot.collection, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if overlay.found != true { panic(2131); };
+    if overlay.script_kind != PROJECT_SCRIPT_KIND_JS { panic(2132); };
+}
+
+@test "dual open retains distinct script kinds"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened_a = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let opened_b = project_session_did_open_file_with_text(opened_a, STR_PTR("/repo/b.tsx"), STR_LEN("/repo/b.tsx"), STR_PTR("let b = 1;"), STR_LEN("let b = 1;"), 1);
+    let overlay_a = project_collection_get_open_file_overlay_text(opened_b.current_snapshot.collection, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    let overlay_b = project_collection_get_open_file_overlay_text(opened_b.current_snapshot.collection, STR_PTR("/repo/b.tsx"), STR_LEN("/repo/b.tsx"));
+    if overlay_a.script_kind != PROJECT_SCRIPT_KIND_TS { panic(2140); };
+    if overlay_b.script_kind != PROJECT_SCRIPT_KIND_TSX { panic(2141); };
+}

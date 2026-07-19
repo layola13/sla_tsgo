@@ -1,0 +1,75 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "stage inferred from DidOpen caller-owned open fields"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1);
+    // Call site owns field feeds after DidOpen; helper never reads collection open slots.
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    if staged.current_snapshot.collection.has_inferred_project != true { panic(3800); };
+    if staged.current_snapshot.collection.inferred_project.program.has_primary_source_file != true { panic(3801); };
+    if staged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(3802); };
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(3803); };
+}
+
+@test "stage dual DidOpen orphans via caller-owned fields"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened1 = project_session_did_open_file_with_text(session, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"), 1);
+    let opened2 = project_session_did_open_file_with_text(opened1, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened2,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened2.current_snapshot.collection.open_file, opened2.current_snapshot.collection.open_file_len,
+        opened2.current_snapshot.collection.open_file_text, opened2.current_snapshot.collection.open_file_text_len,
+        false,
+        opened2.current_snapshot.collection.secondary_open_file, opened2.current_snapshot.collection.secondary_open_file_len,
+        opened2.current_snapshot.collection.secondary_open_file_text, opened2.current_snapshot.collection.secondary_open_file_text_len,
+        false
+    );
+    if staged.current_snapshot.collection.inferred_project.program.has_secondary_source_file != true { panic(3810); };
+    if staged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(3811); };
+    if staged.current_snapshot.collection.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(3812); };
+    let ls1 = project_session_get_language_service(staged, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let ls2 = project_session_get_language_service(staged, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"));
+    if ls1.status != SESSION_LANGUAGE_SERVICE_OK { panic(3813); };
+    if ls2.status != SESSION_LANGUAGE_SERVICE_OK { panic(3814); };
+}
+
+@test "DidChange after staged inferred rewrites program overlay text"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let changed = project_session_did_change_file_with_text(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 2;"), STR_LEN("let orphan = 2;"), 2);
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let orphan = 2;") { panic(3820); };
+    if changed.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 2;") { panic(3821); };
+    if changed.current_snapshot.collection.inferred_project.program.primary_source_file.parse_ok != true { panic(3822); };
+    let ls = project_session_get_language_service(changed, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(3823); };
+}

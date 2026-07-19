@@ -5,6 +5,7 @@
 @import "../../ast/src/parser.sla"
 @import "../../binder/src/binder.sla"
 @import "../../diagnostics/src/diagnostics.sla"
+@import "sa_std/string.sa"
 
 // Type kind tags (no bitfields — SLA has no bitwise AND)
 const TYPE_ANY: int = 1;
@@ -95,6 +96,15 @@ struct ExprResult {
 struct JsxDiagResult {
     diagnostics_count: int,
     error_count: int,
+}
+
+struct CheckerTextDiagnostics {
+    diagnostics_count: int,
+    error_count: int,
+    first_code: int,
+    type_assignability_count: int,
+    implicit_any_count: int,
+    checked_declarations: int,
 }
 
 fn type_info_new(kind: int) -> TypeInfo {
@@ -231,6 +241,38 @@ fn jsx_diag_empty() -> JsxDiagResult {
 
 fn jsx_diag_add_error(r: JsxDiagResult) -> JsxDiagResult {
     return JsxDiagResult { diagnostics_count: r.diagnostics_count + 1, error_count: r.error_count + 1 };
+}
+
+fn checker_text_diagnostics_empty() -> CheckerTextDiagnostics {
+    return CheckerTextDiagnostics { diagnostics_count: 0, error_count: 0, first_code: 0, type_assignability_count: 0, implicit_any_count: 0, checked_declarations: 0 };
+}
+
+fn checker_text_diagnostics_add(diags: CheckerTextDiagnostics, code: int, type_assignability: bool, implicit_any: bool) -> CheckerTextDiagnostics {
+    let first = diags.first_code;
+    if first == 0 { first = code; };
+    let assign_count = diags.type_assignability_count;
+    let any_count = diags.implicit_any_count;
+    if type_assignability { assign_count = assign_count + 1; };
+    if implicit_any { any_count = any_count + 1; };
+    return CheckerTextDiagnostics {
+        diagnostics_count: diags.diagnostics_count + 1,
+        error_count: diags.error_count + 1,
+        first_code: first,
+        type_assignability_count: assign_count,
+        implicit_any_count: any_count,
+        checked_declarations: diags.checked_declarations,
+    };
+}
+
+fn checker_text_diagnostics_add_checked(diags: CheckerTextDiagnostics) -> CheckerTextDiagnostics {
+    return CheckerTextDiagnostics {
+        diagnostics_count: diags.diagnostics_count,
+        error_count: diags.error_count,
+        first_code: diags.first_code,
+        type_assignability_count: diags.type_assignability_count,
+        implicit_any_count: diags.implicit_any_count,
+        checked_declarations: diags.checked_declarations + 1,
+    };
 }
 
 fn checker_count_jsx_intrinsic_errors(parse: ParseResult) -> JsxDiagResult {
@@ -734,6 +776,183 @@ fn check_binary_expression(left_kind: int, right_kind: int, op_kind: int) -> Exp
     if op_kind == KindAmpersandAmpersandToken { return expr_result_value(right_kind); };
     if op_kind == KindBarBarToken { return expr_result_value(left_kind); };
     return expr_result_error();
+}
+
+fn checker_text_is_ident_part(ch: int) -> bool {
+    if ch >= 65 { if ch <= 90 { return true; }; };
+    if ch >= 97 { if ch <= 122 { return true; }; };
+    if ch >= 48 { if ch <= 57 { return true; }; };
+    if ch == 95 { return true; };
+    if ch == 36 { return true; };
+    return false;
+}
+
+fn checker_text_is_ws(ch: int) -> bool {
+    if ch == 32 { return true; };
+    if ch == 9 { return true; };
+    if ch == 10 { return true; };
+    if ch == 13 { return true; };
+    return false;
+}
+
+fn checker_text_skip_ws(src: ptr, src_len: int, start: int) -> int {
+    let i = start;
+    while i < src_len {
+        if checker_text_is_ws(SLA_BYTE_AT(src, i)) != true { return i; };
+        i = i + 1;
+    }
+    return i;
+}
+
+fn checker_text_match_word(src: ptr, src_len: int, start: int, word: ptr, word_len: int) -> bool {
+    if start < 0 { return false; };
+    if start + word_len > src_len { return false; };
+    let i = 0;
+    while i < word_len {
+        if SLA_BYTE_AT(src, start + i) != SLA_BYTE_AT(word, i) { return false; };
+        i = i + 1;
+    }
+    if start > 0 {
+        if checker_text_is_ident_part(SLA_BYTE_AT(src, start - 1)) { return false; };
+    };
+    if start + word_len < src_len {
+        if checker_text_is_ident_part(SLA_BYTE_AT(src, start + word_len)) { return false; };
+    };
+    return true;
+}
+
+fn checker_text_find_byte(src: ptr, src_len: int, start: int, limit: int, ch: int) -> int {
+    let end = limit;
+    if end < 0 { end = src_len; };
+    if end > src_len { end = src_len; };
+    let i = start;
+    while i < end {
+        if SLA_BYTE_AT(src, i) == ch { return i; };
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn checker_text_statement_end(src: ptr, src_len: int, start: int) -> int {
+    let i = start;
+    while i < src_len {
+        let ch = SLA_BYTE_AT(src, i);
+        if ch == 59 { return i; };
+        if ch == 10 { return i; };
+        if ch == 13 { return i; };
+        if ch == 123 { return i; };
+        i = i + 1;
+    }
+    return src_len;
+}
+
+fn checker_text_parse_primitive_type(src: ptr, src_len: int, start: int) -> int {
+    let i = checker_text_skip_ws(src, src_len, start);
+    if checker_text_match_word(src, src_len, i, STR_PTR("number"), STR_LEN("number")) { return TYPE_NUMBER; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("string"), STR_LEN("string")) { return TYPE_STRING; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("boolean"), STR_LEN("boolean")) { return TYPE_BOOLEAN; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("undefined"), STR_LEN("undefined")) { return TYPE_UNDEFINED; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("null"), STR_LEN("null")) { return TYPE_NULL; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("void"), STR_LEN("void")) { return TYPE_VOID; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("any"), STR_LEN("any")) { return TYPE_ANY; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("unknown"), STR_LEN("unknown")) { return TYPE_UNKNOWN; };
+    return 0;
+}
+
+fn checker_text_infer_initializer_type(src: ptr, src_len: int, start: int) -> int {
+    let i = checker_text_skip_ws(src, src_len, start);
+    if i >= src_len { return TYPE_ANY; };
+    let ch = SLA_BYTE_AT(src, i);
+    if ch == 34 { return TYPE_STRING; };
+    if ch == 39 { return TYPE_STRING; };
+    if ch == 96 { return TYPE_STRING; };
+    if ch >= 48 { if ch <= 57 { return TYPE_NUMBER; }; };
+    if ch == 45 {
+        if i + 1 < src_len {
+            let next = SLA_BYTE_AT(src, i + 1);
+            if next >= 48 { if next <= 57 { return TYPE_NUMBER; }; };
+        };
+    };
+    if checker_text_match_word(src, src_len, i, STR_PTR("true"), STR_LEN("true")) { return TYPE_BOOLEAN; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("false"), STR_LEN("false")) { return TYPE_BOOLEAN; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("undefined"), STR_LEN("undefined")) { return TYPE_UNDEFINED; };
+    if checker_text_match_word(src, src_len, i, STR_PTR("null"), STR_LEN("null")) { return TYPE_NULL; };
+    return TYPE_ANY;
+}
+
+fn checker_text_param_has_non_ws(src: ptr, start: int, end: int) -> bool {
+    let i = start;
+    while i < end {
+        if checker_text_is_ws(SLA_BYTE_AT(src, i)) != true { return true; };
+        i = i + 1;
+    }
+    return false;
+}
+
+fn checker_text_count_implicit_any_params(src: ptr, src_len: int, start: int, end: int) -> int {
+    let count = 0;
+    let seg_start = start;
+    let i = start;
+    while i <= end {
+        let at_end = i == end;
+        let comma = false;
+        if at_end != true {
+            if SLA_BYTE_AT(src, i) == 44 { comma = true; };
+        };
+        if at_end { comma = true; };
+        if comma {
+            if checker_text_param_has_non_ws(src, seg_start, i) {
+                if checker_text_find_byte(src, src_len, seg_start, i, 58) < 0 {
+                    count = count + 1;
+                };
+            };
+            seg_start = i + 1;
+        };
+        i = i + 1;
+    }
+    return count;
+}
+
+fn checker_text_semantic_diagnostics(src: ptr, src_len: int, no_implicit_any: bool) -> CheckerTextDiagnostics {
+    let diags = checker_text_diagnostics_empty();
+    let i = 0;
+    while i < src_len {
+        if SLA_BYTE_AT(src, i) == 58 {
+            let statement_end = checker_text_statement_end(src, src_len, i);
+            let annotated = checker_text_parse_primitive_type(src, src_len, i + 1);
+            if annotated != 0 {
+                let eq = checker_text_find_byte(src, src_len, i + 1, statement_end, 61);
+                if eq >= 0 {
+                    let actual = checker_text_infer_initializer_type(src, src_len, eq + 1);
+                    if actual != TYPE_ANY {
+                        diags = checker_text_diagnostics_add_checked(diags);
+                        if is_assignable_to(actual, annotated) != COMPAT_OK {
+                            diags = checker_text_diagnostics_add(diags, DIAG_CODE_TYPE_NOT_ASSIGNABLE, true, false);
+                        };
+                    };
+                };
+            };
+        };
+        if no_implicit_any {
+            if checker_text_match_word(src, src_len, i, STR_PTR("function"), STR_LEN("function")) {
+                let statement_end2 = checker_text_statement_end(src, src_len, i);
+                let open = checker_text_find_byte(src, src_len, i + STR_LEN("function"), statement_end2, 40);
+                if open >= 0 {
+                    let close = checker_text_find_byte(src, src_len, open + 1, statement_end2, 41);
+                    if close >= 0 {
+                        let missing = checker_text_count_implicit_any_params(src, src_len, open + 1, close);
+                        let j = 0;
+                        while j < missing {
+                            diags = checker_text_diagnostics_add(diags, DIAG_CODE_IMPLICIT_ANY, false, true);
+                            j = j + 1;
+                        }
+                    };
+                };
+            };
+        };
+        i = i + 1;
+    }
+    return diags;
 }
 
 // Type check a source file

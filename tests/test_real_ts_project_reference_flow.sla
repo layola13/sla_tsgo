@@ -1,0 +1,80 @@
+@import "../members/compiler/src/compiler.sla"
+@import "../members/tsoptions/src/parsedcommandline.sla"
+
+fn real_flow_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+    if program_path_eq(actual, actual_len, want, want_len, true) != true { panic(code); };
+}
+
+fn real_flow_parsed_command_line() -> ParsedCommandLine {
+    let lib_source = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/lib/src/index.ts";
+    let lib_dts = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/lib/dist/index.d.ts";
+    let source_map = source_output_and_project_reference_map_empty();
+    let output_map = source_output_and_project_reference_map_empty();
+    let ref = source_output_and_project_reference(STR_PTR(lib_source), STR_LEN(lib_source), STR_PTR(lib_dts), STR_LEN(lib_dts), true, 71);
+    source_map = source_output_and_project_reference_map_with(source_map, STR_PTR(lib_source), STR_LEN(lib_source), ref);
+    output_map = source_output_and_project_reference_map_with(output_map, STR_PTR(lib_dts), STR_LEN(lib_dts), ref);
+    return parsed_command_line_from_maps(source_map, output_map, STR_PTR("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow"), STR_LEN("/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow"), true);
+}
+
+fn real_flow_program(use_source: bool) -> Program {
+    let root = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow";
+    let app_file = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/app/src/main.ts";
+    let lib_source = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/lib/src/index.ts";
+    let app_src = "import type { User } from \"../../lib/dist/index.d.ts\"; export const user: User = { name: \"Ada\" }; export async function read(): Promise<string> { return user.name; }";
+    let lib_src = "export interface User { name: string; } export function make(name: string): User { return { name }; }";
+    let opts0 = program_options_with_project(STR_PTR(root), STR_LEN(root), STR_PTR("project-reference-flow"), STR_LEN("project-reference-flow"), 1, default_compiler_options());
+    let opts = program_options_with_source_of_project_reference(opts0, use_source);
+    let program = program_new_two_files(opts, STR_PTR(app_file), STR_LEN(app_file), STR_PTR(app_src), STR_LEN(app_src), STR_PTR(lib_source), STR_LEN(lib_source), STR_PTR(lib_src), STR_LEN(lib_src));
+    return program_with_parsed_command_line(program, real_flow_parsed_command_line());
+}
+
+@test "real project reference flow resolves declaration, emits app js, and keeps diagnostics clean"() {
+    let app_file = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/app/src/main.ts";
+    let lib_dts = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/lib/dist/index.d.ts";
+    let want_js = "export const user = { name: \"Ada\" }; export async function read() { return user.name; }";
+    let program = real_flow_program(false);
+    if program_source_file_count(program) != 2 { panic(9300); };
+    if program_resolved_module_count(program) != 1 { panic(9301); };
+    let cached = program_get_resolved_module(program, STR_PTR(app_file), STR_LEN(app_file), STR_PTR("../../lib/dist/index.d.ts"), STR_LEN("../../lib/dist/index.d.ts"), RESOLVE_MODE_NODE);
+    if cached.found != true { panic(9302); };
+    if cached.entry.extension != EXT_DTS { panic(9303); };
+    let cached_path = cached.entry.resolved_path;
+    let cached_path_len = cached.entry.resolved_path_len;
+    real_flow_text_check(cached_path, cached_path_len, STR_PTR(lib_dts), STR_LEN(lib_dts), 9304);
+    let emitted = program_emit_to_text(program, EMIT_JS);
+    if emitted.phase != PHASE_DONE { panic(9305); };
+    if emitted.status != STATUS_OK { panic(9306); };
+    if emitted.emit_files != 1 { panic(9307); };
+    if emitted.diagnostics_count != 0 { panic(9308); };
+    let output_text = emitted.text;
+    let output_text_len = emitted.text_len;
+    real_flow_text_check(output_text, output_text_len, STR_PTR(want_js), STR_LEN(want_js), 9309);
+    let diagnostics = program_get_diagnostics_summary(program);
+    if diagnostics.status != STATUS_OK { panic(9310); };
+    if diagnostics.diagnostics_count != 0 { panic(9311); };
+    !output_text;
+}
+
+@test "real project reference flow redirects source and declaration parse paths"() {
+    let lib_source = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/lib/src/index.ts";
+    let lib_dts = "/home/vscode/projects/mnt/sla_tsgo/testdata/tests/cases/project/project_reference_flow/lib/dist/index.d.ts";
+    let default_program = real_flow_program(false);
+    let from_source = program_get_project_reference_from_source(default_program, STR_PTR(lib_source), STR_LEN(lib_source));
+    if from_source.found != true { panic(9320); };
+    if from_source.ref.resolved_id != 71 { panic(9321); };
+    let default_redirect = program_get_parse_file_redirect(default_program, STR_PTR(lib_source), STR_LEN(lib_source));
+    if default_redirect.has_redirect != true { panic(9322); };
+    if default_redirect.from_source != true { panic(9323); };
+    let default_redirect_path = default_redirect.redirect;
+    let default_redirect_path_len = default_redirect.redirect_len;
+    real_flow_text_check(default_redirect_path, default_redirect_path_len, STR_PTR(lib_dts), STR_LEN(lib_dts), 9324);
+    let source_program = real_flow_program(true);
+    let from_output = program_get_project_reference_from_output_dts(source_program, STR_PTR(lib_dts), STR_LEN(lib_dts));
+    if from_output.found != true { panic(9325); };
+    let source_redirect = program_get_parse_file_redirect(source_program, STR_PTR(lib_dts), STR_LEN(lib_dts));
+    if source_redirect.has_redirect != true { panic(9326); };
+    if source_redirect.from_output_dts != true { panic(9327); };
+    let source_redirect_path = source_redirect.redirect;
+    let source_redirect_path_len = source_redirect.redirect_len;
+    real_flow_text_check(source_redirect_path, source_redirect_path_len, STR_PTR(lib_source), STR_LEN(lib_source), 9328);
+}

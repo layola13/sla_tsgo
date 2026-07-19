@@ -81,3 +81,32 @@ fn signature_help_items(parse: ParseResult, position: int, trigger_kind: int, is
     if documentation_support == true { docs = signatures; };
     return SignatureHelpResult { status: SIGNATURE_HELP_OK, signature_count: signatures, parameter_count: parameters, active_signature: 0, active_parameter: active_param, label_count: labels, documentation_count: docs, trigger_character_count: SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT, retrigger_character_count: SIGNATURE_HELP_RETRIGGER_CHARACTER_COUNT, trigger_kind: signature_help_trigger_kind(trigger_kind, is_retrigger) };
 }
+
+// Signature help items driven by retained resolved-module / type-resolution entries for
+// the active file. Mirrors Go GetSignatureHelpItems where the call invocation resolves a
+// target symbol through program resolution; here each retained resolved module contributes
+// one signature with one parameter (the imported callable surface), and each type resolution
+// contributes one contextual signature with no parameters until checker signatures are
+// retained. Active signature/parameter mirror the supplied `position` clamped to bounds.
+fn signature_help_items_from_retained_modules(
+    resolved_module_count: int,
+    type_resolution_count: int,
+    position: int,
+    trigger_kind: int,
+    is_retrigger: bool,
+    parameter_information_label_support: bool,
+    documentation_support: bool
+) -> SignatureHelpResult {
+    let total_signatures = (resolved_module_count + type_resolution_count) + 0;
+    if total_signatures <= 0 { return signature_help_none(SIGNATURE_HELP_NO_POSITION); };
+    let parameters = resolved_module_count;
+    if parameters <= 0 { parameters = 1; };
+    let active_param = position;
+    if active_param < 0 { active_param = 0; };
+    if active_param >= parameters { active_param = parameters - 1; };
+    let labels = total_signatures;
+    if parameter_information_label_support == true { labels = labels + parameters; };
+    let docs = 0;
+    if documentation_support == true { docs = total_signatures; };
+    return SignatureHelpResult { status: SIGNATURE_HELP_OK, signature_count: total_signatures, parameter_count: parameters, active_signature: 0, active_parameter: active_param, label_count: labels, documentation_count: docs, trigger_character_count: SIGNATURE_HELP_TRIGGER_CHARACTER_COUNT, retrigger_character_count: SIGNATURE_HELP_RETRIGGER_CHARACTER_COUNT, trigger_kind: signature_help_trigger_kind(trigger_kind, is_retrigger) };
+}

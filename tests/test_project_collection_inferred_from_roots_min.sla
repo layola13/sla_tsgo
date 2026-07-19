@@ -1,0 +1,76 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "offline collection attaches dual inferred roots without open helpers"() {
+    let empty = project_collection_empty();
+    let with_inferred = project_collection_with_inferred_project_from_open_root_texts(
+        empty,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"),
+        STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;"),
+        9
+    );
+    if with_inferred.has_inferred_project != true { panic(2500); };
+    if with_inferred.inferred_project.kind != PROJECT_KIND_INFERRED { panic(2501); };
+    if with_inferred.inferred_project.program_last_update != 9 { panic(2502); };
+    if with_inferred.inferred_project.program.has_primary_source_file != true { panic(2503); };
+    if with_inferred.inferred_project.program.has_secondary_source_file != true { panic(2504); };
+    if with_inferred.inferred_project.program.primary_source_file.text_len != STR_LEN("let o1 = 1;") { panic(2505); };
+    if with_inferred.inferred_project.program.secondary_source_file.text_len != STR_LEN("let o2 = 2;") { panic(2506); };
+    if project_contains_file(with_inferred.inferred_project, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts")) != true { panic(2507); };
+    if project_contains_file(with_inferred.inferred_project, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts")) != true { panic(2508); };
+}
+
+@test "offline collection attaches single inferred root"() {
+    let empty = project_collection_empty();
+    let with_inferred = project_collection_with_inferred_project_from_open_root_texts(
+        empty,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0,
+        4
+    );
+    if with_inferred.has_inferred_project != true { panic(2510); };
+    if with_inferred.inferred_project.program.has_primary_source_file != true { panic(2511); };
+    if with_inferred.inferred_project.program.has_secondary_source_file != false { panic(2512); };
+    if with_inferred.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(2513); };
+}
+
+@test "offline collection empty primary deletes inferred project"() {
+    let empty = project_collection_empty();
+    let seeded = project_collection_with_inferred_project_from_open_root_texts(
+        empty,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"),
+        "", 0, "", 0,
+        1
+    );
+    if seeded.has_inferred_project != true { panic(2520); };
+    let cleared = project_collection_with_inferred_project_from_open_root_texts(
+        seeded,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        "", 0, "", 0,
+        "", 0, "", 0,
+        2
+    );
+    if cleared.has_inferred_project != false { panic(2521); };
+}
+
+@test "offline collection attach preserves configured project slots"() {
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let project = configured_project_new(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), program, 1);
+    let collection = project_collection_with_primary_configured_project(project_collection_empty(), project);
+    let with_inferred = project_collection_with_inferred_project_from_open_root_texts(
+        collection,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0,
+        5
+    );
+    if with_inferred.has_primary_configured_project != true { panic(2530); };
+    if with_inferred.has_inferred_project != true { panic(2531); };
+    if project_contains_file(with_inferred.primary_configured_project, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts")) != true { panic(2532); };
+    if project_contains_file(with_inferred.inferred_project, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts")) != true { panic(2533); };
+    if project_contains_file(with_inferred.inferred_project, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts")) != false { panic(2534); };
+}

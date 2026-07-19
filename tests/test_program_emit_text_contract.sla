@@ -27,4 +27,5 @@ fn program_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     if emit_files != 1 { panic(21); };
     if diag_errors != 0 { panic(22); };
     program_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 23);
+    !output_text;
 }

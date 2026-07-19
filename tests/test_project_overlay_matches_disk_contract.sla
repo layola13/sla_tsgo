@@ -1,0 +1,46 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "open with text marks overlay not matching disk"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    if opened.current_snapshot.collection.has_open_file_text != true { panic(1600); };
+    if opened.current_snapshot.collection.open_file_matches_disk_text != false { panic(1601); };
+    let overlay = project_collection_get_open_file_overlay_text(opened.current_snapshot.collection, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if overlay.found != true { panic(1602); };
+    if overlay.matches_disk_text != false { panic(1603); };
+}
+
+@test "change with text keeps overlay not matching disk"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let changed = project_session_did_change_file_with_text(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 2;"), STR_LEN("let a = 2;"), 2);
+    if changed.current_snapshot.collection.open_file_matches_disk_text != false { panic(1610); };
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 2;") { panic(1611); };
+}
+
+@test "save marks open overlay matching disk without rewriting text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let saved = project_session_did_save_file(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if saved.pending_file_change_count != 1 { panic(1620); };
+    if saved.pending_file_changes.has_saved != true { panic(1621); };
+    if saved.pending_file_changes.saved_len != STR_LEN("/repo/a.ts") { panic(1622); };
+    let prepared = project_session_prepare_language_service(saved, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if prepared.pending_file_change_count != 0 { panic(1623); };
+    if prepared.current_snapshot.collection.open_file_matches_disk_text != true { panic(1624); };
+    if prepared.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 1;") { panic(1625); };
+    if prepared.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("let a = 1;") { panic(1626); };
+}

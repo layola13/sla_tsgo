@@ -57,6 +57,9 @@ const LSP_SOURCE_DEFINITION: int = 39;
 const LSP_VS_ON_AUTO_INSERT: int = 40;
 const LSP_ON_TYPE_FORMATTING: int = 41;
 const LSP_VS_REFERENCES: int = 42;
+const LSP_SOURCE_ORGANIZE_IMPORTS: int = 46;
+const LSP_SOURCE_SORT_IMPORTS: int = 47;
+const LSP_SOURCE_REMOVE_UNUSED_IMPORTS: int = 48;
 const LSP_MULTI_DOCUMENT_HIGHLIGHT: int = 43;
 
 // LSP error codes
@@ -113,6 +116,7 @@ struct LspCapabilities {
     semantic_tokens_range_provider: bool,
     call_hierarchy_provider: bool,
     code_action_provider: bool,
+    code_action_kinds_count: int,
     formatting_provider: bool,
     range_formatting_provider: bool,
     on_type_formatting_provider: bool,
@@ -167,6 +171,7 @@ fn lsp_default_capabilities() -> LspCapabilities {
         semantic_tokens_range_provider: true,
         call_hierarchy_provider: true,
         code_action_provider: true,
+        code_action_kinds_count: 7,
         formatting_provider: true,
         range_formatting_provider: true,
         on_type_formatting_provider: true,
@@ -184,6 +189,6 @@ fn lsp_method_phase(method_id: int) -> int {
     if method_id >= 5 { if method_id <= 8 { return 2; }; };
     if method_id >= 9 { if method_id <= 23 { return 3; }; };
     if method_id == 24 { return 4; };
-    if method_id >= 25 { if method_id <= 43 { return 3; }; };
+    if method_id >= 25 { if method_id <= 48 { return 3; }; };
     return 0;
 }

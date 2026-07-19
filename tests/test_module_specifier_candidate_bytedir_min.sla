@@ -1,0 +1,112 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 26: byte-aware candidate-list builder + comparePathsByRedirect mirroring
+// upstream internal/modulespecifiers/util.go comparePathsByRedirect and
+// getAllModulePathsWorker slash-prefix grouping. This builder is the
+// byte-aware specialization of the Pass-25 length-only path; it consumes
+// Program-owned source-directory byte slices via the existing
+// `members/compiler` helper `program_directory_slice_for_path`. Stays
+// structurally separated from module_specifier_local_options_summary (pre-
+// existing SAB PhiStateConflict, left alone as its own task).
+
+@test "module path bytes default zero shape"() {
+    let path = module_specifier_module_path_bytes_default();
+    if path.file_name_len != 0 { panic(8400); };
+    if path.is_in_node_modules != false { panic(8401); };
+    if path.is_redirect != false { panic(8402); };
+}
+
+@test "module path bytes carries pointer and flags"() {
+    let path = module_specifier_module_path_bytes(STR_PTR("/foo/bar.ts"), STR_LEN("/foo/bar.ts"),true,false);
+    if path.file_name_len != STR_LEN("/foo/bar.ts") { panic(8410); };
+    if path.is_in_node_modules != true { panic(8411); };
+    if path.is_redirect != false { panic(8412); };
+}
+
+@test "path candidate byte list empty is zero count"() {
+    let list = module_specifier_path_candidate_byte_list_empty();
+    if list.valid_count != 0 { panic(8420); };
+    let out_of_range = module_specifier_path_candidate_byte_at(&list, 9);
+    if out_of_range.file_name_len != 0 { panic(8421); };
+    if out_of_range.is_in_node_modules != false { panic(8422); };
+    if out_of_range.is_redirect != false { panic(8423); };
+}
+
+@test "worker bytes builder installs primary candidate under source dir"() {
+    let host = module_specifier_host_default();
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes(STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"),false, STR_PTR("/foo/"), STR_LEN("/foo/"),&host,options);
+    if list.valid_count != 1 { panic(8430); };
+    let first = module_specifier_path_candidate_byte_first(&list);
+    if first.file_name_len != STR_LEN("/foo/dep.ts") { panic(8431); };
+    if first.is_in_node_modules != false { panic(8432); };
+    if first.is_redirect != false { panic(8433); };
+}
+
+@test "path starts with directory is true for prefix"() {
+    let path = module_specifier_module_path_bytes(STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"),false,false);
+    if module_specifier_path_starts_with_directory(&path, STR_PTR("/foo/"), STR_LEN("/foo/")) != true { panic(8440); };
+}
+
+@test "path starts with directory is false when too long"() {
+    let path = module_specifier_module_path_bytes(STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"),false,false);
+    if module_specifier_path_starts_with_directory(&path, STR_PTR("/bar/"), STR_LEN("/bar/")) != false { panic(8450); };
+}
+
+@test "path starts with directory is false when prefix exceeds path"() {
+    let path = module_specifier_module_path_bytes(STR_PTR("/a"), STR_LEN("/a"),false,false);
+    if module_specifier_path_starts_with_directory(&path, STR_PTR("/a/b/"), STR_LEN("/a/b/")) != false { panic(8460); };
+}
+
+@test "compare paths by redirect: redirect first"() {
+    let a = module_specifier_module_path_bytes(STR_PTR("/a/x.ts"), STR_LEN("/a/x.ts"),false,true);
+    let b = module_specifier_module_path_bytes(STR_PTR("/b/y.ts"), STR_LEN("/b/y.ts"),false,false);
+    // a is redirect -> sorts first -> compare returns -1.
+    if module_specifier_compare_paths_by_redirect(&a,&b,true) != -1 { panic(8470); };
+}
+
+@test "compare paths by redirect: no redirects fall through to separators"() {
+    let a = module_specifier_module_path_bytes(STR_PTR("/a/b/c.ts"), STR_LEN("/a/b/c.ts"),false,false);
+    let b = module_specifier_module_path_bytes(STR_PTR("/x.ts"), STR_LEN("/x.ts"),false,false);
+    // a has more directory separators -> a sorts after b -> returns 1.
+    if module_specifier_compare_paths_by_redirect(&a,&b,true) != 1 { panic(8480); };
+}
+
+@test "compare paths by redirect: separators tie goes byte lexicographic"() {
+    let a = module_specifier_module_path_bytes(STR_PTR("/a/b.ts"), STR_LEN("/a/b.ts"),false,false);
+    let b = module_specifier_module_path_bytes(STR_PTR("/a/c.ts"), STR_LEN("/a/c.ts"),false,false);
+    // same separator count; byte lexicographic: a < b -> -1.
+    if module_specifier_compare_paths_by_redirect(&a,&b,true) != -1 { panic(8490); };
+}
+
+@test "compute module specifiers bytes single target Relative kind"() {
+    let list = module_specifier_path_candidate_byte_list_with_first(module_specifier_path_candidate_byte_list_empty(), module_specifier_module_path_bytes(STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"), false, false));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes(list,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8495); };
+    if result.candidate_count != 1 { panic(8496); };
+    if result.first_candidate_len != STR_LEN("/foo/dep.ts") { panic(8497); };
+}
+
+@test "compute module specifiers bytes single target NodeModules kind"() {
+    let list = module_specifier_path_candidate_byte_list_with_first(module_specifier_path_candidate_byte_list_empty(), module_specifier_module_path_bytes(STR_PTR("/foo/node_modules/dep.ts"), STR_LEN("/foo/node_modules/dep.ts"), true, false));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes(list,prefs,options);
+    if result.result_kind != SPECIFIER_NODE_MODULES { panic(8498); };
+    if result.candidate_count != 1 { panic(8499); };
+}
+
+@test "compute module specifiers bytes multi-target Redirect kind"() {
+    let list = module_specifier_path_candidate_byte_list_empty();
+    list = module_specifier_path_candidate_byte_list_with_first(list, module_specifier_module_path_bytes(STR_PTR("/foo/redirect.ts"), STR_LEN("/foo/redirect.ts"), false, true));
+    list = module_specifier_path_candidate_byte_list_with_second(list, module_specifier_module_path_bytes(STR_PTR("/foo/real.ts"), STR_LEN("/foo/real.ts"), false, false));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes(list,prefs,options);
+    if result.result_kind != SPECIFIER_REDIRECT { panic(84000); };
+    if result.candidate_count != 2 { panic(84001); };
+    if result.first_candidate_len != STR_LEN("/foo/redirect.ts") { panic(84002); };
+    if result.second_candidate_len != STR_LEN("/foo/real.ts") { panic(84003); };
+}

@@ -96,6 +96,23 @@ fn compile_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     !output_text;
 }
 
+@test "compile optional parameter undefined baseline emits dts skeleton"() {
+    let file = "declarationEmitOptionalParameterUndefined.ts";
+    let src = "export function simple_primitive(foo: number | boolean | null = 2, _: string) {} export function simple_primitive_with_explicit_undefined(foo: number | boolean | null | undefined = 2, _: string) {} export function simple_nonPrimitive(foo: number | RegExp | null = 2, _: string) {} export function simple_nonPrimitive_with_explicit_undefined(foo: number | RegExp | null | undefined = 2, _: string) {} export function curry(foo: number | RegExp | null = 2, _: string) { return (bar = foo, _: string) => (buzz = bar, _: string) => {} } export function curry_with_explicit_undefined(foo: number | RegExp | null | undefined = 2, _: string) { return (bar = foo, _: string) => (buzz = bar, _: string) => {} }";
+    let want = "export declare function simple_primitive(foo: number | boolean | null | undefined, _: string): void; export declare function simple_primitive_with_explicit_undefined(foo: number | boolean | null | undefined, _: string): void; export declare function simple_nonPrimitive(foo: number | RegExp | null | undefined, _: string): void; export declare function simple_nonPrimitive_with_explicit_undefined(foo: number | RegExp | null | undefined, _: string): void; export declare function curry(foo: number | RegExp | null | undefined, _: string): (bar: number | RegExp | null | undefined, _: string) => (buzz: number | RegExp | null | undefined, _: string) => void; export declare function curry_with_explicit_undefined(foo: number | RegExp | null | undefined, _: string): (bar: number | RegExp | null | undefined, _: string) => (buzz: number | RegExp | null | undefined, _: string) => void;";
+    let r = compile_ts_to_dts_text(STR_PTR(file), STR_LEN(file), STR_PTR(src), STR_LEN(src), default_compiler_options());
+    let phase = r.phase;
+    let emit_files = r.emit_files;
+    let diag_errors = r.diagnostics_count;
+    let output_text_len = r.text_len;
+    let output_text = r.text;
+    if phase != PHASE_DONE { panic(40); };
+    if emit_files != 1 { panic(41); };
+    if diag_errors != 0 { panic(42); };
+    compile_text_check(output_text, output_text_len, STR_PTR(want), STR_LEN(want), 43);
+    !output_text;
+}
+
 @test "compile ts interface emits dts skeleton through program"() {
     let file = "types.ts";
     let src = "export interface Named { name: string; }";

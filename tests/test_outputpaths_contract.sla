@@ -1,5 +1,14 @@
 @import "../members/outputpaths/src/outputpaths.sla"
 
+fn output_path_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, code: int) {
+    if actual_len != want_len { panic(code); };
+    let i = 0;
+    while i < actual_len {
+        if SLA_BYTE_AT(actual, i) != SLA_BYTE_AT(want, i) { panic(code); };
+        i = i + 1;
+    }
+}
+
 @test "output paths empty"() {
     let p = output_paths_empty();
     if output_paths_has_js(p) != false { panic(1); };
@@ -36,4 +45,22 @@
     if q.source_map_len <= q.js_file_len { panic(35); };
     if output_paths_has_js(q) != true { panic(36); };
     if output_paths_has_declaration(q) != false { panic(37); };
+}
+
+@test "output paths names match tsgo extension rules"() {
+    let name = "src/main.ts";
+    let p = output_paths_for_file(STR_PTR(name), STR_LEN(name), true, true);
+    output_path_text_check(p.js_file_path, p.js_file_len, STR_PTR("src/main.js"), STR_LEN("src/main.js"), 40);
+    output_path_text_check(p.source_map_path, p.source_map_len, STR_PTR("src/main.js.map"), STR_LEN("src/main.js.map"), 41);
+    output_path_text_check(p.declaration_path, p.declaration_len, STR_PTR("src/main.d.ts"), STR_LEN("src/main.d.ts"), 42);
+    output_path_text_check(p.declaration_map_path, p.declaration_map_len, STR_PTR("src/main.d.ts.map"), STR_LEN("src/main.d.ts.map"), 43);
+}
+
+@test "output paths preserve module js extension flavor"() {
+    let p = output_paths_for_file(STR_PTR("pkg/index.mts"), STR_LEN("pkg/index.mts"), false, true);
+    let q = output_paths_for_file(STR_PTR("pkg/index.cts"), STR_LEN("pkg/index.cts"), false, true);
+    output_path_text_check(p.js_file_path, p.js_file_len, STR_PTR("pkg/index.mjs"), STR_LEN("pkg/index.mjs"), 50);
+    output_path_text_check(p.source_map_path, p.source_map_len, STR_PTR("pkg/index.mjs.map"), STR_LEN("pkg/index.mjs.map"), 51);
+    output_path_text_check(q.js_file_path, q.js_file_len, STR_PTR("pkg/index.cjs"), STR_LEN("pkg/index.cjs"), 52);
+    output_path_text_check(q.source_map_path, q.source_map_len, STR_PTR("pkg/index.cjs.map"), STR_LEN("pkg/index.cjs.map"), 53);
 }

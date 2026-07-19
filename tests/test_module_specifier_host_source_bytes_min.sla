@@ -1,0 +1,69 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 27: Program-owned primary source-file name byte slice + source-directory
+// byte slice are projected through the host dispatchers
+// (module_specifier_host_has_primary_source_file_name / _primary_source_file_name_len /
+// _has_source_directory / _source_directory_len), feeding the byte-aware
+// candidate builder's primary ModulePath derivation. Stays structurally
+// separated from module_specifier_local_options_summary (pre-existing SAB
+// PhiStateConflict, left alone as its own task).
+
+@test "default host has no primary source file name"() {
+    let host = module_specifier_host_default();
+    if module_specifier_host_has_primary_source_file_name(&host) != false { panic(8500); };
+    if module_specifier_host_primary_source_file_name_len(&host) != 0 { panic(8501); };
+    if module_specifier_host_has_source_directory(&host) != false { panic(8502); };
+    if module_specifier_host_source_directory_len(&host) != 0 { panic(8503); };
+}
+
+@test "from program does not surface primary source bytes by default"() {
+    let host = module_specifier_host_from_program(false, 4, 11);
+    if module_specifier_host_has_primary_source_file_name(&host) != false { panic(8510); };
+    if module_specifier_host_primary_source_file_name_len(&host) != 0 { panic(8511); };
+    if module_specifier_host_has_source_directory(&host) != false { panic(8512); };
+}
+
+@test "from program with source bytes surfaces primary name + dir"() {
+    let host = module_specifier_host_from_program_with_source_bytes(false, 4, 11,true, STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    if module_specifier_host_has_primary_source_file_name(&host) != true { panic(8520); };
+    if module_specifier_host_primary_source_file_name_len(&host) != STR_LEN("/foo/dep.ts") { panic(8521); };
+    if module_specifier_host_has_source_directory(&host) != true { panic(8522); };
+    if module_specifier_host_source_directory_len(&host) != STR_LEN("/foo/") { panic(8523); };
+}
+
+@test "worker bytes from host empty when no primary source file"() {
+    let host = module_specifier_host_default();
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_from_host(&host,options);
+    if list.valid_count != 0 { panic(8530); };
+}
+
+@test "worker bytes from host installs primary candidate from host name bytes"() {
+    let host = module_specifier_host_from_program_with_source_bytes(false, 4, 11,true, STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_from_host(&host,options);
+    if list.valid_count != 1 { panic(8540); };
+    let first = module_specifier_path_candidate_byte_first(&list);
+    if first.file_name_len != STR_LEN("/foo/dep.ts") { panic(8541); };
+    if first.is_in_node_modules != false { panic(8542); };
+    if first.is_redirect != false { panic(8543); };
+}
+
+@test "compute bytes from host empty when no primary source file"() {
+    let host = module_specifier_host_default();
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes_from_host(&host,prefs,options);
+    if result.result_kind != SPECIFIER_NONE { panic(8550); };
+    if result.candidate_count != 0 { panic(8551); };
+}
+
+@test "compute bytes from host single-target yields Relative"() {
+    let host = module_specifier_host_from_program_with_source_bytes(false, 4, 11,true, STR_PTR("/foo/dep.ts"), STR_LEN("/foo/dep.ts"),true, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes_from_host(&host,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8560); };
+    if result.candidate_count != 1 { panic(8561); };
+    if result.first_candidate_len != STR_LEN("/foo/dep.ts") { panic(8562); };
+}

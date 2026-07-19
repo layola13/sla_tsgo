@@ -70,3 +70,15 @@ fn auto_insert_for_jsx(source: AutoInsertSourceSummary, position: int, typed_gre
 fn auto_insert_for_position(source: AutoInsertSourceSummary, position: int, typed_greater_than: bool) -> AutoInsertResult {
     return auto_insert_for_jsx(source, position, typed_greater_than, false);
 }
+
+// onAutoInsert driven by retained resolved-module entries for the active file. Mirrors Go
+// ProvideOnAutoInsert where the JSX closing tag is derived from the program-resolved named
+// import for the component; each retained resolved module contributes one closing tag Edge
+// (snippet format). Fragment closing requests produce AUTO_INSERT_CLOSING_FRAGMENT regardless.
+fn auto_insert_for_jsx_from_retained_modules(resolved_module_count: int, typed_greater_than: bool, close_fragment: bool) -> AutoInsertResult {
+    if resolved_module_count <= 0 { return auto_insert_none(AUTO_INSERT_NO_JSX); };
+    if typed_greater_than != true { return auto_insert_none(AUTO_INSERT_NO_TRIGGER); };
+    let closing = AUTO_INSERT_CLOSING_TAG;
+    if close_fragment == true { closing = AUTO_INSERT_CLOSING_FRAGMENT; };
+    return AutoInsertResult { status: AUTO_INSERT_OK, edit_count: resolved_module_count, range_count: resolved_module_count, snippet_format_count: AUTO_INSERT_TEXT_FORMAT_SNIPPET, trigger_character_count: AUTO_INSERT_TRIGGER_CHARACTER_COUNT, closing_text_kind: closing, snippet_prefix_count: resolved_module_count };
+}

@@ -1,0 +1,99 @@
+@import "../members/ls/src/ls.sla"
+@import "../members/compiler/src/compiler.sla"
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 44: expose the full fixed-capacity candidate byte-length projection
+// from ModuleSpecifierComputeResult through LanguageServiceResult. Candidate
+// order follows the existing sorted ModulePath list; Redirect kind means at
+// least one candidate is redirect, not that the redirect candidate is first.
+
+fn _prefs() -> ModuleSpecifierPreferences {
+    return module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+}
+
+fn _program_with_pr_map(pr_map: SourceOutputAndProjectReferenceMap) -> Program {
+    let opts = program_options_default();
+    let program = program_new_single_file(opts, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let parsed = parsed_command_line_from_maps(pr_map, source_output_and_project_reference_map_empty(), STR_PTR("/proj"), STR_LEN("/proj"), true);
+    return program_with_parsed_command_line(program, parsed);
+}
+
+@test "single lightweight path only fills first candidate length"() {
+    let r = ls_get_module_specifier(5, false, true);
+    if r.module_specifier_candidate_count != 1 { panic(10200); };
+    if r.module_specifier_first_candidate_len != 7 { panic(10201); };
+    if r.module_specifier_second_candidate_len != 0 { panic(10202); };
+    if r.module_specifier_third_candidate_len != 0 { panic(10203); };
+    if r.module_specifier_fourth_candidate_len != 0 { panic(10204); };
+}
+
+@test "program redirect-target map fills first three lengths"() {
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program2 = program_with_redirect_targets_map(program, rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program2, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_RELATIVE { panic(10210); };
+    if r.module_specifier_candidate_count != 3 { panic(10211); };
+    // Source-directory bucketing keeps /foo/* candidates together, sorted by bytes.
+    if r.module_specifier_first_candidate_len != STR_LEN("/foo/a.ts") { panic(10212); };
+    if r.module_specifier_second_candidate_len != STR_LEN("/foo/r1.ts") { panic(10213); };
+    if r.module_specifier_third_candidate_len != STR_LEN("/foo/r2.ts") { panic(10214); };
+    if r.module_specifier_fourth_candidate_len != 0 { panic(10215); };
+}
+
+@test "program pr-map plus redirect-targets fills all four lengths"() {
+    let pr_map = source_output_and_project_reference_map_empty();
+    let rr = source_output_and_project_reference(STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"), true, 1);
+    pr_map = source_output_and_project_reference_map_with(pr_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), rr);
+    let program = _program_with_pr_map(pr_map);
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program2 = program_with_redirect_targets_map(program, rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program2, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_kind != SPECIFIER_REDIRECT { panic(10220); };
+    if r.module_specifier_candidate_count != 4 { panic(10221); };
+    // Existing ordering: /foo/* source-directory candidates first (sorted), then tail /out/*.d.ts.
+    if r.module_specifier_first_candidate_len != STR_LEN("/foo/a.ts") { panic(10222); };
+    if r.module_specifier_second_candidate_len != STR_LEN("/foo/r1.ts") { panic(10223); };
+    if r.module_specifier_third_candidate_len != STR_LEN("/foo/r2.ts") { panic(10224); };
+    if r.module_specifier_fourth_candidate_len != STR_LEN("/out/a.d.ts") { panic(10225); };
+}
+
+@test "with_info empty primary clears all candidate lengths"() {
+    let msh = module_specifier_host_from_program_with_source_bytes(true, 0, 0,false, STR_PTR(""), 0,false, STR_PTR(""), 0);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_with_info(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), false, STR_PTR(""), 0, STR_PTR(""), 0, _prefs(), options);
+    if r.module_specifier_candidate_count != 0 { panic(10230); };
+    if r.module_specifier_first_candidate_len != 0 { panic(10231); };
+    if r.module_specifier_second_candidate_len != 0 { panic(10232); };
+    if r.module_specifier_third_candidate_len != 0 { panic(10233); };
+    if r.module_specifier_fourth_candidate_len != 0 { panic(10234); };
+}
+
+@test "with_info single primary clears trailing candidate lengths"() {
+    let msh = module_specifier_host_from_program_with_source_bytes(true, 0, 0,true, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"),false, STR_PTR(""), 0);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_with_info(msh, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), false, STR_PTR(""), 0, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), _prefs(), options);
+    if r.module_specifier_candidate_count != 1 { panic(10240); };
+    if r.module_specifier_first_candidate_len != STR_LEN("/foo/a.ts") { panic(10241); };
+    if r.module_specifier_second_candidate_len != 0 { panic(10242); };
+    if r.module_specifier_third_candidate_len != 0 { panic(10243); };
+    if r.module_specifier_fourth_candidate_len != 0 { panic(10244); };
+}
+
+@test "program mismatch clears redirect target tail lengths"() {
+    let program = program_new_single_file(program_options_default(), STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), STR_PTR("a = 1;"), STR_LEN("a = 1;"));
+    let rt_map = module_specifier_redirect_targets_map_empty();
+    rt_map = module_specifier_redirect_targets_map_with(rt_map, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"), 2, STR_PTR("/foo/r1.ts"), STR_LEN("/foo/r1.ts"), STR_PTR("/foo/r2.ts"), STR_LEN("/foo/r2.ts"));
+    let program2 = program_with_redirect_targets_map(program, rt_map);
+    let options = module_specifier_options_default();
+    let r = ls_get_module_specifier_program(program2, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"), _prefs(), options);
+    if r.module_specifier_candidate_count != 1 { panic(10250); };
+    if r.module_specifier_first_candidate_len != STR_LEN("/foo/a.ts") { panic(10251); };
+    if r.module_specifier_second_candidate_len != 0 { panic(10252); };
+    if r.module_specifier_third_candidate_len != 0 { panic(10253); };
+    if r.module_specifier_fourth_candidate_len != 0 { panic(10254); };
+}

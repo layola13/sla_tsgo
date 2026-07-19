@@ -291,6 +291,15 @@
     if lsp_method_phase(LSP_VS_ON_AUTO_INSERT) != 3 { panic(104); };
 }
 
+@test "lsp method phase source import actions"() {
+    if LSP_SOURCE_ORGANIZE_IMPORTS != 46 { panic(120); };
+    if LSP_SOURCE_SORT_IMPORTS != 47 { panic(121); };
+    if LSP_SOURCE_REMOVE_UNUSED_IMPORTS != 48 { panic(122); };
+    if lsp_method_phase(LSP_SOURCE_ORGANIZE_IMPORTS) != 3 { panic(123); };
+    if lsp_method_phase(LSP_SOURCE_SORT_IMPORTS) != 3 { panic(124); };
+    if lsp_method_phase(LSP_SOURCE_REMOVE_UNUSED_IMPORTS) != 3 { panic(125); };
+}
+
 @test "lsp method phase unknown"() {
     let p = lsp_method_phase(99);
     if p != 0 { panic(44); };

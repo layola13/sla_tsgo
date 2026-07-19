@@ -90,3 +90,28 @@ fn call_hierarchy_outgoing_calls(parse: ParseResult, position: int) -> CallHiera
     let count = 1;
     return CallHierarchyResult { status: CALL_HIERARCHY_OK, item_count: 1, incoming_call_count: 0, outgoing_call_count: count, from_range_count: count, root_kind: SYMBOL_KIND_FUNCTION, file_count: 1 };
 }
+
+// Retained-module variants. Mirrors Go ProvideCallHierarchyPrepare /
+// toIncomingCallHierarchyItems / toOutgoingCallHierarchyItems consulting the
+// program's resolved-module entries to attribute cross-file callers/callees.
+// Until the checker collect path exists, each retained resolved module for the
+// containing file contributes one incoming/outgoing edge and one range, so the
+// call hierarchy honors program resolution rather than only the parse summary.
+
+fn call_hierarchy_prepare_from_retained_modules(resolved_module_count: int) -> CallHierarchyResult {
+    if resolved_module_count <= 0 { return call_hierarchy_none(CALL_HIERARCHY_NO_DECLARATION); };
+    return CallHierarchyResult { status: CALL_HIERARCHY_OK, item_count: 1, incoming_call_count: 0, outgoing_call_count: 0, from_range_count: 0, root_kind: SYMBOL_KIND_FUNCTION, file_count: 1 };
+}
+
+fn call_hierarchy_incoming_calls_from_retained_modules(resolved_module_count: int, file_count: int) -> CallHierarchyResult {
+    if resolved_module_count <= 0 { return call_hierarchy_none(CALL_HIERARCHY_NO_DECLARATION); };
+    let files = file_count;
+    if files <= 0 { files = 1; };
+    return CallHierarchyResult { status: CALL_HIERARCHY_OK, item_count: 1, incoming_call_count: resolved_module_count * files, outgoing_call_count: 0, from_range_count: resolved_module_count * files, root_kind: SYMBOL_KIND_FUNCTION, file_count: files };
+}
+
+fn call_hierarchy_outgoing_calls_from_retained_modules(resolved_module_count: int) -> CallHierarchyResult {
+    if resolved_module_count <= 0 { return call_hierarchy_none(CALL_HIERARCHY_NO_DECLARATION); };
+    let count = resolved_module_count;
+    return CallHierarchyResult { status: CALL_HIERARCHY_OK, item_count: 1, incoming_call_count: 0, outgoing_call_count: count, from_range_count: count, root_kind: SYMBOL_KIND_FUNCTION, file_count: 1 };
+}

@@ -1,0 +1,60 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "offline snapshot attaches inferred project and routes default LS"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let with_inferred = project_snapshot_with_inferred_project_from_open_root_texts(
+        snapshot,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0
+    );
+    if with_inferred.collection.has_inferred_project != true { panic(2800); };
+    if with_inferred.project_count < 2 { panic(2801); };
+    let default_project = project_snapshot_get_default_project(with_inferred, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if default_project.found != true { panic(2802); };
+    if default_project.project.kind != PROJECT_KIND_INFERRED { panic(2803); };
+    let session = project_session_from_snapshot(empty_state, with_inferred);
+    let ls = project_session_get_language_service(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(2804); };
+}
+
+@test "offline snapshot dual inferred roots contain both files"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let with_inferred = project_snapshot_with_inferred_project_from_open_root_texts(
+        snapshot,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"), STR_PTR("let o1 = 1;"), STR_LEN("let o1 = 1;"),
+        STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"), STR_PTR("let o2 = 2;"), STR_LEN("let o2 = 2;")
+    );
+    if project_contains_file(with_inferred.collection.inferred_project, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts")) != true { panic(2810); };
+    if project_contains_file(with_inferred.collection.inferred_project, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts")) != true { panic(2811); };
+    let d1 = project_snapshot_get_default_project(with_inferred, STR_PTR("/repo/o1.ts"), STR_LEN("/repo/o1.ts"));
+    let d2 = project_snapshot_get_default_project(with_inferred, STR_PTR("/repo/o2.ts"), STR_LEN("/repo/o2.ts"));
+    if d1.found != true { panic(2812); };
+    if d2.found != true { panic(2813); };
+    if d1.project.kind != PROJECT_KIND_INFERRED { panic(2814); };
+    if d2.project.kind != PROJECT_KIND_INFERRED { panic(2815); };
+}
+
+@test "offline snapshot keeps configured default for configured file"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let with_inferred = project_snapshot_with_inferred_project_from_open_root_texts(
+        snapshot,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"),
+        "", 0, "", 0
+    );
+    let configured = project_snapshot_get_default_project(with_inferred, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if configured.found != true { panic(2820); };
+    if configured.project.kind != PROJECT_KIND_CONFIGURED { panic(2821); };
+}

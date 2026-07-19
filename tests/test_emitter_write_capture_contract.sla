@@ -24,4 +24,6 @@ fn capture_text_check(actual: ptr, actual_len: int, want: ptr, want_len: int, co
     if writes != 1 { panic(10); };
     capture_text_check(file_name, file_name_len, STR_PTR(file), STR_LEN(file), 11);
     capture_text_check(text, text_len, STR_PTR(want), STR_LEN(want), 12);
+    !file_name;
+    !text;
 }

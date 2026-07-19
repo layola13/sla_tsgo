@@ -37,6 +37,17 @@
     if lookup.file.declaration_count != 1 { panic(157); };
 }
 
+@test "program single tsx file uses jsx parser"() {
+    let text = "export const plain: JSX.Element = <div>hello</div>; export const selfClosing: JSX.Element = <div />;";
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let program = program_new_single_file(opts, STR_PTR("/repo/view.tsx"), STR_LEN("/repo/view.tsx"), STR_PTR(text), STR_LEN(text));
+    if program.has_primary_source_file != true { panic(9310); };
+    if program.primary_source_file.parse_ok != true { panic(9311); };
+    if program.primary_source_file.error_count != 0 { panic(9312); };
+    if program.state.total_errors != 0 { panic(9313); };
+    if program.primary_source_file.expression_count < 2 { panic(9314); };
+}
+
 @test "program source file lookup respects case sensitivity"() {
     let text = "let retained = 1;";
     let base = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
@@ -363,4 +374,35 @@
     if compiled.file_count != prog.file_count { panic(82); };
     if compiled.total_symbols != prog.total_symbols { panic(83); };
     if compiled.total_flow_nodes != prog.total_flow_nodes { panic(84); };
+}
+
+@test "compile diagnostics summary accepts valid primitive flow"() {
+    let text = "const count: number = 1; const label: string = \"ok\"; export function read(value: string): string { return value; }";
+    let r = compile_ts_diagnostics_summary(STR_PTR("diag_ok.ts"), STR_LEN("diag_ok.ts"), STR_PTR(text), STR_LEN(text), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(160); };
+    if r.status != STATUS_OK { panic(161); };
+    if r.diagnostics_count != 0 { panic(162); };
+    if r.checked_declarations != 2 { panic(163); };
+}
+
+@test "compile diagnostics summary reports primitive assignment mismatch"() {
+    let text = "export const count: number = \"bad\";";
+    let r = compile_ts_diagnostics_summary(STR_PTR("diag_assign.ts"), STR_LEN("diag_assign.ts"), STR_PTR(text), STR_LEN(text), default_compiler_options());
+    if r.phase != PHASE_DONE { panic(170); };
+    if r.status != STATUS_CHECK_ERROR { panic(171); };
+    if r.diagnostics_count != 1 { panic(172); };
+    if r.semantic_diagnostics_count != 1 { panic(173); };
+    if r.first_code != DIAG_CODE_TYPE_NOT_ASSIGNABLE { panic(174); };
+    if r.type_assignability_count != 1 { panic(175); };
+}
+
+@test "compile diagnostics summary reports no implicit any"() {
+    let text = "export function read(value, name: string): string { return name; }";
+    let defaults = default_compiler_options();
+    let opts = CompilerOptions { target: defaults.target, module_system: defaults.module_system, strict: defaults.strict, out_dir: defaults.out_dir, out_dir_len: defaults.out_dir_len, declaration: defaults.declaration, source_map: defaults.source_map, skip_lib_check: defaults.skip_lib_check, no_emit: defaults.no_emit, no_implicit_any: true, strict_null_checks: defaults.strict_null_checks, allow_js: defaults.allow_js, composite: defaults.composite, incremental: defaults.incremental, remove_comments: defaults.remove_comments, preserve_const_enums: defaults.preserve_const_enums, isolated_modules: defaults.isolated_modules, error_count: defaults.error_count };
+    let r = compile_ts_diagnostics_summary(STR_PTR("diag_any.ts"), STR_LEN("diag_any.ts"), STR_PTR(text), STR_LEN(text), opts);
+    if r.status != STATUS_CHECK_ERROR { panic(180); };
+    if r.diagnostics_count != 1 { panic(181); };
+    if r.first_code != DIAG_CODE_IMPLICIT_ANY { panic(182); };
+    if r.implicit_any_count != 1 { panic(183); };
 }

@@ -1,0 +1,87 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 28: multi-candidate builder — `ModuleSpecifierMultiCandidateHostBytes`
+// (up to 4 candidate source-file name byte slices) + an `getAllModulePathsWorker`
+// multi-candidate variant driving the byte-aware builder across multiple
+// parallel targets, mirroring upstream `internal/modulespecifiers/specifiers.go
+// getAllModulePathsWorker` shape. Stays structurally separated from
+// `module_specifier_local_options_summary` (pre-existing SAB PhiStateConflict,
+// left alone as its own task).
+
+@test "multi candidate host bytes default is zero count"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    if host.valid_count != 0 { panic(8600); };
+    if host.has_source_directory != false { panic(8601); };
+    let first = module_specifier_multi_candidate_host_bytes_at(&host, 0);
+    if first.present != false { panic(8602); };
+    if first.name_len != 0 { panic(8603); };
+}
+
+@test "multi candidate host bytes installs first candidate"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if host.valid_count != 1 { panic(8610); };
+    if host.has_first != true { panic(8611); };
+    let first = module_specifier_multi_candidate_host_bytes_at(&host, 0);
+    if first.present != true { panic(8612); };
+    if first.name_len != STR_LEN("/foo/a.ts") { panic(8613); };
+}
+
+@test "multi candidate host bytes installs up to four candidates"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/bar/b.ts"), STR_LEN("/bar/b.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_third(host, STR_PTR("/baz/c.ts"), STR_LEN("/baz/c.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_fourth(host, STR_PTR("/qux/d.ts"), STR_LEN("/qux/d.ts"));
+    if host.valid_count != 4 { panic(8620); };
+    if module_specifier_multi_candidate_host_bytes_at(&host, 3).name_len != STR_LEN("/qux/d.ts") { panic(8621); };
+    if module_specifier_multi_candidate_host_bytes_at(&host, 9).present != false { panic(8622); };
+}
+
+@test "multi candidate host bytes with source directory carries the dir bytes"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_source_directory(host, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    if host.has_source_directory != true { panic(8630); };
+    if host.source_directory_len != STR_LEN("/foo/") { panic(8631); };
+}
+
+@test "directory path len mirrors GetDirectoryPath minimal"() {
+    if module_specifier_directory_path_len(STR_PTR("/foo/bar.ts"), STR_LEN("/foo/bar.ts")) != STR_LEN("/foo") { panic(8640); };
+    if module_specifier_directory_path_len(STR_PTR("/a"), STR_LEN("/a")) != 1 { panic(8641); };
+    if module_specifier_directory_path_len(STR_PTR("a.ts"), STR_LEN("a.ts")) != 0 { panic(8642); };
+    if module_specifier_directory_path_len(STR_PTR(""), 0) != 0 { panic(8643); };
+}
+
+@test "worker bytes multi empty returns no candidates"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    if list.valid_count != 0 { panic(8650); };
+}
+
+@test "worker bytes multi installs candidates up to capacity"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    if list.valid_count != 2 { panic(8660); };
+    let first = module_specifier_path_candidate_byte_at(&list, 0);
+    let second = module_specifier_path_candidate_byte_at(&list, 1);
+    if first.file_name_len != STR_LEN("/foo/a.ts") { panic(8661); };
+    if second.file_name_len != STR_LEN("/foo/b.ts") { panic(8662); };
+}
+
+@test "compute bytes multi Relative for two non-node candidates"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    let prefs = module_specifier_preferences_from_user_preferences(module_specifier_user_preferences_default(), module_specifier_options_default());
+    let options = module_specifier_options_default();
+    let result = module_specifier_compute_module_specifiers_bytes_multi(host,prefs,options);
+    if result.result_kind != SPECIFIER_RELATIVE { panic(8670); };
+    if result.candidate_count != 2 { panic(8671); };
+    if result.first_candidate_len != STR_LEN("/foo/a.ts") { panic(8672); };
+    if result.second_candidate_len != STR_LEN("/foo/b.ts") { panic(8673); };
+}

@@ -79,3 +79,20 @@
     __sla_mf_tmp = call @sa_fs_metadata_free(%metadata)
     !__sla_mf_tmp
 [END_MACRO]
+
+// Read directory listing as JSON buffer handle {"entries":[{"name":...,"isDirectory":...,"isFile":...},...]}
+[MACRO] SLA_FS_READ_DIR_JSON %out_status, %out_buffer, %path, %path_len, %max_entries
+    __sla_rdj_slot = stack_alloc 8
+    %out_status = call @sa_std_fs_read_dir_json(&%path, %path_len, %max_entries, &__sla_rdj_slot)
+    %out_buffer = load __sla_rdj_slot+0 as u64
+[END_MACRO]
+
+[MACRO] SLA_FS_DIR_BUFFER_DATA %out_ptr, %buffer
+    %out_ptr = call @sa_fs_dir_buffer_data(%buffer)
+[END_MACRO]
+
+[MACRO] SLA_FS_DIR_BUFFER_LEN %out_len, %buffer
+    %out_len = call @sa_fs_dir_buffer_len(%buffer)
+[END_MACRO]
+
+

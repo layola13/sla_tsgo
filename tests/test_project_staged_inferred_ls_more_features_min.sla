@@ -1,0 +1,111 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "staged inferred LS signature references codelens inlay completions format"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f(x: number) {\n  return x + 1;\n}\nf(1);"), STR_LEN("function f(x: number) {\n  return x + 1;\n}\nf(1);"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4600); };
+    let sig = language_service_get_signature_help(ls.service, 1, 1, false, true, true);
+    if sig.status != LS_OK { panic(4601); };
+    let refs = language_service_get_references(ls.service, 1);
+    if refs.status != LS_OK { panic(4602); };
+    if refs.navigation_result_count <= 0 { panic(4603); };
+    let lenses = language_service_get_code_lenses(ls.service, true, true);
+    if lenses.status != LS_OK { panic(4604); };
+    let hints = language_service_get_inlay_hints(ls.service, true, true, true);
+    if hints.status != LS_OK { panic(4605); };
+    let comps = language_service_get_completions(ls.service, 1);
+    if comps.status != LS_OK { panic(4606); };
+    let fmt = language_service_format_document(ls.service);
+    if fmt.status != LS_OK { panic(4607); };
+}
+
+@test "staged inferred LS type def implementation rename linked editing"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("class C { m() { return 1; } }\nlet c = new C();"), STR_LEN("class C { m() { return 1; } }\nlet c = new C();"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4610); };
+    let tdef = language_service_get_type_definition(ls.service, 1, true);
+    if tdef.status != LS_OK { panic(4611); };
+    let impls = language_service_get_implementation(ls.service, 1, 1, true);
+    if impls.status != LS_OK { panic(4612); };
+    let rename = language_service_rename_symbol(ls.service, 1, 1);
+    if rename.status != LS_OK { panic(4613); };
+    let linked = language_service_get_linked_editing_range(ls.service, 1);
+    // Linked editing may be NO_SOURCE/NO_TOKEN depending on position; accept OK or known LS error statuses only if source exists.
+    if linked.status != LS_OK {
+        if linked.status != LS_NO_TOKEN_AT_POSITION {
+            if linked.status != LS_NO_SOURCE_FILE { panic(4614); };
+        };
+    };
+    // Auto-insert on non-JSX source should still return a result status.
+    let insert = language_service_on_auto_insert(ls.service, 1, false, false);
+    if insert.status != LS_OK {
+        if insert.status != LS_NO_TOKEN_AT_POSITION {
+            if insert.status != LS_NO_SOURCE_FILE { panic(4615); };
+        };
+    };
+}
+
+@test "DidChange after stage updates more service-owned feature counts"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let x = 1;"), STR_LEN("let x = 1;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let before = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    let parse_before = language_service_active_parse_result(before.service);
+    let comps_before = language_service_get_completions(before.service, 1);
+    if comps_before.status != LS_OK { panic(4620); };
+    let changed = project_session_did_change_file_with_text(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("function f(x: number) {\n  let y = x + 2;\n  return y;\n}\nf(3);"), STR_LEN("function f(x: number) {\n  let y = x + 2;\n  return y;\n}\nf(3);"), 2);
+    let after = project_session_get_language_service(changed, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if after.status != SESSION_LANGUAGE_SERVICE_OK { panic(4621); };
+    let parse_after = language_service_active_parse_result(after.service);
+    if parse_after.node_count <= parse_before.node_count { panic(4622); };
+    let refs = language_service_get_references(after.service, 1);
+    if refs.status != LS_OK { panic(4623); };
+    let lenses = language_service_get_code_lenses(after.service, true, false);
+    if lenses.status != LS_OK { panic(4624); };
+    let hints = language_service_get_inlay_hints(after.service, true, true, false);
+    if hints.status != LS_OK { panic(4625); };
+    let comps_after = language_service_get_completions(after.service, 1);
+    if comps_after.status != LS_OK { panic(4626); };
+    let fmt = language_service_format_document(after.service);
+    if fmt.status != LS_OK { panic(4627); };
+    let rename = language_service_rename_symbol(after.service, 1, 1);
+    if rename.status != LS_OK { panic(4628); };
+}

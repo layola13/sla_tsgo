@@ -21,6 +21,11 @@ struct ImportSpecifierScanResult {
     secondary_specifier_len: int,
 }
 
+struct ImportSpecifierConsumeResult {
+    scan: ImportSpecifierScanResult,
+    scanner: ScannerState,
+}
+
 struct Parser {
     scanner: ScannerState,
     current_kind: int,
@@ -250,14 +255,14 @@ fn parse_unary(p: Parser) -> Parser {
     if p.current_kind == KindFunctionKeyword { return parse_function_expression(p); };
     if p.current_kind == KindLessThanToken {
         let look = skip_type_params_if_present(p);
-        if look.current_kind == KindOpenParenToken { return parse_generic_arrow_expression(p); };
-        if look.current_kind == KindEqualsGreaterThanToken { return parse_generic_arrow_expression(p); };
+        if look.current_kind == KindOpenParenToken { !look; return parse_generic_arrow_expression(p); };
+        if look.current_kind == KindEqualsGreaterThanToken { !look; return parse_generic_arrow_expression(p); };
         if p.jsx == 1 {
             // .tsx: angle-bracket casts are disallowed, so `<T>` begins a JSX element.
-            return parse_jsx_like_expression(p);
+            !look; return parse_jsx_like_expression(p);
         };
-        if looks_like_cast(p) { return parse_type_assertion_cast(p); };
-        return parse_jsx_like_expression(p);
+        if looks_like_cast(p) { !look; return parse_type_assertion_cast(p); };
+        !look; return parse_jsx_like_expression(p);
     };
     if p.current_kind == KindPlusPlusToken { return add_node(parse_unary(advance(p))); };
     if p.current_kind == KindMinusMinusToken { return add_node(parse_unary(advance(p))); };
@@ -271,6 +276,24 @@ fn parse_unary(p: Parser) -> Parser {
     if p.current_kind == KindYieldKeyword { return parse_yield(p); };
     if p.current_kind == KindAwaitKeyword { return add_node(parse_unary(advance(p))); };
     return parse_postfix(p);
+}
+
+fn parse_arrow_tail_emit(p: Parser) -> Parser {
+    let p2 = p;
+    if p2.current_kind == KindColonToken {
+        p2 = advance(p2);
+        p2 = skip_arrow_return_type_like(p2);
+    };
+    if p2.current_kind == KindEqualsGreaterThanToken {
+        p2 = advance(p2);
+        if p2.current_kind == KindOpenBraceToken {
+            p2 = parse_block(p2);
+        } else {
+            p2 = parse_expression(p2);
+        };
+        return add_expr(p2);
+    };
+    return add_err(p2);
 }
 
 fn parse_parenthesized_arrow_expression(p: Parser) -> Parser {
@@ -288,20 +311,7 @@ fn parse_parenthesized_arrow_expression(p: Parser) -> Parser {
         p2 = advance(p2);
         ii = ii + 1;
     }
-    if p2.current_kind == KindColonToken {
-        p2 = advance(p2);
-        p2 = skip_arrow_return_type_like(p2);
-    };
-    if p2.current_kind == KindEqualsGreaterThanToken {
-        p2 = advance(p2);
-        if p2.current_kind == KindOpenBraceToken {
-            p2 = parse_block(p2);
-        } else {
-            p2 = parse_expression(p2);
-        };
-        return add_expr(p2);
-    };
-    return add_err(p2);
+    return parse_arrow_tail_emit(p2);
 }
 
 fn parse_generic_arrow_expression(p: Parser) -> Parser {
@@ -322,20 +332,7 @@ fn parse_generic_arrow_expression(p: Parser) -> Parser {
             ii = ii + 1;
         }
     };
-    if p2.current_kind == KindColonToken {
-        p2 = advance(p2);
-        p2 = skip_arrow_return_type_like(p2);
-    };
-    if p2.current_kind == KindEqualsGreaterThanToken {
-        p2 = advance(p2);
-        if p2.current_kind == KindOpenBraceToken {
-            p2 = parse_block(p2);
-        } else {
-            p2 = parse_expression(p2);
-        };
-        return add_expr(p2);
-    };
-    return add_err(p2);
+    return parse_arrow_tail_emit(p2);
 }
 
 fn parse_jsx_like_expression(p: Parser) -> Parser {
@@ -1331,12 +1328,24 @@ fn parse_fn_decl(p: Parser) -> Parser {
         p2 = advance(p2);
         ii = ii + 1;
     }
+    let saw_return_type = false;
     if p2.current_kind == KindColonToken {
+        saw_return_type = true;
         p2 = advance(p2);
         p2 = skip_return_type_like(p2);
     };
     if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); }
-    else { if p2.current_kind == KindSemicolonToken { p2 = advance(p2); } else { p2 = add_err(p2); }; };
+    else {
+        if p2.current_kind == KindSemicolonToken {
+            p2 = advance(p2);
+        } else {
+            if saw_return_type {
+                if p2.current_kind == KindEndOfFile { return add_decl(p2); };
+                if is_statement_start_keyword(p2.current_kind) { return add_decl(p2); };
+            };
+            p2 = add_err(p2);
+        };
+    };
     return add_decl(p2);
 }
 
@@ -1359,11 +1368,19 @@ fn parse_async_fn(p: Parser) -> Parser {
         p2 = advance(p2);
         ii = ii + 1;
     }
+    let saw_return_type = false;
     if p2.current_kind == KindColonToken {
+        saw_return_type = true;
         p2 = advance(p2);
         p2 = skip_return_type_like(p2);
     };
-    if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); } else { p2 = add_err(p2); };
+    if p2.current_kind == KindOpenBraceToken { p2 = parse_block(p2); } else {
+        if saw_return_type {
+            if p2.current_kind == KindEndOfFile { return add_decl(p2); };
+            if is_statement_start_keyword(p2.current_kind) { return add_decl(p2); };
+        };
+        p2 = add_err(p2);
+    };
     return add_decl(p2);
 }
 
@@ -1622,10 +1639,11 @@ fn import_scan_string_token_len(s: ScannerState) -> int {
     return raw_len - 2;
 }
 
-fn import_scan_consume_import(scan: ImportSpecifierScanResult, s: ScannerState) -> ImportSpecifierScanResult {
+fn import_scan_consume_import_with_scanner(scan: ImportSpecifierScanResult, s: ScannerState) -> ImportSpecifierConsumeResult {
     let cur = scanner_next_token(s);
     if scanner_token_kind(cur) == KindStringLiteral {
-        return import_scan_add(scan, SLA_PTR_ADD(cur.text, import_scan_string_token_start(cur)), import_scan_string_token_len(cur));
+        let next = scanner_next_token(cur);
+        return ImportSpecifierConsumeResult { scan: import_scan_add(scan, SLA_PTR_ADD(cur.text, import_scan_string_token_start(cur)), import_scan_string_token_len(cur)), scanner: next };
     };
 
     let prev_kind = KindUnknown;
@@ -1633,37 +1651,54 @@ fn import_scan_consume_import(scan: ImportSpecifierScanResult, s: ScannerState) 
     let iter = 0;
     while iter < max_iter {
         let kind = scanner_token_kind(cur);
-        if kind == KindEndOfFile { return scan; };
-        if kind == KindSemicolonToken { return scan; };
+        if kind == KindEndOfFile { return ImportSpecifierConsumeResult { scan: scan, scanner: cur }; };
+        if kind == KindSemicolonToken { return ImportSpecifierConsumeResult { scan: scan, scanner: scanner_next_token(cur) }; };
         if kind == KindStringLiteral {
             if prev_kind == KindFromKeyword {
-                return import_scan_add(scan, SLA_PTR_ADD(cur.text, import_scan_string_token_start(cur)), import_scan_string_token_len(cur));
+                let found = import_scan_add(scan, SLA_PTR_ADD(cur.text, import_scan_string_token_start(cur)), import_scan_string_token_len(cur));
+                cur = scanner_next_token(cur);
+                let tail_iter = 0;
+                while tail_iter < max_iter {
+                    let tail_kind = scanner_token_kind(cur);
+                    if tail_kind == KindEndOfFile { return ImportSpecifierConsumeResult { scan: found, scanner: cur }; };
+                    if tail_kind == KindSemicolonToken { return ImportSpecifierConsumeResult { scan: found, scanner: scanner_next_token(cur) }; };
+                    cur = scanner_next_token(cur);
+                    tail_iter = tail_iter + 1;
+                }
+                return ImportSpecifierConsumeResult { scan: found, scanner: cur };
             };
         };
         prev_kind = kind;
         cur = scanner_next_token(cur);
         iter = iter + 1;
     }
-    return scan;
+    return ImportSpecifierConsumeResult { scan: scan, scanner: cur };
 }
 
-fn parse_import_specifiers(text: ptr, text_len: int) -> ImportSpecifierScanResult {
-    let scan = import_scan_empty();
-    let s = scanner_new(text, text_len);
-    let cur = scanner_next_token(s);
+fn import_scan_find_next_import(s: ScannerState) -> ScannerState {
+    let cur = s;
     let max_iter = 10000;
     let iter = 0;
     while iter < max_iter {
         let kind = scanner_token_kind(cur);
-        if kind == KindEndOfFile { return scan; };
-        if kind == KindImportKeyword {
-            scan = import_scan_consume_import(scan, cur);
-            if scan.import_count >= 2 { return scan; };
-        };
+        if kind == KindEndOfFile { return cur; };
+        if kind == KindImportKeyword { return cur; };
         cur = scanner_next_token(cur);
         iter = iter + 1;
     }
-    return scan;
+    return cur;
+}
+
+fn parse_import_specifiers(text: ptr, text_len: int) -> ImportSpecifierScanResult {
+    let first_import = import_scan_find_next_import(scanner_next_token(scanner_new(text, text_len)));
+    if scanner_token_kind(first_import) == KindEndOfFile { return import_scan_empty(); };
+    let first = import_scan_consume_import_with_scanner(import_scan_empty(), first_import);
+    if first.scan.import_count >= 2 { return first.scan; };
+
+    let second_import = import_scan_find_next_import(first.scanner);
+    if scanner_token_kind(second_import) == KindEndOfFile { return first.scan; };
+    let second = import_scan_consume_import_with_scanner(first.scan, second_import);
+    return second.scan;
 }
 
 fn parse_count_statements(text: ptr, text_len: int) -> int {

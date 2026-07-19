@@ -1,0 +1,79 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 24: Go-aligned ModuleSpecifierGenerationHost SLA value-struct surface
+// (members/modulespecifiers/types.go ModuleSpecifierGenerationHost interface).
+// SLA has no interfaces, so the upstream interface is represented as a value
+// struct `ModuleSpecifierHost` plus dispatcher helpers that mirror each
+// upstream method. Absent upstream state (symlink cache, typings cache,
+// project references, redirect targets, file-existence, package-json ancestor
+// walk) is surfaced as explicit default stubs so tests pin the stub contract
+// and never couple to non-existent host data.
+
+@test "module path default matches Go zero ModulePath"() {
+    let path = module_specifier_module_path_default();
+    if path.file_name_len != 0 { panic(8200); };
+    if path.is_in_node_modules != false { panic(8201); };
+    if path.is_redirect != false { panic(8202); };
+}
+
+@test "module path structured copy preserves fields"() {
+    let path = module_specifier_module_path(12,true,false);
+    if path.file_name_len != 12 { panic(8210); };
+    if path.is_in_node_modules != true { panic(8211); };
+    if path.is_redirect != false { panic(8212); };
+}
+
+@test "host default has no backing program"() {
+    let host = module_specifier_host_default();
+    if host.has_program != false { panic(8220); };
+    if module_specifier_host_use_case_sensitive_file_names(&host) != true { panic(8221); };
+    if module_specifier_host_current_directory_len(&host) != 0 { panic(8222); };
+    if module_specifier_host_common_source_directory_len(&host) != 0 { panic(8223); };
+    if module_specifier_host_global_typings_cache_location_len(&host) != 0 { panic(8224); };
+    if module_specifier_host_has_symlink_cache(&host) != false { panic(8225); };
+}
+
+@test "host from program lifts scalar accessors"() {
+    let host = module_specifier_host_from_program(false, 4, 11);
+    if host.has_program != true { panic(8230); };
+    if module_specifier_host_use_case_sensitive_file_names(&host) != false { panic(8231); };
+    if module_specifier_host_current_directory_len(&host) != 4 { panic(8232); };
+    if module_specifier_host_common_source_directory_len(&host) != 11 { panic(8233); };
+    if module_specifier_host_get_resolved_module_from_module_specifier_present(&host) != true { panic(8234); };
+}
+
+@test "host stub dispatchers return explicit absent defaults"() {
+    let host = module_specifier_host_default();
+    if module_specifier_host_has_symlink_cache(&host) != false { panic(8240); };
+    let project_ref = module_specifier_host_get_project_reference_from_source(&host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if project_ref.has_project_reference != false { panic(8241); };
+    let redirects = module_specifier_host_get_redirect_targets(&host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    if redirects.found != false { panic(8242); };
+    if redirects.redirect_target_count != 0 { panic(82420); };
+    if module_specifier_host_get_source_of_project_reference_if_output_included_len(&host) != 0 { panic(8243); };
+    let ancestor = module_specifier_host_get_nearest_ancestor_directory_with_package_json_len(&host);
+    if ancestor != 0 { panic(8244); };
+    let pkg = module_specifier_host_get_package_json_info(&host, STR_PTR(""), 0);
+    if pkg.has_info != false { panic(8245); };
+}
+
+@test "host stub dispatchers return default resolution modes"() {
+    let host = module_specifier_host_default();
+    if module_specifier_host_get_default_resolution_mode_for_file(&host) != RESOLUTION_MODE_NONE { panic(8250); };
+    if module_specifier_host_get_mode_for_usage_location(&host) != RESOLUTION_MODE_NONE { panic(8251); };
+}
+
+@test "host file-exists and resolved-module-present fall through stub contract"() {
+    let host = module_specifier_host_default();
+    if module_specifier_host_file_exists(&host) != true { panic(8260); };
+    if module_specifier_host_get_resolved_module_from_module_specifier_present(&host) != false { panic(8261); };
+}
+
+@test "package json info handle fields round-trip"() {
+    let handle = module_specifier_package_json_info_handle(2,true,false,true);
+    if handle.has_info != true { panic(8270); };
+    if handle.package_type != 2 { panic(8271); };
+    if handle.has_exports != true { panic(8272); };
+    if handle.has_imports != false { panic(8273); };
+    if handle.has_types != true { panic(8274); };
+}

@@ -1,0 +1,117 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+fn strict_inferred_options() -> CompilerOptions {
+    return CompilerOptions {
+        target: 0,
+        module_system: 0,
+        strict: true,
+        out_dir: "",
+        out_dir_len: 0,
+        declaration: false,
+        source_map: false,
+        skip_lib_check: false,
+        no_emit: false,
+        no_implicit_any: true,
+        strict_null_checks: true,
+        allow_js: false,
+        composite: false,
+        incremental: false,
+        remove_comments: false,
+        preserve_const_enums: false,
+        isolated_modules: false,
+        error_count: 0,
+    };
+}
+
+@test "DidChangeCompilerOptions rewrites staged inferred Program options and keeps roots"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    if staged.current_snapshot.collection.inferred_project.program.opts.options.strict != false { panic(4200); };
+    if staged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(4201); };
+    let with_opts = project_session_did_change_compiler_options_for_inferred_projects(staged, strict_inferred_options());
+    if with_opts.current_snapshot.has_compiler_options_for_inferred_projects != true { panic(4202); };
+    if with_opts.current_snapshot.collection.inferred_project.program.opts.options.strict != true { panic(4203); };
+    if with_opts.current_snapshot.collection.inferred_project.program.opts.options.no_implicit_any != true { panic(4204); };
+    if with_opts.current_snapshot.collection.inferred_project.program.opts.options.strict_null_checks != true { panic(4205); };
+    // Source roots retained across options rewrite.
+    if with_opts.current_snapshot.collection.inferred_project.program.has_primary_source_file != true { panic(4206); };
+    if with_opts.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(4207); };
+    let ls = project_session_get_language_service(with_opts, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4208); };
+}
+
+@test "restage after options change uses retained snapshot options"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let with_opts = project_session_did_change_compiler_options_for_inferred_projects(session, strict_inferred_options());
+    if with_opts.current_snapshot.has_compiler_options_for_inferred_projects != true { panic(4210); };
+    let opened = project_session_did_open_file_with_text(with_opts, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1);
+    // DidOpen empty-program shell may apply retained options onto empty program.
+    let staged = project_session_stage_inferred_from_caller_slots_with_retained_options(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    if staged.current_snapshot.collection.inferred_project.program.has_primary_source_file != true { panic(4211); };
+    if staged.current_snapshot.collection.inferred_project.program.opts.options.strict != true { panic(4212); };
+    if staged.current_snapshot.collection.inferred_project.program.opts.options.no_implicit_any != true { panic(4213); };
+    if staged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 1;") { panic(4214); };
+    let ls = project_session_get_language_service(staged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4215); };
+}
+
+@test "DidClose empty shell then restage with retained options restores roots and options"() {
+    let empty_state = empty_session();
+    let shell = project_configured_program_shell(STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(), 1);
+    let program = project_configured_program_with_root_file_texts(shell, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), "", 0, "", 0);
+    let snapshot = project_snapshot_from_program(empty_state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), program);
+    let session = project_session_from_snapshot(empty_state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 1;"), STR_LEN("let orphan = 1;"), 1);
+    let staged = project_session_stage_inferred_from_caller_slots(
+        opened,
+        STR_PTR("/repo"), STR_LEN("/repo"), default_compiler_options(),
+        opened.current_snapshot.collection.open_file, opened.current_snapshot.collection.open_file_len,
+        opened.current_snapshot.collection.open_file_text, opened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    let with_opts = project_session_did_change_compiler_options_for_inferred_projects(staged, strict_inferred_options());
+    let closed = project_session_did_close_file(with_opts, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    let after_close = project_session_run_scheduled_snapshot_update(closed);
+    // Snapshot should still retain compiler options for inferred projects across close.
+    if after_close.current_snapshot.has_compiler_options_for_inferred_projects != true { panic(4220); };
+    let reopened = project_session_did_open_file_with_text(after_close, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"), STR_PTR("let orphan = 3;"), STR_LEN("let orphan = 3;"), 2);
+    let restaged = project_session_stage_inferred_from_caller_slots_with_retained_options(
+        reopened,
+        STR_PTR("/repo"), STR_LEN("/repo"),
+        reopened.current_snapshot.collection.open_file, reopened.current_snapshot.collection.open_file_len,
+        reopened.current_snapshot.collection.open_file_text, reopened.current_snapshot.collection.open_file_text_len,
+        false,
+        "", 0, "", 0, true
+    );
+    if restaged.current_snapshot.collection.inferred_project.program.has_primary_source_file != true { panic(4221); };
+    if restaged.current_snapshot.collection.inferred_project.program.primary_source_file.text_len != STR_LEN("let orphan = 3;") { panic(4222); };
+    if restaged.current_snapshot.collection.inferred_project.program.opts.options.strict != true { panic(4223); };
+    if restaged.current_snapshot.collection.inferred_project.program.opts.options.strict_null_checks != true { panic(4224); };
+    let ls = project_session_get_language_service(restaged, STR_PTR("/repo/orphan.ts"), STR_LEN("/repo/orphan.ts"));
+    if ls.status != SESSION_LANGUAGE_SERVICE_OK { panic(4225); };
+}

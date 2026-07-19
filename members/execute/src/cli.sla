@@ -5,6 +5,7 @@
 @import "../../protocol/src/lsp_protocol.sla"
 @import "../../project/src/session.sla"
 @import "../../tsoptions/src/options.sla"
+@import "../../tsoptions/src/parsedcommandline.sla"
 @import "../../ast/src/parser.sla"
 @import "sa_std/string.sa"
 @import "sa_std/fs.sa"
@@ -12,6 +13,7 @@
 @import "../../platform/src/ptr_helpers.sa"
 @import "../../compiler/src/compiler.sla"
 @import "../../ls/src/ls.sla"
+@import "../../ls/src/callhierarchy.sla"
 
 const EXIT_SUCCESS: i32 = 0;
 const EXIT_FAILURE: i32 = 1;
@@ -50,6 +52,292 @@ struct DispatchResult {
 fn dispatch_sample_parse() -> ParseResult {
     let text = "let value = 1;";
     return parse_tokens(STR_PTR(text), STR_LEN(text));
+}
+
+// Build a LanguageService-owned Program for dispatch tests / service-owned LS routing.
+// Uses retained ProgramSourceFile active source instead of free-standing ParseResult.
+fn dispatch_sample_language_service() -> LanguageService {
+    let text = "let value = 1;";
+    let opts = program_options_with_project(
+        STR_PTR("/repo"),
+        STR_LEN("/repo"),
+        STR_PTR("inferred"),
+        STR_LEN("inferred"),
+        1,
+        default_compiler_options()
+    );
+    let program = program_new_single_file(
+        opts,
+        STR_PTR("/repo/value.ts"),
+        STR_LEN("/repo/value.ts"),
+        STR_PTR(text),
+        STR_LEN(text)
+    );
+    return language_service_new(
+        STR_PTR("/dev/null/inferred"),
+        STR_LEN("/dev/null/inferred"),
+        program,
+        STR_PTR("/repo/value.ts"),
+        STR_LEN("/repo/value.ts")
+    );
+}
+
+// TSX sample LanguageService for JSX-sensitive methods (linked editing / auto-insert).
+// Builds retained Program from parse_tokens_tsx so active source matches free-parse sample.
+fn dispatch_sample_language_service_tsx() -> LanguageService {
+    let text = "let view = <div></div>;";
+    let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(
+        STR_PTR("/repo"),
+        STR_LEN("/repo"),
+        STR_PTR("inferred"),
+        STR_LEN("inferred"),
+        1,
+        default_compiler_options()
+    );
+    let source = program_source_file_from_parse(
+        STR_PTR("/repo/view.tsx"),
+        STR_LEN("/repo/view.tsx"),
+        STR_PTR("/repo/view.tsx"),
+        STR_LEN("/repo/view.tsx"),
+        STR_PTR(text),
+        STR_LEN(text),
+        parse
+    );
+    let state = ProgramState {
+        file_count: 1,
+        current_phase: PHASE_PARSE,
+        total_symbols: 0,
+        total_flow_nodes: 0,
+        total_types: 0,
+        total_errors: parse.error_count,
+        total_warnings: 0,
+        options: opts.options,
+        has_errors: parse.error_count > 0
+    };
+    let program = Program {
+        opts: opts,
+        state: state,
+        processed_file_count: 1,
+        source_file_count: 1,
+        has_checker_pool: true,
+        has_module_resolver: true,
+        has_package_json_cache: false,
+        uses_uri_style_node_core_modules: 0,
+        has_primary_source_file: true,
+        primary_source_file: source,
+        has_secondary_source_file: false,
+        secondary_source_file: program_empty_source_file(),
+        processed_files: program_processed_files_empty(),
+        checker_pool: program_checker_pool_new(),
+        has_parsed_command_line: false,
+        parsed_command_line: parsed_command_line_default(),
+        has_redirect_targets_map: false,
+        redirect_targets_map: module_specifier_redirect_targets_map_empty()
+    };
+    return language_service_new(
+        STR_PTR("/dev/null/inferred"),
+        STR_LEN("/dev/null/inferred"),
+        program,
+        STR_PTR("/repo/view.tsx"),
+        STR_LEN("/repo/view.tsx")
+    );
+}
+
+// Dispatch selected LSP methods through LanguageService-owned active-source entrypoints.
+// Caller supplies a service (session/project-owned or dispatch sample).
+fn dispatch_lsp_method_with_language_service(method_id: int, service: LanguageService) -> DispatchResult {
+    if method_id == LSP_HOVER {
+        let result = language_service_get_hover(service, 1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 33 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 33 };
+    };
+    if method_id == LSP_DOCUMENT_HIGHLIGHT {
+        let result = language_service_get_document_highlights(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 8 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 8 };
+    };
+    if method_id == LSP_REFERENCES {
+        let result = language_service_get_references(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 35 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 35 };
+    };
+    if method_id == LSP_FORMATTING {
+        let result = language_service_format_document(service);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 5 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 5 };
+    };
+    if method_id == LSP_DIAGNOSTICS {
+        let result = language_service_get_diagnostics(service);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 4 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 4 };
+    };
+    if method_id == LSP_COMPLETION {
+        let result = language_service_get_completions(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 3 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 3 };
+    };
+    if method_id == LSP_DEFINITION {
+        let result = language_service_get_definition(service, 1, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 28 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 28 };
+    };
+    if method_id == LSP_DOCUMENT_SYMBOL {
+        let result = language_service_get_document_symbols(service, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 10 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 10 };
+    };
+    if method_id == LSP_SIGNATURE_HELP {
+        let result = language_service_get_signature_help(service, 1, 1, false, true, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 32 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 32 };
+    };
+    if method_id == LSP_SELECTION_RANGE {
+        let result = language_service_get_selection_range(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 17 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 17 };
+    };
+    if method_id == LSP_FOLDING_RANGE {
+        let result = language_service_get_folding_ranges(service, false, false);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 19 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 19 };
+    };
+    if method_id == LSP_SEMANTIC_TOKENS_FULL {
+        let result = language_service_get_semantic_tokens(service, 8, 4);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 23 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 23 };
+    };
+    if method_id == LSP_RENAME {
+        let result = language_service_rename_symbol(service, 1, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 25 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 25 };
+    };
+    if method_id == LSP_PREPARE_RENAME {
+        let result = language_service_prepare_rename(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 26 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 26 };
+    };
+    if method_id == LSP_TYPE_DEFINITION {
+        let result = language_service_get_type_definition(service, 1, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 29 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 29 };
+    };
+    if method_id == LSP_IMPLEMENTATION {
+        let result = language_service_get_implementation(service, 1, 1, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 31 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 31 };
+    };
+    if method_id == LSP_CODE_LENS {
+        let result = language_service_get_code_lenses(service, true, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 20 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 20 };
+    };
+    if method_id == LSP_INLAY_HINT {
+        let result = language_service_get_inlay_hints(service, true, true, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 22 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 22 };
+    };
+    if method_id == LSP_CODE_LENS_RESOLVE {
+        let result = language_service_resolve_code_lens(service, true, true, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 21 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 21 };
+    };
+    if method_id == LSP_SEMANTIC_TOKENS_RANGE {
+        let result = language_service_get_semantic_tokens_range(service, 1, SEMANTIC_TOKEN_TYPE_COUNT, SEMANTIC_TOKEN_MODIFIER_COUNT);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 24 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 24 };
+    };
+    if method_id == LSP_SOURCE_DEFINITION {
+        let result = language_service_get_source_definition(service, 1, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 30 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 30 };
+    };
+    if method_id == LSP_VS_REFERENCES {
+        let result = language_service_get_vs_references(service, 1, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 40 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 40 };
+    };
+    if method_id == LSP_MULTI_DOCUMENT_HIGHLIGHT {
+        let result = language_service_get_multi_document_highlights(service, 1, 2);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 39 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 39 };
+    };
+    if method_id == LSP_WORKSPACE_SYMBOL {
+        let result = language_service_get_workspace_symbols(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 15 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 15 };
+    };
+    if method_id == LSP_WORKSPACE_WILL_RENAME_FILES {
+        let result = language_service_rename_file(service, 1, false);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 27 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 27 };
+    };
+    if method_id == LSP_RANGE_FORMATTING {
+        let result = language_service_format_range_with_lsp_options(service, 0, 1, 2, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 36 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 36 };
+    };
+    if method_id == LSP_ON_TYPE_FORMATTING {
+        let result = language_service_format_on_type_with_lsp_options(service, 1, FORMAT_ON_CLOSE_BRACE, 2, true);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 37 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 37 };
+    };
+    if method_id == LSP_COMPLETION_RESOLVE {
+        let result = language_service_resolve_completion(service, 1, true, true, false);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 38 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 38 };
+    };
+    if method_id == LSP_CODE_ACTION {
+        let result = language_service_get_code_actions_at_position(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 9 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 9 };
+    };
+    if method_id == LSP_LINKED_EDITING_RANGE {
+        let result = language_service_get_linked_editing_range(service, 2);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 18 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 18 };
+    };
+    if method_id == LSP_VS_ON_AUTO_INSERT {
+        let result = language_service_on_auto_insert(service, 2, true, false);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 34 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 34 };
+    };
+    if method_id == LSP_PREPARE_CALL_HIERARCHY {
+        let result = language_service_prepare_call_hierarchy(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 12 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 12 };
+    };
+    if method_id == LSP_CALL_HIERARCHY_INCOMING {
+        let result = language_service_get_call_hierarchy_incoming(service, 1, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 13 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 13 };
+    };
+    if method_id == LSP_CALL_HIERARCHY_OUTGOING {
+        let result = language_service_get_call_hierarchy_outgoing(service, 1);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 14 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 14 };
+    };
+    if method_id == LSP_WORKSPACE_SYMBOL_RESOLVE {
+        let result = language_service_resolve_workspace_symbol(service);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 16 }; };
+       return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 16 };
+   };
+    if method_id == LSP_SOURCE_ORGANIZE_IMPORTS {
+        let result = language_service_organize_imports(service);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 41 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 41 };
+    };
+    if method_id == LSP_SOURCE_SORT_IMPORTS {
+        let result = language_service_sort_imports(service);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 42 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 42 };
+    };
+    if method_id == LSP_SOURCE_REMOVE_UNUSED_IMPORTS {
+        let result = language_service_remove_unused_imports(service);
+        if result.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 43 }; };
+        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 43 };
+    };
+   return DispatchResult { status_tag: DISPATCH_NOT_FOUND, method_id: method_id, handler_tag: 0 };
 }
 
 fn cli_args_default() -> CliArgs {
@@ -160,212 +448,129 @@ fn execute_command(command_tag: int) -> i32 {
 
 // LSP method handler skeleton
 fn dispatch_lsp_method(method_id: int) -> DispatchResult {
-    let phase = lsp_method_phase(method_id);
-    if method_id == LSP_CODE_ACTION {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_code_actions_at_position(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 9 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 9 };
+    // Prefer LanguageService-owned active-source routing for converted methods.
+    if method_id == LSP_HOVER {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
     };
+    if method_id == LSP_DOCUMENT_HIGHLIGHT {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_REFERENCES {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_FORMATTING {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_DIAGNOSTICS {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_COMPLETION {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_DEFINITION {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_DOCUMENT_SYMBOL {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SIGNATURE_HELP {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SELECTION_RANGE {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_FOLDING_RANGE {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SEMANTIC_TOKENS_FULL {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_RENAME {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_PREPARE_RENAME {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_TYPE_DEFINITION {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_IMPLEMENTATION {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_CODE_LENS {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_INLAY_HINT {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_CODE_LENS_RESOLVE {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SEMANTIC_TOKENS_RANGE {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SOURCE_DEFINITION {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_VS_REFERENCES {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_MULTI_DOCUMENT_HIGHLIGHT {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_WORKSPACE_SYMBOL {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_WORKSPACE_WILL_RENAME_FILES {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_RANGE_FORMATTING {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_ON_TYPE_FORMATTING {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_COMPLETION_RESOLVE {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_CODE_ACTION {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_LINKED_EDITING_RANGE {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service_tsx());
+    };
+    if method_id == LSP_VS_ON_AUTO_INSERT {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service_tsx());
+    };
+    if method_id == LSP_PREPARE_CALL_HIERARCHY {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_CALL_HIERARCHY_INCOMING {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_CALL_HIERARCHY_OUTGOING {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+   if method_id == LSP_WORKSPACE_SYMBOL_RESOLVE {
+       return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+   };
+    if method_id == LSP_SOURCE_ORGANIZE_IMPORTS {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SOURCE_SORT_IMPORTS {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+    if method_id == LSP_SOURCE_REMOVE_UNUSED_IMPORTS {
+        return dispatch_lsp_method_with_language_service(method_id, dispatch_sample_language_service());
+    };
+
+   // Lifecycle methods (initialize/initialized/shutdown/exit/didOpen/didChange/...).
+    let phase = lsp_method_phase(method_id);
     if phase == 1 {
         return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 1 };
     };
     if phase == 2 {
         return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 2 };
-    };
-    if method_id == LSP_SIGNATURE_HELP {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_signature_help(parse, 1, SIGNATURE_HELP_TRIGGER_INVOKED, false, true, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 32 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 32 };
-    };
-    if method_id == LSP_HOVER {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_hover(parse, 1, true, true, true, 0, HOVER_DEFAULT_MAX_LENGTH);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 33 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 33 };
-    };
-    if method_id == LSP_VS_ON_AUTO_INSERT {
-        let text = "let view = <div></div>;";
-        let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
-        let service = ls_on_auto_insert(parse, 2, true, false);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 34 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 34 };
-    };
-    if method_id == LSP_DOCUMENT_HIGHLIGHT {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_document_highlights(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 8 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 8 };
-    };
-    if method_id == LSP_MULTI_DOCUMENT_HIGHLIGHT {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_multi_document_highlights(parse, 1, 2);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 39 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 39 };
-    };
-    if method_id == LSP_REFERENCES {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_references(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 35 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 35 };
-    };
-    if method_id == LSP_VS_REFERENCES {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_vs_references(parse, 1, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 40 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 40 };
-    };
-    if method_id == LSP_FORMATTING {
-        let parse = dispatch_sample_parse();
-        let service = ls_format_with_lsp_options(parse, 2, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 5 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 5 };
-    };
-    if method_id == LSP_RANGE_FORMATTING {
-        let parse = dispatch_sample_parse();
-        let service = ls_format_range_with_lsp_options(parse, 0, 1, 2, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 36 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 36 };
-    };
-    if method_id == LSP_ON_TYPE_FORMATTING {
-        let parse = dispatch_sample_parse();
-        let service = ls_format_on_type_with_lsp_options(parse, 1, FORMAT_ON_CLOSE_BRACE, 2, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 37 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 37 };
-    };
-    if method_id == LSP_DOCUMENT_SYMBOL {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_document_symbols(parse);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 10 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 10 };
-    };
-    if method_id == LSP_WORKSPACE_SYMBOL {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_workspace_symbols(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 15 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 15 };
-    };
-    if method_id == LSP_WORKSPACE_SYMBOL_RESOLVE {
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 16 };
-    };
-    if method_id == LSP_CODE_LENS {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_code_lenses(parse, true, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 20 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 20 };
-    };
-    if method_id == LSP_CODE_LENS_RESOLVE {
-        let parse = dispatch_sample_parse();
-        let service = ls_resolve_code_lens(parse, true, true, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 21 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 21 };
-    };
-    if method_id == LSP_INLAY_HINT {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_inlay_hints(parse, true, true, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 22 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 22 };
-    };
-    if method_id == LSP_SEMANTIC_TOKENS_FULL {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_semantic_tokens(parse, SEMANTIC_TOKEN_TYPE_COUNT, SEMANTIC_TOKEN_MODIFIER_COUNT);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 23 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 23 };
-    };
-    if method_id == LSP_SEMANTIC_TOKENS_RANGE {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_semantic_tokens_range(parse, 1, SEMANTIC_TOKEN_TYPE_COUNT, SEMANTIC_TOKEN_MODIFIER_COUNT);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 24 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 24 };
-    };
-    if method_id == LSP_RENAME {
-        let parse = dispatch_sample_parse();
-        let service = ls_rename_symbol(parse, 1, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 25 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 25 };
-    };
-    if method_id == LSP_PREPARE_RENAME {
-        let parse = dispatch_sample_parse();
-        let service = ls_prepare_rename(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 26 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 26 };
-    };
-    if method_id == LSP_WORKSPACE_WILL_RENAME_FILES {
-        let parse = dispatch_sample_parse();
-        let service = ls_rename_file(parse, 1, false);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 27 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 27 };
-    };
-    if method_id == LSP_DEFINITION {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_definition_with_capability(parse, 1, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 28 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 28 };
-    };
-    if method_id == LSP_TYPE_DEFINITION {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_type_definition(parse, 1, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 29 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 29 };
-    };
-    if method_id == LSP_SOURCE_DEFINITION {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_source_definition(parse, 1, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 30 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 30 };
-    };
-    if method_id == LSP_IMPLEMENTATION {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_implementation(parse, 1, 1, true);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 31 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 31 };
-    };
-    if method_id == LSP_SELECTION_RANGE {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_selection_ranges(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 17 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 17 };
-    };
-    if method_id == LSP_LINKED_EDITING_RANGE {
-        let text = "let view = <div></div>;";
-        let parse = parse_tokens_tsx(STR_PTR(text), STR_LEN(text));
-        let service = ls_get_linked_editing_range(parse, 2);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 18 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 18 };
-    };
-    if method_id == LSP_FOLDING_RANGE {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_folding_ranges(parse, true, false);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 19 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 19 };
-    };
-    if method_id == LSP_PREPARE_CALL_HIERARCHY {
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 12 };
-    };
-    if method_id == LSP_CALL_HIERARCHY_INCOMING {
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 13 };
-    };
-    if method_id == LSP_CALL_HIERARCHY_OUTGOING {
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 14 };
-    };
-    if method_id == LSP_COMPLETION_RESOLVE {
-        let parse = dispatch_sample_parse();
-        let service = ls_resolve_completion(parse, 1, true, true, false);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 38 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 38 };
-    };
-    if phase == 3 {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_completions(parse, 1);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 3 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 3 };
-    };
-    if phase == 4 {
-        let parse = dispatch_sample_parse();
-        let service = ls_get_diagnostics(parse);
-        if service.status != LS_OK { return DispatchResult { status_tag: DISPATCH_ERROR, method_id: method_id, handler_tag: 4 }; };
-        return DispatchResult { status_tag: DISPATCH_OK, method_id: method_id, handler_tag: 4 };
     };
     return DispatchResult { status_tag: DISPATCH_NOT_FOUND, method_id: method_id, handler_tag: 0 };
 }

@@ -1,0 +1,42 @@
+@import "../members/project/src/snapshot.sla"
+@import "sa_std/string.sa"
+
+@test "open with text rewrites configured program source file text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    if snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN(text) { panic(1200); };
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    if opened.current_snapshot.collection.has_open_file_text != true { panic(1201); };
+    if opened.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("let a = 1;") { panic(1202); };
+    if opened.current_snapshot.collection.primary_configured_project.program.primary_source_file.parse_ok != true { panic(1203); };
+    if opened.current_snapshot.collection.primary_configured_project.program.primary_source_file.node_count <= 0 { panic(1204); };
+    if opened.current_snapshot.collection.primary_configured_project.program_last_update != opened.current_snapshot.snapshot_id { panic(1205); };
+}
+
+@test "change with text rewrites configured program source file text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file_with_text(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 1;"), STR_LEN("let a = 1;"), 1);
+    let changed = project_session_did_change_file_with_text(opened, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR("let a = 2;"), STR_LEN("let a = 2;"), 2);
+    if changed.current_snapshot.collection.open_file_text_len != STR_LEN("let a = 2;") { panic(1210); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN("let a = 2;") { panic(1211); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.parse_ok != true { panic(1212); };
+    if changed.current_snapshot.collection.primary_configured_project.program.primary_source_file.node_count <= 0 { panic(1213); };
+    if changed.current_snapshot.update_reason != PROJECT_UPDATE_REASON_DID_CHANGE_FILE { panic(1214); };
+}
+
+@test "path-only open does not rewrite program source file text"() {
+    let text = "let configured = 1;";
+    let state = session_parse_file(empty_session(), STR_PTR(text), STR_LEN(text));
+    let opts = program_options_with_project(STR_PTR("/repo"), STR_LEN("/repo"), STR_PTR("proj"), STR_LEN("proj"), 1, default_compiler_options());
+    let snapshot = project_snapshot_from_single_file(state, STR_PTR("/repo/tsconfig.json"), STR_LEN("/repo/tsconfig.json"), opts, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"), STR_PTR(text), STR_LEN(text));
+    let session = project_session_from_snapshot(state, snapshot);
+    let opened = project_session_did_open_file(session, STR_PTR("/repo/a.ts"), STR_LEN("/repo/a.ts"));
+    if opened.current_snapshot.collection.primary_configured_project.program.primary_source_file.text_len != STR_LEN(text) { panic(1220); };
+}

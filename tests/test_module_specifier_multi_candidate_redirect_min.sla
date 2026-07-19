@@ -1,0 +1,117 @@
+@import "../members/modulespecifiers/src/modulespecifiers.sla"
+
+// Pass 35: redirect candidate splicing in the multi-candidate worker.
+// Mirrors upstream `GetEachFileNameOfModule` `referenceRedirect == p`
+// IsRedirect flag and the pre-pending of `referenceRedirect` to
+// `importedFileNames`. The host carries the `referenceRedirect` byte slice
+// (mirroring `outputAndReference.OutputDts` lifted from
+// `host.GetProjectReferenceFromSource`); the worker stages `ModulePath {
+// FileName: referenceRedirect, IsRedirect: true }` ahead of the program-owned
+// source-file-name candidates and the existing ancestor-walk +
+// `compare_paths_by_redirect` (redirects-first within-bucket) sort places the
+// redirect first inside the bucket that matches its directory prefix. Stays
+// structurally separated from `module_specifier_local_options_summary`
+// (pre-existing SAB PhiStateConflict on `tests/test_modulespecifiers_contract.sla`,
+// left alone as its own task).
+
+@test "with_reference_redirect installs redirect fields"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_source_directory(host, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    host = module_specifier_multi_candidate_host_bytes_with_reference_redirect(host, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"));
+    if host.has_reference_redirect != true { panic(8860); };
+    if host.reference_redirect_len != STR_LEN("/out/a.d.ts") { panic(8861); };
+    // host candidates preserved
+    if host.has_first != true { panic(8862); };
+    if host.first_name_len != STR_LEN("/foo/a.ts") { panic(8863); };
+    if host.has_source_directory != true { panic(8864); };
+}
+
+@test "with_reference_redirect with empty slice clears redirect"() {
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_reference_redirect(host, STR_PTR(""), 0);
+    if host.has_reference_redirect != false { panic(8870); };
+    if host.reference_redirect_len != 0 { panic(8871); };
+    if host.has_first != true { panic(8872); };
+}
+
+@test "multi worker with redirect prepends redirect candidate (no source dir)"() {
+    // No-source-directory fast path: redirect is staged in m0 and lit is
+    // emitted in fill-order m0..m3, so sortedPaths[0] is the redirect.
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_reference_redirect(host, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective count = 2 host + 1 redirect = 3 (capped at 4).
+    if list.valid_count != 3 { panic(8880); };
+    // sortedPaths[0] is the redirect (staged first, no-source-dir preserves order).
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if p0.is_redirect != true { panic(8881); };
+    if p0.file_name_len != STR_LEN("/out/a.d.ts") { panic(8882); };
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/out/a.d.ts"), STR_LEN("/out/a.d.ts")) != 0 { panic(8883); };
+    // host candidates at [1] / [2], both non-redirect.
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(8884); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(8885); };
+    let p2 = module_specifier_path_candidate_byte_at(&list, 2);
+    if p2.is_redirect != false { panic(8886); };
+    if module_specifier_text_compare(p2.file_name, p2.file_name_len, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts")) != 0 { panic(8887); };
+    // list carries the per-capacity `has_any_redirect` flag.
+    if list.has_any_redirect != true { panic(8888); };
+}
+
+@test "multi worker with redirect sorts redirect first within bucket (with source dir)"() {
+    // Source directory `/foo/` so the ancestor-walk + compare_paths_by_redirect
+    // sort path runs. The redirect shares the `/foo/` directory (its output
+    // .d.ts sits beside the source files), so it lands in the same bucket as
+    // the host candidates on walk 1 and `compare_paths_by_redirect` (redirects-
+    // first within bucket) sorts it to index 0 - matching upstream Go's
+    // `comparePathsByRedirect` bucket sort. (Redirects at OTHER subtrees still
+    // carry IsRedirect=true but land in a later bucket - cross-bucket order is
+    // fixed by the ancestor walk, not the comparator.)
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_source_directory(host, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    // Redirect shares the source-dir prefix so it joins the per-directory
+    // bucket on walk 1 (directoryStart = `/foo/`).
+    host = module_specifier_multi_candidate_host_bytes_with_reference_redirect(host, STR_PTR("/foo/out.d.ts"), STR_LEN("/foo/out.d.ts"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    // effective count = 2 host + 1 redirect = 3.
+    if list.valid_count != 3 { panic(8890); };
+    // sortedPaths[0] is the redirect: redirects-first in compare_paths_by_redirect
+    // (within the /foo/ bucket on walk 1).
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if p0.is_redirect != true { panic(8891); };
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/foo/out.d.ts"), STR_LEN("/foo/out.d.ts")) != 0 { panic(8892); };
+    // remaining two slots: /foo/a.ts (seps 2) and /foo/b.ts (seps 2), lexicographic.
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(8893); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(8894); };
+    let p2 = module_specifier_path_candidate_byte_at(&list, 2);
+    if p2.is_redirect != false { panic(8895); };
+    if module_specifier_text_compare(p2.file_name, p2.file_name_len, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts")) != 0 { panic(8896); };
+}
+
+@test "multi worker without redirect preserves existing behavior"() {
+    // No redirect installed: existing Pass-30 behavior preserved (no redirect
+    // candidate staged, valid_count == host.valid_count, no redirects flagged).
+    let host = module_specifier_multi_candidate_host_bytes_empty(true);
+    host = module_specifier_multi_candidate_host_bytes_with_first(host, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_second(host, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts"));
+    host = module_specifier_multi_candidate_host_bytes_with_source_directory(host, STR_PTR("/foo/"), STR_LEN("/foo/"));
+    let options = module_specifier_options_default();
+    let list = module_specifier_get_all_module_paths_worker_bytes_multi(host,options);
+    if list.valid_count != 2 { panic(8900); };
+    if list.has_any_redirect != false { panic(8901); };
+    let p0 = module_specifier_path_candidate_byte_at(&list, 0);
+    if p0.is_redirect != false { panic(8902); };
+    if module_specifier_text_compare(p0.file_name, p0.file_name_len, STR_PTR("/foo/a.ts"), STR_LEN("/foo/a.ts")) != 0 { panic(8903); };
+    let p1 = module_specifier_path_candidate_byte_at(&list, 1);
+    if p1.is_redirect != false { panic(8904); };
+    if module_specifier_text_compare(p1.file_name, p1.file_name_len, STR_PTR("/foo/b.ts"), STR_LEN("/foo/b.ts")) != 0 { panic(8905); };
+}

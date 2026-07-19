@@ -509,6 +509,31 @@ fn package_json_exports_subpath_from_text(data: ptr, data_len: int, subpath: ptr
         return PackageJsonTypesEntry { present: false, entry_ptr: "", entry_len: 0 };
     };
     let count = SLA_JSON_VALUE_COUNT(exp);
+    let ei = 0;
+    while ei < count {
+        let key_len = SLA_JSON_OBJECT_KEY_LEN(exp, ei);
+        let key_for_star = SLA_JSON_OBJECT_KEY_PTR(exp, ei);
+        if pkg_find_star(key_for_star, key_len) < 0 {
+            if key_len == subpath_len {
+                let key_for_prefix = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(exp, ei), key_len);
+                if pkg_starts_with(subpath, subpath_len, key_for_prefix.entry_ptr, key_for_prefix.entry_len) {
+                    let key_for_value = pkg_copy_entry(SLA_JSON_OBJECT_KEY_PTR(exp, ei), key_len);
+                    let val = SLA_JSON_OBJECT_GET(exp, key_for_value.entry_ptr, key_for_value.entry_len);
+                    let vk = JSON_KIND(val);
+                    if vk == PKG_JSON_KIND_STRING {
+                        return PackageJsonTypesEntry { present: true, entry_ptr: SLA_JSON_STRING_PTR(val), entry_len: SLA_JSON_STRING_LEN(val) };
+                    };
+                    if vk == PKG_JSON_KIND_OBJECT {
+                        let cond = package_json_pick_condition(val);
+                        if cond.present {
+                            return cond;
+                        };
+                    };
+                };
+            };
+        };
+        ei = ei + 1;
+    }
     let ki = 0;
     while ki < count {
         let key_len = SLA_JSON_OBJECT_KEY_LEN(exp, ki);
